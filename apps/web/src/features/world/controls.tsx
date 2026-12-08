@@ -1,0 +1,45 @@
+import { useState, type ReactNode } from "react";
+import type { EntityType } from "@dmsp/shared";
+import { t, type MessageKey } from "../../core/i18n.js";
+import { conflict, errorText } from "./requests.js";
+
+export const typeOrder: EntityType[] = ["location", "npc", "faction", "shop", "item", "monster", "threat", "pc", "document"];
+export const typeLabel = (type: EntityType) => t(`world.type.${type}`);
+export const typeGroup = (type: EntityType) => t(`world.group.${type}`);
+export const fieldLabel = (name: string) => t(`world.field.${name}` as MessageKey);
+export const optionLabel = (name: string) => t(`world.option.${name}` as MessageKey);
+
+export function RequestStatus({ result, empty }: { result?: { error?: string }; empty?: boolean }) {
+  if (!result) return <p role="status">{t("world.loading")}</p>;
+  if (result.error) return <p role="alert">{result.error}</p>;
+  return empty ? <p className="world-muted">{t("world.empty")}</p> : null;
+}
+
+export function useMutation() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, error, run };
+}
+
+export function MutationError({ error, reload }: { error: unknown; reload?: () => void }) {
+  return error ? <div className="world-row" role="alert">
+    <span>{errorText(error)}</span>
+    {conflict(error) && reload && <button type="button" onClick={reload}>{t("world.reload")}</button>}
+  </div> : null;
+}
+
+export function Field({ name, children }: { name: string; children: ReactNode }) {
+  return <label className="world-field">{fieldLabel(name)}{children}</label>;
+}
