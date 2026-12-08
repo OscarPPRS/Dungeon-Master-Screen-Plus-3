@@ -2,7 +2,8 @@ import { StrictMode } from "react";
 import { lazy as lazyMapPage, Suspense as MapSuspense } from "react";
 import { createRoot } from "react-dom/client";
 import { Link, Navigate, RouterProvider, createBrowserRouter } from "react-router-dom";
-import { ManageLayout, TableLayout } from "./core/layouts.js";
+import { ManageLayout } from "./core/layouts.js";
+import { OfflineTableLayout } from "./table-mode/OfflineTableLayout.js";
 import { t } from "./core/i18n.js";
 import "./core/theme.css";
 
@@ -39,7 +40,7 @@ const router = createBrowserRouter([
   },
   {
     path: "/table",
-    element: <TableLayout />,
+    element: <OfflineTableLayout />,
     children: [
       { index: true, element: <Navigate to="map" replace /> },
       { path: "map/*", element: <MapSuspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage table /></MapSuspense> },

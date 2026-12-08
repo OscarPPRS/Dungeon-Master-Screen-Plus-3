@@ -9,7 +9,10 @@ import { encounterMessages } from "../features/encounters/messages.js";
 
 import { worldGeneratorMessages } from "../features/generate/messages.js";
 
+import { tableOfflineMessages } from "../table-mode/messages.js";
+
 const en = {
+  ...tableOfflineMessages,
   ...encounterMessages,
   ...worldGeneratorMessages,
   ...combatMessages,
