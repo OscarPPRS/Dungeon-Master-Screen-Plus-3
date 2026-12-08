@@ -1,0 +1,3 @@
+.sessions { max-width: calc(var(--touch) * 22); }
+.table .sessions :is(select, summary, .world-heading a) { min-height: var(--touch); }
+.table .sessions :is(summary, .world-heading a) { line-height: var(--touch); }

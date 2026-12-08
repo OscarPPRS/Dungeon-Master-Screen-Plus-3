@@ -34,5 +34,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.register(import("../features/combat/index.js"), deps);
   app.register(import("../features/encounters/index.js"), deps);
   app.register(import("../features/generate/world.js"), deps);
+  app.register(import("../features/sessions/index.js"), deps);
   return app;
 }

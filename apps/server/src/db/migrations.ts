@@ -1,4 +1,5 @@
 import { combatMigration } from "../features/combat/migration.js";
+import { sessionsMigration } from "../features/sessions/migration.js";
 
 /**
  * Schema migrations, applied in order and tracked with `PRAGMA user_version`.
@@ -121,4 +122,6 @@ export const MIGRATIONS: string[] = [
   `,
   // 4 - campaign combats (C1)
   combatMigration,
+  // 5 - campaign sessions (S1)
+  sessionsMigration,
 ];
