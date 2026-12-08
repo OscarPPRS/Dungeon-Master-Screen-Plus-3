@@ -4,3 +4,4 @@ export * from "./entities.js";
 export * from "./mentions.js";
 export * from "./data5e.js";
 export * from "./api.js";
+export * from "./maps.js";

@@ -69,4 +69,43 @@ export const MIGRATIONS: string[] = [
     byte_size INTEGER NOT NULL
   );
   `,
+  // 2 — campaign maps
+  `
+  ALTER TABLE assets ADD COLUMN width INTEGER;
+  ALTER TABLE assets ADD COLUMN height INTEGER;
+
+  CREATE TABLE maps (${SYNC_COLUMNS},
+    campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+    name TEXT NOT NULL,
+    location_entity_id TEXT REFERENCES entities(id),
+    sort INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX maps_campaign ON maps(campaign_id, id);
+
+  CREATE TABLE map_versions (${SYNC_COLUMNS},
+    campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+    map_id TEXT NOT NULL REFERENCES maps(id),
+    name TEXT NOT NULL,
+    asset_id TEXT NOT NULL REFERENCES assets(id),
+    width INTEGER NOT NULL CHECK (width > 0),
+    height INTEGER NOT NULL CHECK (height > 0),
+    sort INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX map_versions_map ON map_versions(campaign_id, map_id, id);
+
+  CREATE TABLE map_markers (${SYNC_COLUMNS},
+    campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+    map_id TEXT NOT NULL REFERENCES maps(id),
+    kind TEXT NOT NULL CHECK (kind IN ('entity', 'party', 'note')),
+    entity_id TEXT REFERENCES entities(id),
+    label TEXT NOT NULL DEFAULT '',
+    icon TEXT NOT NULL DEFAULT '',
+    x REAL NOT NULL CHECK (x BETWEEN 0 AND 1),
+    y REAL NOT NULL CHECK (y BETWEEN 0 AND 1),
+    child_map_id TEXT REFERENCES maps(id),
+    hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+  );
+  CREATE INDEX map_markers_map ON map_markers(campaign_id, map_id, id);
+  CREATE INDEX map_markers_child ON map_markers(campaign_id, child_map_id);
+  `,
 ];

@@ -1,0 +1,67 @@
+﻿.map-feature {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.map-feature h1, .map-feature p { margin: 0; }
+.map-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap); }
+.map-feature .map-breadcrumb { flex-direction: row; align-items: center; gap: var(--gap); }
+.map-feature label { display: grid; gap: calc(var(--gap) / 3); }
+.map-feature .map-check { display: flex; align-items: center; align-self: center; }
+.map-feature input, .map-feature select {
+  max-width: 100%;
+  padding: calc(var(--gap) / 2);
+  background: var(--surface);
+  color: var(--text);
+  border: thin solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.map-panel {
+  background: var(--surface);
+  border: thin solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+
+.map-fields { margin: var(--gap) 0 0; padding: 0; border: 0; }
+.map-entity-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.map-feature .map-canvas {
+  isolation: isolate;
+  flex: 1;
+  min-height: calc(var(--touch) * 9);
+  background: var(--bg);
+  border: thin solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.map-feature .map-placing, .map-placing .leaflet-grab { cursor: crosshair; }
+.map-feature .map-pin {
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--text);
+  border: thin solid var(--accent);
+  border-radius: 50%;
+  font-size: var(--font-size);
+  overflow: hidden;
+}
+
+.map-pin span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.map-feature .map-pin-party { background: var(--accent); color: var(--bg); }
+.map-feature .map-pin-hidden { opacity: 0.6; border-style: dashed; }
+.map-feature .map-zoom a {
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.table .map-feature button, .table .map-feature select { min-height: var(--touch); }
