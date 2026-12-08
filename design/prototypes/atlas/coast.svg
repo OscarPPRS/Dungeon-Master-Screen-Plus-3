@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="650" viewBox="0 0 1000 650">
+<defs>
+ <pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M34 0H0V34" fill="none" stroke="#ded0a6" opacity=".19"/></pattern>
+ <pattern id="waves" width="74" height="48" patternUnits="userSpaceOnUse"><path d="M9 29q9-5 18 0m8 0q5-3 10 0" fill="none" stroke="#a9b5a0" opacity=".23"/></pattern>
+ <pattern id="trees" width="37" height="30" patternUnits="userSpaceOnUse"><path d="m8 21 5-10 5 10zm15-7 4-8 4 8z" fill="#6b7052" stroke="#4d543e" opacity=".7"/></pattern>
+ <radialGradient id="water"><stop stop-color="#637467"/><stop offset="1" stop-color="#354943"/></radialGradient>
+ <linearGradient id="land" x2="1" y2="1"><stop stop-color="#d0bc83"/><stop offset="1" stop-color="#a6976d"/></linearGradient>
+ <path id="coast" d="M464-20C426 44 505 50 477 89S359 114 386 158 482 178 481 217 529 265 495 303 413 301 388 326 404 386 338 408 292 427 302 467 290 505 229 511 193 521 193 553 138 585 111 602 91 652 54 675H1030V-20Z"/>
+ <clipPath id="inland"><use href="#coast"/></clipPath>
+</defs>
+<path fill="url(#water)" d="M0 0h1000v650H0z"/>
+<path fill="url(#waves)" d="M0 0h1000v650H0z"/>
+<use href="#coast" x="-14" fill="none" stroke="#b3bf9e" stroke-width="1.5" opacity=".52"/>
+<use href="#coast" x="-26" fill="none" stroke="#b3bf9e" opacity=".27"/>
+<use href="#coast" fill="url(#land)" stroke="#4e5847" stroke-width="4"/>
+<g clip-path="url(#inland)">
+ <path d="M503 15Q651 43 635 135T532 230L499 143ZM706 280Q832 184 1000 224V571Q824 542 767 445T706 280ZM322 540Q449 459 535 512T620 650H302Z" fill="url(#trees)"/>
+ <g fill="none" stroke="#726448" opacity=".42">
+ <path d="M676 0q-13 59 32 75t127 23 137 63m-274-161q-12 48 32 65t111 20 141 49m-259-134q-15 33 32 49t97 19 131 43m-230-111q-2 24 47 36t177 41"/>
+ <path d="M1000 548q-126-46-196-24t-136 102m332-62q-130-37-192-25t-122 106m310-65q-107-32-166-17t-119 87m280-51q-108-27-162-10t-96 64"/>
+ </g>
+ <path d="M1004 179Q895 146 811 211T644 249Q582 242 577 300T490 358 379 399 310 454" fill="none" stroke="#6b785f" stroke-width="13"/>
+ <path d="M1004 179Q895 146 811 211T644 249Q582 242 577 300T490 358 379 399 310 454" fill="none" stroke="#9ba587" stroke-width="7"/>
+ <path d="M746 99Q672 152 638 241T599 314Q522 347 456 403T357 447 249 528M599 314Q707 357 718 436T822 586" fill="none" stroke="#79593e" stroke-width="2.5" stroke-dasharray="6 6"/>
+ <g fill="#685740" stroke="#ead3a0" stroke-width="1.5">
+ <path d="m583 274 13-7 11 7v14h-24zm24 42 13-8 12 7v15h-25zm27-31 13-7 12 8v14h-25zm-43 35 8-5 7 6v10h-15z"/>
+ <path d="m728 94 13-9 13 9v16h-26zm29 11 9-6 10 6v12h-19zm-409 338 12-8 12 8v13h-24z"/>
+ </g>
+</g>
+<path d="M301 174q32-20 38 7t-33 33-38-11 33-29ZM162 394q25-25 43-8t-9 42-49 1 15-35Z" fill="#a2986b" stroke="#c6c29d" stroke-width="2"/>
+<path fill="url(#grid)" d="M0 0h1000v650H0z"/>
+<g fill="#392f23" font-family="Georgia" text-anchor="middle">
+ <text x="629" y="221" font-size="21">Puerto Candil</text>
+ <text x="758" y="144" font-size="17">Vigía del Junco</text>
+ <text x="854" y="368" font-size="24" font-style="italic">Bosques de Arna</text>
+ <text x="549" y="555" font-size="20" font-style="italic">Lomas del Salitre</text>
+ <text x="814" y="185" font-size="14" font-style="italic">Río Somero</text>
+</g>
+<text x="182" y="330" fill="#ded8b6" font-family="Georgia" font-size="27" letter-spacing="3" font-style="italic" text-anchor="middle" transform="rotate(-16 182 330)">Mar del Estaño</text>
+<g transform="translate(104 124)" fill="none" stroke="#dad0a7">
+ <circle r="35" opacity=".65"/><circle r="29" opacity=".45"/>
+ <path d="M0-51 8-8 44 0 8 8 0 45-8 8-44 0-8-8Z"/><path d="M0-51 8-8 0 0-8-8Z" fill="#dad0a7"/>
+ <text y="-59" fill="#dad0a7" stroke="none" text-anchor="middle" font-family="Georgia" font-size="16">N</text>
+</g>
+</svg>

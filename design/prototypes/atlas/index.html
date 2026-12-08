@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valdumbría · Atlas de campaña</title>
+<link rel="stylesheet" href="atlas.css">
+<script src="atlas.js" defer></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="brand"><span class="sigil" aria-hidden="true">✷</span><div><span class="eyebrow">Atlas de campaña</span><strong>Valdumbría</strong></div></div>
+  <nav aria-label="Espacios de trabajo">
+    <button data-tab="map" aria-current="page">Mapa</button>
+    <button data-tab="notes">Sesiones</button>
+    <button data-tab="directory">Directorio</button>
+  </nav>
+</header>
+<main id="workspace">
+  <div id="primary">
+    <section id="map" aria-labelledby="map-title">
+      <div class="section-head">
+        <div><p class="eyebrow">Costa occidental</p><h1 id="map-title" tabindex="-1">Marcas de la Bruma</h1></div>
+        <label class="era">Época del mapa<select id="era"><option value="present">98 D. V. · La reconstrucción</option><option value="past">42 D. V. · Antes de la crecida</option></select></label>
+      </div>
+      <div id="map-window" tabindex="0" aria-label="Mapa de Marcas de la Bruma" aria-describedby="map-help">
+        <div id="map-plane">
+          <img src="coast.svg" alt="" draggable="false">
+          <button id="shop-pin" class="pin shop-pin" data-open="shop" aria-label="Abrir El Farol de Cobre"><span aria-hidden="true">◆</span><b>El Farol de Cobre</b></button>
+          <button id="bridge-pin" class="pin bridge-pin" data-open="bridge" aria-label="Abrir Paso de la Garza"><span aria-hidden="true">◇</span><b>Paso de la Garza</b></button>
+        </div>
+        <div class="map-tools" aria-label="Controles del mapa">
+          <button id="zoom-in" aria-label="Ampliar mapa">+</button>
+          <button id="zoom-out" aria-label="Alejar mapa">−</button>
+          <button id="zoom-reset" aria-label="Centrar mapa">⌖</button>
+        </div>
+        <output id="zoom-level" aria-live="polite">100 %</output>
+      </div>
+      <p class="map-help" id="map-help">Arrastra para recorrer el mapa. Con el mapa enfocado, usa las flechas, + y −.</p>
+    </section>
+    <section id="notes" aria-labelledby="notes-title" hidden></section>
+    <section id="directory" aria-labelledby="directory-title" hidden></section>
+  </div>
+  <aside id="side" aria-label="Referencia"></aside>
+</main>
+</body>
+</html>
