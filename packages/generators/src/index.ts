@@ -56,3 +56,4 @@ export function rollWeighted<T extends { weight: number }>(
 }
 
 export type TableRoll = WeightedRoll<TableEntry> & { tableId: string; version: number };
+export * from "./encounters.js";
