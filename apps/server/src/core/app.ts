@@ -26,6 +26,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     bookDataLoaded: false, // D1 sets this once book data is imported
   }));
 
-  void deps;
+  app.register(import("../features/map/index.js"), deps);
   return app;
 }

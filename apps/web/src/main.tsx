@@ -1,9 +1,12 @@
 import { StrictMode } from "react";
+import { lazy as lazyMapPage, Suspense as MapSuspense } from "react";
 import { createRoot } from "react-dom/client";
 import { Link, Navigate, RouterProvider, createBrowserRouter } from "react-router-dom";
 import { ManageLayout, Placeholder, TableLayout } from "./core/layouts.js";
 import { t } from "./core/i18n.js";
 import "./core/theme.css";
+
+const MapPage = lazyMapPage(() => import("./features/map/MapPage.js"));
 
 function ModeChooser() {
   return (
@@ -27,7 +30,7 @@ const router = createBrowserRouter([
       { index: true, element: <Navigate to="campaigns" replace /> },
       { path: "campaigns", element: <Placeholder title="nav.campaigns" /> },
       { path: "world/*", element: <Placeholder title="nav.world" /> },
-      { path: "map/*", element: <Placeholder title="nav.map" /> },
+      { path: "map/*", element: <MapSuspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage /></MapSuspense> },
       { path: "sessions/*", element: <Placeholder title="nav.sessions" /> },
       { path: "generators/*", element: <Placeholder title="nav.generators" /> },
       { path: "reference/*", element: <Placeholder title="nav.reference" /> },
@@ -38,7 +41,7 @@ const router = createBrowserRouter([
     element: <TableLayout />,
     children: [
       { index: true, element: <Navigate to="map" replace /> },
-      { path: "map/*", element: <Placeholder title="nav.map" /> },
+      { path: "map/*", element: <MapSuspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage table /></MapSuspense> },
       { path: "combat/*", element: <Placeholder title="nav.combat" /> },
       { path: "generators/*", element: <Placeholder title="nav.generators" /> },
       { path: "reference/*", element: <Placeholder title="nav.reference" /> },
