@@ -1,0 +1,68 @@
+import { randomUUID } from "node:crypto";
+import { API_BASE, ROUTES, type Campaign } from "@dmsp/shared";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { buildApp } from "../../core/app.js";
+import { openDb } from "../../db/db.js";
+
+let db: ReturnType<typeof openDb>;
+let app: ReturnType<typeof buildApp>;
+let path: string;
+
+async function createCampaign() {
+  const response = await app.inject({
+    method: "POST", url: API_BASE + ROUTES.campaigns, payload: { name: "Test campaign" },
+  });
+  return response.json<Campaign>().id;
+}
+
+const combats = (id: string) => API_BASE + ROUTES.combats.replace(":campaignId", id);
+
+beforeEach(async () => {
+  db = openDb(":memory:");
+  app = buildApp({ db, config: { port: 0, host: "localhost", appDataDir: ".", fivetoolsDataDir: null } });
+  path = combats(await createCampaign());
+});
+
+afterEach(async () => {
+  await app.close();
+  db.close();
+});
+
+it("persists a seeded encounter, protects stale writes and isolates campaigns", async () => {
+  const id = randomUUID();
+  const url = path + "/" + id;
+  const combatant = { id: randomUUID(), name: "Scout", initiative: 12, hp: 8, maxHp: 8 };
+  const payload = { id, name: "Test encounter", combatants: [combatant] };
+  const created = await app.inject({ method: "POST", url: path, payload });
+  expect(created.statusCode, created.body).toBe(201);
+  expect(created.json()).toMatchObject({ version: 0, round: 0, activeId: null, combatants: [{ ...combatant, conditions: [] }] });
+  expect((await app.inject({ method: "POST", url: path, payload })).statusCode).toBe(409);
+  expect((await app.inject(combats(await createCampaign()) + "/" + id)).statusCode).toBe(404);
+
+  const state = {
+    ...created.json(), round: 1, activeId: combatant.id,
+    combatants: [{ ...combatant, hp: 5, conditions: [{ id: randomUUID(), name: "Prone", turns: 2 }] }],
+  };
+  const updated = await app.inject({ method: "PUT", url, payload: state });
+  expect(updated.statusCode, updated.body).toBe(200);
+  expect((await app.inject(url)).json()).toMatchObject({ ...state, version: 1, updatedAt: expect.any(String) });
+  expect((await app.inject({ method: "PUT", url, payload: state })).statusCode).toBe(409);
+  expect((await app.inject({ method: "PUT", url, payload: { ...state, version: 1, acted: [combatant.id] } })).statusCode).toBe(400);
+  expect((await app.inject({ method: "PUT", url, payload: {
+    ...state, version: 1, combatants: [{ ...combatant, hp: 9 }],
+  } })).statusCode).toBe(400);
+  expect(db.prepare("SELECT version FROM change_log WHERE table_name = 'combats' ORDER BY seq").all())
+    .toEqual([{ version: 0 }, { version: 1 }]);
+});
+
+it("pages encounters without leaking them into another campaign", async () => {
+  const ids = [randomUUID(), randomUUID()].sort();
+  for (const id of ids) {
+    expect((await app.inject({ method: "POST", url: path, payload: { id, name: "Test encounter" } })).statusCode).toBe(201);
+  }
+  const first = (await app.inject(path + "?limit=1")).json();
+  expect(first).toMatchObject({ nextCursor: ids[0], items: [{ id: ids[0] }] });
+  expect((await app.inject(path + "?limit=1&cursor=" + first.nextCursor)).json())
+    .toMatchObject({ nextCursor: null, items: [{ id: ids[1] }] });
+  expect((await app.inject(combats(await createCampaign()))).json()).toEqual({ items: [], nextCursor: null });
+});

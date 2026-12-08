@@ -1,3 +1,5 @@
+import { combatMigration } from "../features/combat/migration.js";
+
 /**
  * Schema migrations, applied in order and tracked with `PRAGMA user_version`.
  * Rules for every agent:
@@ -108,4 +110,6 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX map_markers_map ON map_markers(campaign_id, map_id, id);
   CREATE INDEX map_markers_child ON map_markers(campaign_id, child_map_id);
   `,
+  // 3 ? campaign combats
+  combatMigration,
 ];

@@ -2,7 +2,10 @@
  * All UI strings live here (UI language: English). Features add their own keys under their prefix.
  * Usage: t("app.title").
  */
+import { combatMessages } from "../features/combat/messages.js";
+
 const en = {
+  ...combatMessages,
   "app.title": "DM Screen Plus",
   "mode.choose": "Choose a mode",
   "mode.manage": "Manage",

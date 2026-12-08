@@ -1,0 +1,130 @@
+import { API_BASE, ROUTES, SyncFields, parseBookRef } from "@dmsp/shared";
+import type { FastifyPluginAsync } from "fastify";
+import { z } from "zod";
+import { recordChange, type Db } from "../../db/db.js";
+
+const Id = SyncFields.shape.id;
+const Version = SyncFields.shape.version;
+const Name = z.string().trim().min(1).max(120);
+const Points = z.number().int().min(0).max(999999);
+const Condition = z.object({ id: Id, name: Name, turns: Points.positive().nullable() });
+const Combatant = z.object({
+  id: Id,
+  name: Name,
+  initiative: z.number().int().min(-999).max(999),
+  hp: Points,
+  maxHp: Points,
+  ref: z.string().max(512).refine(ref => parseBookRef(ref)?.kind === "creature").optional(),
+  conditions: z.array(Condition).max(30).default([]),
+}).refine(row => row.hp <= row.maxHp && unique(row.conditions.map(condition => condition.id)));
+const Roster = z.array(Combatant).max(100).refine(rows => unique(rows.map(row => row.id)));
+const Create = z.object({ id: Id, name: Name, combatants: Roster.default([]) });
+const Update = z.object({
+  version: Version,
+  name: Name,
+  combatants: Roster,
+  round: z.number().int().nonnegative().safe(),
+  activeId: Id.nullable(),
+  acted: z.array(Id).max(100),
+  finished: z.boolean(),
+}).refine(({ combatants, round, activeId, acted, finished }) => {
+  const ids = new Set(combatants.map(row => row.id));
+  if (!unique(acted) || acted.some(id => !ids.has(id) || id === activeId)) return false;
+  if (!round) return activeId === null && acted.length === 0;
+  if (finished || ids.size === 0) return activeId === null && acted.length === 0;
+  return activeId !== null && ids.has(activeId);
+});
+const Scope = z.object({ campaignId: Id });
+const Params = Scope.extend({ id: Id });
+const Query = z.object({
+  cursor: Id.optional(),
+  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default("50"),
+});
+
+type State = Omit<z.infer<typeof Update>, "version">;
+type Row = SyncFields & { campaignId: string; data: string };
+const columns = "id, campaign_id AS campaignId, created_at AS createdAt, updated_at AS updatedAt, version, deleted_at AS deletedAt, data";
+
+function hydrate({ data, ...fields }: Row) {
+  return { ...fields, ...JSON.parse(data) as State };
+}
+
+function unique(ids: string[]) {
+  return new Set(ids).size === ids.length;
+}
+
+function fail(statusCode: number, code: string, message: string): never {
+  throw Object.assign(new Error(message), { statusCode, code });
+}
+
+function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
+  const result = schema.safeParse(value);
+  if (!result.success) fail(400, "validation_error", result.error.message);
+  return result.data;
+}
+
+const combatRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
+  const path = API_BASE + ROUTES.combats;
+  const campaign = db.prepare("SELECT id FROM campaigns WHERE id = ? AND deleted_at IS NULL");
+  const byId = db.prepare(`SELECT ${columns} FROM combats WHERE campaign_id = ? AND id = ? AND deleted_at IS NULL`);
+  const list = db.prepare(`SELECT ${columns} FROM combats
+    WHERE campaign_id = ? AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT ?`);
+  const insert = db.prepare(`INSERT INTO combats (id, campaign_id, created_at, updated_at, version, data)
+    VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(id) DO NOTHING`);
+  const update = db.prepare("UPDATE combats SET data = ?, version = ?, updated_at = ? WHERE id = ?");
+
+  function requireCampaign(campaignId: string) {
+    if (!campaign.get(campaignId)) fail(404, "not_found", "Campaign not found.");
+  }
+
+  function requireCombat(campaignId: string, id: string) {
+    requireCampaign(campaignId);
+    const row = byId.get(campaignId, id) as Row | undefined;
+    if (!row) fail(404, "not_found", "Encounter not found.");
+    return hydrate(row);
+  }
+
+  app.get(path, request => {
+    const { campaignId } = parse(Scope, request.params);
+    const { cursor, limit } = parse(Query, request.query);
+    requireCampaign(campaignId);
+    const rows = list.all(campaignId, cursor ?? "", limit + 1) as Row[];
+    const items = rows.slice(0, limit).map(hydrate);
+    return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };
+  });
+
+  app.get(path + "/:id", request => {
+    const { campaignId, id } = parse(Params, request.params);
+    return requireCombat(campaignId, id);
+  });
+
+  app.post(path, (request, reply) => {
+    const { campaignId } = parse(Scope, request.params);
+    const { id, name, combatants } = parse(Create, request.body);
+    const saved = db.transaction(() => {
+      requireCampaign(campaignId);
+      const now = new Date().toISOString();
+      const state: State = { name, combatants, round: 0, activeId: null, acted: [], finished: false };
+      if (insert.run(id, campaignId, now, now, JSON.stringify(state)).changes !== 1) {
+        fail(409, "version_conflict", "Encounter ID already exists.");
+      }
+      recordChange(db, "combats", id, 0);
+      return requireCombat(campaignId, id);
+    }).immediate();
+    return reply.code(201).send(saved);
+  });
+
+  app.put(path + "/:id", request => {
+    const { campaignId, id } = parse(Params, request.params);
+    const { version, ...state } = parse(Update, request.body);
+    return db.transaction(() => {
+      const current = requireCombat(campaignId, id);
+      if (current.version !== version) fail(409, "version_conflict", "Encounter version has changed.");
+      update.run(JSON.stringify(state), version + 1, new Date().toISOString(), id);
+      recordChange(db, "combats", id, version + 1);
+      return requireCombat(campaignId, id);
+    }).immediate();
+  });
+};
+
+export default combatRoutes;
