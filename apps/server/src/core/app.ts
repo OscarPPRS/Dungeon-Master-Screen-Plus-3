@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { API_BASE, ROUTES, type HealthResponse } from "@dmsp/shared";
 import type { Db } from "../db/db.js";
 import type { Config } from "./config.js";
+import { worldRoutes } from "../features/world/routes.js";
 
 export interface AppDeps {
   db: Db;
@@ -26,6 +27,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     bookDataLoaded: false, // D1 sets this once book data is imported
   }));
 
+  app.register(worldRoutes, { prefix: API_BASE, db: deps.db });
   void deps;
   return app;
 }

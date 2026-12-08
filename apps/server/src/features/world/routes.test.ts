@@ -1,0 +1,158 @@
+import { randomUUID } from "node:crypto";
+import { API_BASE, type Campaign, type Entity, type NameCulture } from "@dmsp/shared";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildApp } from "../../core/app.js";
+import { openDb } from "../../db/db.js";
+
+let db: ReturnType<typeof openDb>;
+let app: ReturnType<typeof buildApp>;
+const campaigns = API_BASE + "/campaigns";
+let entities: string;
+let cultures: string;
+let campaign: Campaign;
+
+beforeEach(async () => {
+  db = openDb(":memory:");
+  app = buildApp({ db, config: { port: 0, host: "localhost", appDataDir: ".", fivetoolsDataDir: null } });
+  const result = await app.inject({ method: "POST", url: campaigns, payload: { name: "Glass Coast" } });
+  expect(result.statusCode).toBe(201);
+  campaign = result.json<Campaign>();
+  entities = `${campaigns}/${campaign.id}/entities`;
+  cultures = `${campaigns}/${campaign.id}/name-cultures`;
+});
+
+afterEach(async () => {
+  await app.close();
+  db.close();
+});
+
+async function createEntity(payload: object): Promise<Entity> {
+  const result = await app.inject({
+    method: "POST", url: entities, payload: { type: "document", name: "Almanac", data: {}, ...payload },
+  });
+  expect(result.statusCode, result.body).toBe(201);
+  return result.json<Entity>();
+}
+
+describe("world API", () => {
+  it("creates campaigns with a client UUID, updates them, and retains tombstones", async () => {
+    const id = randomUUID();
+    const url = `${campaigns}/${id}`;
+    const create = await app.inject({ method: "POST", url: campaigns, payload: { id, name: "Amber Reach" } });
+    expect(create.statusCode).toBe(201);
+    expect((await app.inject(url)).json()).toMatchObject({ id, name: "Amber Reach", version: 0 });
+    const update = await app.inject({ method: "PUT", url, payload: { version: 0, name: "Amber Isles" } });
+    expect(update.statusCode).toBe(200);
+    expect(update.json()).toMatchObject({ id, name: "Amber Isles", version: 1 });
+    expect((await app.inject({ method: "DELETE", url })).json()).toMatchObject({ id, version: 2, deletedAt: expect.any(String) });
+    expect((await app.inject(url)).statusCode).toBe(404);
+    expect((await app.inject(campaigns)).json().items).toEqual([campaign]);
+    expect((await app.inject(campaigns + "?includeDeleted=true")).json().items).toHaveLength(2);
+  });
+
+  it("filters and pages entities, checks versions, and excludes deleted entities", async () => {
+    const region = await createEntity({ type: "location", data: { kind: "region" } });
+    const first = await createEntity({ name: "Ámbar", parentId: region.id, tags: ["rumor"] });
+    const second = await createEntity({ summary: "An Ámbar lantern", parentId: region.id });
+    await createEntity({ name: "Ámbar" });
+    const query = `${entities}?type=document&parentId=${region.id}&q=ámbar&limit=1`;
+    const page = (await app.inject(query)).json<{ items: Entity[]; nextCursor: string }>();
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toBe(page.items[0]?.id);
+    const next = (await app.inject(query + "&cursor=" + page.nextCursor)).json();
+    expect(next.nextCursor).toBeNull();
+    expect([...page.items, ...next.items].map((item) => item.id)).toEqual([first.id, second.id].sort());
+
+    const url = `${entities}/${first.id}`;
+    expect((await app.inject(url)).json()).toEqual(first);
+    const update = await app.inject({ method: "PUT", url, payload: { ...first, name: "New title" } });
+    expect(update.json()).toMatchObject({ name: "New title", version: 1, tags: ["rumor"] });
+    const stale = await app.inject({ method: "PUT", url, payload: first });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toMatchObject({ error: { code: "version_conflict" } });
+    const deletion = await app.inject({ method: "DELETE", url: url + "?version=1" });
+    expect(deletion.json()).toMatchObject({ version: 2, deletedAt: expect.any(String) });
+    expect((await app.inject(url)).statusCode).toBe(404);
+    expect((await app.inject(entities)).json().items).toHaveLength(3);
+    expect((await app.inject(entities + "?includeDeleted=true")).json().items).toHaveLength(4);
+    expect((await app.inject(entities + "?limit=201")).json()).toMatchObject({
+      error: { code: "validation_error", message: expect.stringContaining("limit") },
+    });
+    expect(db.prepare("SELECT version FROM change_log WHERE record_id = ? ORDER BY seq").pluck().all(first.id)).toEqual([0, 1, 2]);
+  });
+
+  it("rewrites entity and book mentions, groups backlink labels, and hides deleted sources", async () => {
+    const target = await createEntity({});
+    const body = `@[Archive](entity:${target.id}) @[Almanac](entity:${target.id}) @[Dagger](5e:item/dagger|phb)`;
+    const source = await createEntity({ body });
+    const url = `${entities}/${source.id}`;
+    const backlinks = `${entities}/${target.id}/backlinks`;
+    expect((await app.inject(backlinks)).json()).toEqual([{ entity: source, labels: ["Archive", "Almanac"] }]);
+    expect(db.prepare("SELECT target FROM mentions WHERE target_kind = 'book'").pluck().get()).toBe("item/dagger|phb");
+    const update = await app.inject({ method: "PUT", url, payload: { ...source, body: "" } });
+    expect(update.statusCode).toBe(200);
+    expect((await app.inject(backlinks)).json()).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) FROM mentions").pluck().get()).toBe(0);
+    await createEntity({ body }).then((entity) => app.inject({ method: "DELETE", url: `${entities}/${entity.id}` }));
+    expect((await app.inject(backlinks)).json()).toEqual([]);
+  });
+
+  it("rejects hierarchy cycles and resolves zones from outer region to inner location", async () => {
+    const region = await createEntity({ type: "location", data: { kind: "region", zone: { biome: "coastal" } } });
+    const village = await createEntity({
+      type: "location", parentId: region.id, data: { kind: "settlement", zone: { wealth: "poor" } },
+    });
+    const document = await createEntity({ parentId: village.id });
+    expect((await app.inject(`${entities}/${region.id}/children`)).json()).toEqual([village]);
+    expect((await app.inject(`${entities}/${document.id}/ancestors`)).json()).toEqual([village, region]);
+    expect((await app.inject(`${entities}/${document.id}/zone`)).json()).toMatchObject({ biome: "coastal", wealth: "poor" });
+    const cycle = await app.inject({
+      method: "PUT", url: `${entities}/${region.id}`, payload: { ...region, parentId: village.id },
+    });
+    expect(cycle.statusCode).toBe(400);
+    expect(cycle.json().error.message).toMatch(/cycle/);
+    const other = (await app.inject({ method: "POST", url: campaigns, payload: { name: "Other shore" } })).json<Campaign>();
+    const foreign = await app.inject({
+      method: "POST", url: `${campaigns}/${other.id}/entities`,
+      payload: { type: "document", name: "Lost note", data: {}, parentId: region.id },
+    });
+    expect(foreign.statusCode).toBe(400);
+  });
+
+  it("updates cultures and logs draws, releases, and deletion", async () => {
+    const created = await app.inject({
+      method: "POST", url: cultures, payload: { name: "Islander", lists: { sailors: ["Ellin"] } },
+    });
+    expect(created.statusCode).toBe(201);
+    const culture = created.json<NameCulture>();
+    const url = `${cultures}/${culture.id}`;
+    expect((await app.inject(url)).json()).toEqual(culture);
+    expect((await app.inject(cultures)).json()).toEqual({ items: [culture], nextCursor: null });
+    expect((await app.inject({ method: "PUT", url, payload: { ...culture, name: "Coastal" } })).json())
+      .toMatchObject({ name: "Coastal", version: 1 });
+    const draw = () => app.inject({ method: "POST", url: url + "/draw", payload: { list: "sailors" } });
+    expect((await draw()).json()).toMatchObject({ name: "Ellin", culture: { used: ["Ellin"], version: 2 } });
+    const exhausted = await draw();
+    expect(exhausted.statusCode).toBe(409);
+    expect(exhausted.json().error.code).toBe("exhausted");
+    const released = await app.inject({ method: "POST", url: url + "/release", payload: { name: "Ellin" } });
+    expect(released.json()).toMatchObject({ used: [], version: 3 });
+    expect((await draw()).statusCode).toBe(200);
+    expect((await app.inject({ method: "DELETE", url })).json()).toMatchObject({ version: 5, deletedAt: expect.any(String) });
+    expect((await app.inject(cultures)).json()).toEqual({ items: [], nextCursor: null });
+    expect(db.prepare("SELECT version FROM change_log WHERE table_name = 'name_cultures' ORDER BY seq").pluck().all())
+      .toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it("rolls back entity and change-log writes if mention indexing fails", async () => {
+    db.exec("CREATE TRIGGER reject_mention BEFORE INSERT ON mentions BEGIN SELECT RAISE(ABORT, 'test failure'); END");
+    const id = randomUUID();
+    const result = await app.inject({
+      method: "POST", url: entities,
+      payload: { id, type: "document", name: "Lost note", data: {}, body: "@[Dagger](5e:item/dagger|phb)" },
+    });
+    expect(result.statusCode).toBe(500);
+    expect(db.prepare("SELECT id FROM entities WHERE id = ?").get(id)).toBeUndefined();
+    expect(db.prepare("SELECT seq FROM change_log WHERE record_id = ?").get(id)).toBeUndefined();
+  });
+});

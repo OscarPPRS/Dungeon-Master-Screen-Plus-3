@@ -1,0 +1,108 @@
+import { Campaign, Entity, NameCulture, extractMentions } from "@dmsp/shared";
+import type { z } from "zod";
+import { recordChange, type Db } from "../../db/db.js";
+
+export class WorldError extends Error {
+  constructor(public statusCode: number, public code: string, message: string) {
+    super(message);
+  }
+}
+
+export function notFound(): never {
+  throw new WorldError(404, "not_found", "Record not found");
+}
+
+export function invalid(message: string): never {
+  throw new WorldError(400, "validation_error", message);
+}
+
+type RecordFields = { id: string; version: number };
+type FilterValue = string | number;
+
+function store<T extends RecordFields>(
+  db: Db,
+  table: string,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  fields: string[],
+  jsonFields: string[] = [],
+) {
+  const keys = ["id", "createdAt", "updatedAt", "version", "deletedAt", ...fields];
+  const columns = keys.map((key) => key.replace(/[A-Z]/g, (letter) => "_" + letter.toLowerCase()));
+  const projection = columns.map((column, index) => `"${column}" AS "${keys[index]}"`).join(", ");
+  const select = `SELECT ${projection} FROM ${table}`;
+  const byId = db.prepare(`${select} WHERE id = ?`);
+  const insert = db.prepare(
+    `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${keys.map((key) => "@" + key).join(", ")})`,
+  );
+  const update = db.prepare(
+    `UPDATE ${table} SET ${columns.slice(1).map((column, index) => `${column} = @${keys[index + 1]}`).join(", ")} WHERE id = @id`,
+  );
+
+  function decode(row: Record<string, unknown>): T {
+    for (const field of jsonFields) row[field] = JSON.parse(row[field] as string);
+    return schema.parse(row);
+  }
+
+  return {
+    get(id: string): T | undefined {
+      const row = byId.get(id) as Record<string, unknown> | undefined;
+      return row && decode(row);
+    },
+    list(conditions: string[], parameters: FilterValue[], limit?: number): T[] {
+      const where = conditions.length ? " WHERE " + conditions.join(" AND ") : "";
+      const sql = select + where + " ORDER BY id" + (limit === undefined ? "" : " LIMIT ?");
+      const rows = db.prepare(sql).all(...parameters, ...(limit === undefined ? [] : [limit]));
+      return (rows as Record<string, unknown>[]).map(decode);
+    },
+    save(record: T, creating: boolean): T {
+      const validated = schema.parse(record);
+      const encoded: Record<string, unknown> = { ...validated };
+      for (const field of jsonFields) encoded[field] = JSON.stringify(encoded[field]);
+      (creating ? insert : update).run(encoded);
+      recordChange(db, table, validated.id, validated.version);
+      return validated;
+    },
+  };
+}
+
+export function worldRepository(db: Db) {
+  db.function("world_lower", { deterministic: true }, (value: string) => value.toLowerCase());
+
+  const campaigns = store<Campaign>(db, "campaigns", Campaign, ["name", "description", "currentDate"]);
+  const entities = store<Entity>(db, "entities", Entity, [
+    "campaignId", "type", "name", "summary", "body", "imageAssetId", "tags", "parentId", "data",
+  ], ["tags", "data"]);
+  const cultures = store<NameCulture>(db, "name_cultures", NameCulture,
+    ["campaignId", "name", "lists", "used"], ["lists", "used"]);
+
+  const clearMentions = db.prepare("DELETE FROM mentions WHERE source_id = ?");
+  const insertMention = db.prepare("INSERT INTO mentions (source_id, target_kind, target, label) VALUES (?, ?, ?, ?)");
+  const backlinks = db.prepare(`
+    SELECT m.source_id AS sourceId, m.label
+    FROM mentions m JOIN entities e ON e.id = m.source_id
+    WHERE m.target_kind = 'entity' AND m.target = ?
+      AND e.campaign_id = ? AND e.deleted_at IS NULL
+    ORDER BY m.source_id, m.rowid
+  `);
+
+  return {
+    campaigns,
+    entities,
+    cultures,
+    rewriteMentions(entity: Entity) {
+      clearMentions.run(entity.id);
+      for (const { label, target } of extractMentions(entity.body)) {
+        insertMention.run(entity.id, target.kind, target.kind === "entity" ? target.id : target.ref, label);
+      }
+    },
+    backlinks(campaignId: string, id: string) {
+      const labelsBySource = new Map<string, string[]>();
+      for (const { sourceId, label } of backlinks.all(id, campaignId) as { sourceId: string; label: string }[]) {
+        const labels = labelsBySource.get(sourceId);
+        if (labels) labels.push(label);
+        else labelsBySource.set(sourceId, [label]);
+      }
+      return [...labelsBySource].map(([sourceId, labels]) => ({ entity: entities.get(sourceId)!, labels }));
+    },
+  };
+}
