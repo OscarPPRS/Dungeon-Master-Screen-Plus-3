@@ -1,3 +1,4 @@
+import { Link, useSearchParams } from "react-router-dom";
 import { useState, type FormEvent } from "react";
 import { MAX_ENTRIES, MAX_WEIGHT, type RandomTable, type TableContent, type TableRoll } from "@dmsp/generators";
 import { ROUTES, type Campaign, type ZoneProfile } from "@dmsp/shared";
@@ -12,13 +13,15 @@ type ZoneTables = { profile: ZoneProfile; tables: RandomTable[] };
 const blankTable = (): TableContent => ({ name: "", entries: [{ text: "", weight: 1 }] });
 
 function TablesPage({ manage = false }: { manage?: boolean }) {
-  const [scope, setScope] = useState(localStorage.getItem(campaignKey) ?? "");
+  const [params] = useSearchParams();
+  const [scope, setScope] = useState(params.get("campaign") ?? localStorage.getItem(campaignKey) ?? "");
   const campaigns = useRequest<Campaign[]>(ROUTES.campaigns, 0, true);
   const options = sortedByName(campaigns?.data ?? []);
   const campaignId = options.some(campaign => campaign.id === scope) ? scope : null;
 
   return <section className="tables-page">
     <h1>{t("tables.title")}</h1>
+    <Link to={"world" + (campaignId ? "?campaign=" + campaignId : "")}>{t("generate.world.title")}</Link>
     <label>{t("tables.scope")}
       <select value={campaignId ?? ""} onChange={event => setScope(event.target.value)}>
         <option value="">{t("tables.global")}</option>
