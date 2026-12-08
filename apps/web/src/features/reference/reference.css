@@ -109,3 +109,38 @@
 }
 
 .reference-roll { position: sticky; top: 0; z-index: 2; margin: 0 0 12px; padding: 10px 14px; background: var(--surface-2); border: 1px solid var(--accent); border-radius: var(--radius); cursor: pointer; }
+
+.reference h1, .reference h2 {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: normal;
+}
+
+.reference-browser,
+.reference-detail {
+  padding: var(--space);
+  box-shadow: var(--shadow);
+}
+
+.reference-browser input { border-color: var(--border-control); }
+.reference-results button { padding: var(--gap); }
+.reference button[aria-current="true"],
+.reference button[aria-pressed="true"] { background: var(--bg); }
+
+@media (orientation: portrait), (max-width: 700px) {
+  .reference-layout {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .reference-browser,
+  .reference-detail {
+    overflow: visible;
+    padding: var(--gap);
+  }
+}
+
+.reference h2.reference-reading-label {
+  color: var(--text-muted);
+  font: var(--font-small)/1.4 var(--font);
+}

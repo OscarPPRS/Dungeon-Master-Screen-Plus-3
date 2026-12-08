@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { ROUTES, type BookKind, type BookRecord } from "@dmsp/shared";
-import { api, ApiRequestError } from "../../core/api.js";
+import { useBookRequest } from "./useBookRequest.js";
 import { t } from "../../core/i18n.js";
 import { BookView } from "./BookView.js";
 import "./reference.css";
@@ -9,7 +9,6 @@ import "./reference.css";
 type Summary = Pick<BookRecord, "ref" | "kind" | "name" | "source" | "facets">;
 type QuickLink = { ref: string; name: string; heading?: string };
 type Quick = { conditions: QuickLink[]; rules: QuickLink[] };
-type RequestState<T> = { path: string; data?: T; error?: string };
 
 const filters: Array<{ label: "all" | "creatures" | "items" | "spells" | "conditions" | "rules" | "books"; kinds: BookKind[] }> = [
   { label: "all", kinds: [] },
@@ -20,33 +19,6 @@ const filters: Array<{ label: "all" | "creatures" | "items" | "spells" | "condit
   { label: "rules", kinds: ["rule", "action", "sense", "skill", "section"] },
   { label: "books", kinds: ["book", "adventure", "section"] },
 ];
-
-function useBookRequest<T>(path: string | null, delay = 0) {
-  const [state, setState] = useState<RequestState<T>>();
-  useEffect(() => {
-    if (!path) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      api<T>(path, { signal: controller.signal }).then(
-        data => {
-          if (!controller.signal.aborted) setState({ path, data });
-        },
-        error => {
-          if (controller.signal.aborted) return;
-          const code = error instanceof ApiRequestError ? error.code : "";
-          const key = code === "book_data_missing" ? "reference.missing"
-            : code === "not_found" ? "reference.notFound" : "reference.failed";
-          setState({ path, error: t(key) });
-        },
-      );
-    }, delay);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [path, delay]);
-  return state?.path === path ? state : undefined;
-}
 
 function facet({ kind, facets }: Summary) {
   if (kind === "creature" && typeof facets.cr === "number") {
@@ -84,6 +56,10 @@ function ReferencePage({ table }: { table: boolean }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const recordHeading = useRef<HTMLHeadingElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const lastTrigger = useRef<HTMLElement | null>(null);
   const [offset, setOffset] = useState(0);
   const browser = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -103,13 +79,30 @@ function ReferencePage({ table }: { table: boolean }) {
     ? { ...record, name: heading, raw: { entries: subsection.entries ?? subsection.items ?? subsection.entry } }
     : record;
 
+  useLayoutEffect(() => {
+    if (navigationType === "POP" && lastTrigger.current?.isConnected && !ref) {
+      lastTrigger.current.focus();
+    } else if (ref) {
+      recordHeading.current?.focus();
+    } else if (navigationType !== "POP") {
+      searchInput.current?.focus();
+    }
+  }, [location.key, navigationType, ref]);
+
+  function back() {
+    if (location.state?.fromRecord || location.state?.fromBrowser) navigate(-1);
+    else showRecord(null);
+  }
+
   function showRecord(nextRef: string | null, nextHeading?: string, fromRecord = false) {
     const next = new URLSearchParams(params);
     if (nextRef) next.set("ref", nextRef);
     else next.delete("ref");
     if (nextHeading) next.set("heading", nextHeading);
     else next.delete("heading");
-    if (next.toString() !== params.toString()) setParams(next, { state: { fromRecord } });
+    if (next.toString() === params.toString()) return;
+    if (nextRef && !fromRecord) lastTrigger.current = document.activeElement as HTMLElement | null;
+    setParams(next, { state: { fromRecord, fromBrowser: Boolean(nextRef && !fromRecord) } });
   }
 
   function showResults(nextOffset: number) {
@@ -135,7 +128,7 @@ function ReferencePage({ table }: { table: boolean }) {
       <div className="reference-layout">
         <div className="reference-browser" ref={browser}>
           <label htmlFor="reference-query">{t("reference.search")}</label>
-          <input id="reference-query" type="search" value={query} maxLength={256}
+          <input ref={searchInput} id="reference-query" type="search" value={query} maxLength={256}
             autoComplete="off" onChange={event => { setQuery(event.target.value); setOffset(0); }} />
           <div className="reference-filters" role="group" aria-label={t("reference.filters")}>
             {filters.map(choice => <button type="button" key={choice.label} aria-pressed={choice === filter}
@@ -174,11 +167,18 @@ function ReferencePage({ table }: { table: boolean }) {
             </>)}
         </div>
         <section className="reference-detail" aria-label={t("reference.detail")} key={`${ref}:${heading}`}
-          hidden={table && !ref}>
+          hidden={table && !ref}
+          onKeyDown={event => {
+            if (ref && event.key === "Escape") {
+              event.preventDefault();
+              back();
+            }
+          }}>
+          {ref && <h2 className="reference-reading-label" ref={recordHeading} tabIndex={-1}>{t("reference.detail")}</h2>}
           {ref && <div className="reference-filters">
-            {location.state?.fromRecord
-              ? <button type="button" onClick={() => navigate(-1)}>{t("reference.backToRecord")}</button>
-              : <button type="button" onClick={() => showRecord(null)}>{t("reference.close")}</button>}
+            <button type="button" onClick={back}>
+              {t(location.state?.fromRecord ? "reference.backToRecord" : "reference.close")}
+            </button>
             {subsection && <button type="button" onClick={() => showRecord(ref, undefined, true)}>{t("reference.fullChapter")}</button>}
           </div>}
           {detail?.error ? <p role="alert">{detail.error}</p>

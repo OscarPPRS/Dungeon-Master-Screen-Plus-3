@@ -96,33 +96,86 @@ async function seedMap(request: APIRequestContext, campaignName: string) {
   return { campaign, shop, morning, evening };
 }
 
-test("Table switches marker versions and opens linked shop stock and Reference", async ({ page, request }) => {
-  const { campaign, shop, morning, evening } = await seedMap(request, "Map test campaign");
-  await page.goto(`/table/map?campaign=${campaign.id}`);
-  const version = page.getByLabel("Image version");
-  const canvas = page.getByRole("region", { name: "Interactive campaign map" });
-  const pin = (name: string) => canvas.getByLabel(name, { exact: true });
-  await expect(version).toHaveValue(morning.id);
-  await expect.poll(() => canvas.locator(".leaflet-image-layer").evaluate(
-    image => (image as HTMLImageElement).naturalWidth,
-  )).toBe(400);
-  await expect(pin("Morning patrol")).toBeVisible();
-  await expect(pin("Armory pin")).toBeVisible();
-  await expect(pin("Evening patrol")).toHaveCount(0);
-  await expect(pin("Hidden cache")).toHaveCount(0);
+for (const viewport of [{ width: 1200, height: 750 }, { width: 768, height: 1024 }]) {
+  test(`Atlas preserves the map and returns focus at ${viewport.width}?${viewport.height}`, async ({ page, request }) => {
+    await page.setViewportSize(viewport);
+    const { campaign, shop, morning, evening } = await seedMap(request, "Map test campaign");
+    await page.goto(`/table/map?campaign=${campaign.id}`);
+    const version = page.getByLabel("Image version");
+    const canvas = page.getByRole("region", { name: "Interactive campaign map" });
+    const pin = (name: string) => canvas.getByLabel(name, { exact: true });
+    await expect(version).toHaveValue(morning.id);
+    await expect.poll(() => canvas.locator(".leaflet-image-layer").evaluate(
+      image => (image as HTMLImageElement).naturalWidth,
+    )).toBe(400);
+    await expect(pin("Morning patrol")).toBeVisible();
+    await expect(pin("Armory pin")).toBeVisible();
+    await expect(pin("Evening patrol")).toHaveCount(0);
+    await expect(pin("Hidden cache")).toHaveCount(0);
 
-  await version.selectOption(evening.id);
-  await expect(pin("Evening patrol")).toBeVisible();
-  await expect(pin("Morning patrol")).toHaveCount(0);
-  await expect(pin("Hidden cache")).toHaveCount(0);
-  await pin("Armory pin").tap();
-  await page.getByRole("button", { name: "View entry" }).tap();
-  await expect(page.getByRole("heading", { name: shop.name })).toBeVisible();
-  await expect(page.getByText("copper key", { exact: true })).toBeVisible();
-  const stock = page.getByRole("row").filter({ hasText: "Longsword" });
-  await expect(stock.getByRole("cell", { name: "1500 cp" })).toBeVisible();
-  await expect(stock.getByRole("cell", { name: "2", exact: true })).toBeVisible();
-  await stock.getByRole("link", { name: "Longsword" }).tap();
+    await version.selectOption(evening.id);
+    await expect(pin("Evening patrol")).toBeVisible();
+    await expect(pin("Morning patrol")).toHaveCount(0);
+    await expect(pin("Hidden cache")).toHaveCount(0);
+    const armory = pin("Armory pin");
+    const frame = async () => canvas.locator(".leaflet-image-layer").evaluate(image => {
+      const rect = image.getBoundingClientRect();
+      const canvasRect = image.closest(".map-canvas")!.getBoundingClientRect();
+      return [rect.x - canvasRect.x, rect.y - canvasRect.y, rect.width, rect.height].map(Math.round);
+    });
+    const image = await canvas.locator(".leaflet-image-layer").elementHandle();
+    const fitted = await frame();
+    await canvas.getByRole("button", { name: "Zoom in" }).tap();
+    await expect.poll(async () => (await frame())[2]).toBeGreaterThan(fitted[2]!);
+    const zoomed = await frame();
+    await canvas.press("ArrowRight");
+    await expect.poll(async () => (await frame())[0]).not.toBe(zoomed[0]);
+    await expect(canvas.locator(".leaflet-pan-anim")).toHaveCount(0);
+    const panned = await frame();
+
+    if (viewport.width > viewport.height) await armory.tap();
+    else await armory.press("Space");
+    const panel = page.getByRole("dialog");
+    await expect(panel.getByRole("heading", { name: "Armory pin" })).toBeFocused();
+    expect(await panel.evaluate(dialog => dialog.matches(":modal"))).toBe(viewport.height > viewport.width);
+    if (viewport.width > viewport.height) {
+      expect((await panel.boundingBox())!.x).toBeGreaterThan((await canvas.boundingBox())!.x);
+    }
+    await expect(page.getByRole("heading", { name: shop.name })).toBeVisible();
+    await expect(page.getByText("copper key", { exact: true })).toBeVisible();
+    const stock = page.getByRole("row").filter({ hasText: "Longsword" });
+    await expect(stock.getByRole("cell", { name: "1500 cp" })).toBeVisible();
+    await expect(stock.getByRole("cell", { name: "2", exact: true })).toBeVisible();
+    const item = stock.getByRole("link", { name: "Longsword" });
+    if (viewport.width > viewport.height) await item.tap();
+    else await item.press("Enter");
+    await expect(panel.getByRole("heading", { name: "Longsword", exact: true }).first()).toBeFocused();
+    await expect(page).toHaveURL(new RegExp("/table/map"));
+    await expect(panel.locator(".r5e-book")).toBeVisible();
+
+    if (viewport.width > viewport.height) await panel.getByRole("button", { name: "Back to Armory pin" }).tap();
+    else await page.keyboard.press("Escape");
+    await expect(item).toBeFocused();
+    if (viewport.width > viewport.height) await panel.getByRole("button", { name: "Back to map" }).tap();
+    else await page.keyboard.press("Escape");
+    await expect(armory).toBeFocused();
+    await expect(panel).toHaveCount(0);
+    await expect(version).toHaveValue(evening.id);
+    await expect.poll(frame).toEqual(panned);
+    expect(await image!.evaluate(element => element.isConnected)).toBe(true);
+
+    if (viewport.height > viewport.width) {
+      await armory.tap();
+      await expect(panel.getByRole("heading", { name: "Armory pin" })).toBeFocused();
+      await panel.getByRole("button", { name: "Back to map" }).tap();
+      await expect(armory).toBeFocused();
+    }
+
+  });
+}
+
+test("Reference opens a directly linked item and keeps search available", async ({ page }) => {
+  await page.goto("/table/reference?ref=item%2Flongsword%7Cphb");
   await expect(page.getByRole("heading", { name: "Longsword", exact: true })).toBeVisible();
 
   await page.getByRole("searchbox", { name: "Search the books" }).fill("hobgoblin");

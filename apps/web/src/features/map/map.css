@@ -29,7 +29,6 @@
 
 .map-fields { margin: var(--gap) 0 0; padding: 0; border: 0; }
 .map-linked-entry { display: grid; gap: calc(var(--gap) / 3); }
-.map-entity-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .map-feature .map-canvas {
   position: relative;
   overflow: hidden;
@@ -69,3 +68,103 @@
 }
 
 .table .map-feature button, .table .map-feature select { min-height: var(--touch); }
+
+.atlas-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--gap);
+}
+
+.atlas-map {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+  gap: var(--gap);
+}
+
+.atlas-map .map-canvas {
+  min-height: max(calc(var(--touch) * 7), 55dvh);
+}
+
+.atlas-management,
+.atlas-places {
+  padding: calc(var(--gap) / 2) var(--gap);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.atlas-management summary,
+.atlas-places summary {
+  cursor: pointer;
+  min-height: var(--control);
+  align-content: center;
+}
+
+.atlas-management[open] > summary,
+.atlas-places[open] > summary {
+  margin-bottom: calc(var(--gap) / 2);
+}
+
+.atlas-places ul {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  gap: calc(var(--gap) / 2);
+  margin: 0;
+  padding: 0;
+}
+
+.atlas-panel {
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.atlas-panel[open] { display: flex; flex-direction: column; }
+.atlas-panel::backdrop { background: var(--scrim); }
+.atlas-panel > header {
+  padding: var(--gap);
+  border-bottom: 1px solid var(--border);
+}
+.atlas-panel > header h2 {
+  margin: calc(var(--gap) / 2) 0 0;
+  font: var(--font-heading)/1.2 var(--font-display);
+  overflow-wrap: anywhere;
+}
+.atlas-panel-scroll { overflow: auto; padding: var(--gap); }
+.atlas-panel-scroll > .world-panel { padding: 0; border: 0; background: transparent; }
+.atlas-panel-scroll > .map-panel { padding: var(--gap) 0 0; border: 0; background: transparent; }
+.atlas-panel button, .atlas-panel summary, .atlas-places button { min-height: var(--control); }
+.atlas-panel .world-stock a { display: inline-flex; min-height: var(--control); align-items: center; }
+.atlas-panel .map-row > * { min-width: 0; }
+.atlas-panel .map-fields > * { width: 100%; }
+.map-feature .map-pin[aria-pressed="true"], .atlas-places button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (orientation: landscape) and (min-width: 761px) {
+  .atlas-layout:has(> .atlas-panel) { grid-template-columns: minmax(0, 1fr) minmax(18rem, 38%); }
+  .atlas-panel {
+    position: relative;
+    margin: 0;
+    max-height: max(calc(var(--touch) * 7), 55dvh);
+  }
+}
+
+@media (orientation: portrait), (max-width: 760px) {
+  .atlas-panel {
+    width: min(100%, 42rem);
+    max-height: calc(100dvh - 2 * var(--gap));
+    margin: auto;
+  }
+}
