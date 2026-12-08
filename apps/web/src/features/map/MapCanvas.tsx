@@ -14,7 +14,8 @@ interface Props {
   busy: boolean;
   add: (position: Position) => void;
   move: (marker: MapMarker, position: Position) => void;
-  select: (marker: MapMarker) => void;
+  select: (marker: MapMarker, origin?: HTMLElement) => void;
+  selectedId?: string;
   imageError: () => void;
 }
 
@@ -84,6 +85,7 @@ export function MapCanvas(props: Props) {
 
   useEffect(() => {
     const layer = L.layerGroup().addTo(mapRef.current!);
+    const touchFrames = new Set<number>();
     for (const record of markers) {
       if (record.mapVersionId != null && record.mapVersionId !== versionId) continue;
       if (table && record.hidden) continue;
@@ -102,7 +104,15 @@ export function MapCanvas(props: Props) {
       }).addTo(layer);
       const element = marker.getElement();
       element?.setAttribute("aria-label", label);
+      if (element) element.dataset.markerId = record.id;
+      element?.addEventListener("keydown", event => {
+        if (event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        current.current.select(record, element);
+      });
       let touchStart: PointerEvent | undefined;
+      let touchFrame = 0;
       element?.addEventListener("pointerdown", event => {
         touchStart = !draggable && event.isPrimary && event.pointerType === "touch" ? event : undefined;
       });
@@ -113,10 +123,18 @@ export function MapCanvas(props: Props) {
         // Leaflet focus can shift the canvas before Chromium emits the synthetic click.
         if (start?.pointerId === event.pointerId &&
             Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 8) {
-          current.current.select(record);
+          touchFrame = requestAnimationFrame(() => {
+            touchFrames.delete(touchFrame);
+            current.current.select(record, element);
+          });
+          touchFrames.add(touchFrame);
         }
       });
-      marker.on("click", () => current.current.select(record));
+      marker.on("click", () => {
+        cancelAnimationFrame(touchFrame);
+        touchFrames.delete(touchFrame);
+        current.current.select(record, element);
+      });
       marker.on("dragend", () => {
         const { lat, lng } = marker.getLatLng();
         const next = { x: clamp(lng / width), y: clamp(-lat / height) };
@@ -124,8 +142,17 @@ export function MapCanvas(props: Props) {
         current.current.move(record, next);
       });
     }
-    return () => { layer.remove(); };
+    return () => {
+      touchFrames.forEach(cancelAnimationFrame);
+      layer.remove();
+    };
   }, [width, height, versionId, markers, table, busy]);
+
+  useEffect(() => {
+    for (const pin of container.current!.querySelectorAll<HTMLElement>("[data-marker-id]")) {
+      pin.setAttribute("aria-pressed", String(pin.dataset.markerId === props.selectedId));
+    }
+  }, [props.selectedId, width, height, versionId, markers, table, busy]);
 
   return <div ref={container} className={props.placing ? "map-canvas map-placing" : "map-canvas"}
     role="region" aria-label={t("map.canvas")} />;

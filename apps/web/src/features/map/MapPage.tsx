@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, type FormEvent } from "react";
+﻿import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { API_BASE, type CampaignMap, type MapMarker, type MapVersion } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
@@ -7,10 +7,11 @@ import { MapCanvas } from "./MapCanvas.js";
 import { MarkerPanel } from "./MarkerPanel.js";
 import { TableWorldEntry } from "../world/TableWorldEntry.js";
 import { errorText, freshRecord, listAll, paths, save, uploadAsset } from "./requests.js";
+import { AtlasPanel } from "./AtlasPanel.js";
+import { atlasText, markerName } from "./atlas-text.js";
 import "./map.css";
 
 const bySort = (a: CampaignMap | MapVersion, b: CampaignMap | MapVersion) => a.sort - b.sort || a.name.localeCompare(b.name);
-type EntityPreview = { name: string; summary: string; body: string };
 const deleteRecord = (path: string, version: number) =>
   api(path, { method: "DELETE", body: JSON.stringify({ version }) });
 
@@ -104,14 +105,19 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
             {maps.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
           </select>
         </label>
-        {!table && map && <button type="button" disabled={busy} onClick={() => void deleteMap(map)}>
-          {t("map.deleteMap")}
-        </button>}
-        {!table && <form className="map-row" onSubmit={create}>
-          <label>{t("map.mapName")}<input required value={name} onChange={event => setName(event.target.value)} /></label>
-          <button type="submit" disabled={busy || loading}>{t("map.create")}</button>
-        </form>}
       </div>
+      {!table && <details className="atlas-management">
+        <summary>{atlasText("manageMaps")}</summary>
+        <div className="map-row">
+          {map && <button type="button" disabled={busy} onClick={() => void deleteMap(map)}>
+            {t("map.deleteMap")}
+          </button>}
+          <form className="map-row" onSubmit={create}>
+            <label>{t("map.mapName")}<input required value={name} onChange={event => setName(event.target.value)} /></label>
+            <button type="submit" disabled={busy || loading}>{t("map.create")}</button>
+          </form>
+        </div>
+      </details>}
       {trail.length > 1 && <nav className="map-row map-breadcrumb" aria-label={t("map.breadcrumb")}>
         {trail.map((id, index) => id === map?.id
           ? <span key={id} aria-current="page">{map.name}</span>
@@ -135,8 +141,9 @@ function MapDetail({ map, maps, table, openMap }: {
   const [markers, setMarkers] = useState<MapMarker[]>([]);
   const [versionId, setVersionId] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const [entity, setEntity] = useState<{ marker: MapMarker; preview: EntityPreview } | null>(null);
-  const [viewingEntity, setViewingEntity] = useState(false);
+  const trigger = useRef<HTMLElement | null>(null);
+  const canvasArea = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef(false);
   const [placing, setPlacing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -223,7 +230,6 @@ function MapDetail({ map, maps, table, openMap }: {
     void run(async () => {
       const updated = await save(markersPath + "/" + marker.id, "PUT", marker);
       setMarkers(previous => previous.map(record => record.id === updated.id ? updated : record));
-      setEntity(null);
     });
   }
 
@@ -231,21 +237,26 @@ function MapDetail({ map, maps, table, openMap }: {
     void run(async () => {
       await deleteRecord(markersPath + "/" + marker.id, marker.version);
       setMarkers(previous => previous.filter(record => record.id !== marker.id));
-      closeMarker();
+      closeMarker(true);
     });
   }
 
-  function select(marker: MapMarker) {
+  function select(marker: MapMarker, origin?: HTMLElement) {
+    trigger.current = origin ?? null;
     setSelectedId(marker.id);
-    setEntity(null);
-    setViewingEntity(false);
   }
 
-  function closeMarker() {
+  function closeMarker(restore = false) {
+    returnFocus.current = restore;
     setSelectedId("");
-    setEntity(null);
-    setViewingEntity(false);
   }
+
+  useLayoutEffect(() => {
+    if (selectedId || !returnFocus.current) return;
+    returnFocus.current = false;
+    const origin = trigger.current?.isConnected ? trigger.current : canvasArea.current;
+    origin?.focus({ preventScroll: true });
+  }, [selectedId]);
 
   const version = versions.find(record => record.id === versionId);
   function deleteVersion(record: MapVersion) {
@@ -263,7 +274,8 @@ function MapDetail({ map, maps, table, openMap }: {
   }
   const selected = markers.find(record => record.id === selectedId &&
     (record.mapVersionId == null || record.mapVersionId === versionId) && (!table || !record.hidden));
-  const preview = entity?.marker === selected ? entity?.preview : null;
+  const visible = markers.filter(marker => (marker.mapVersionId == null || marker.mapVersionId === versionId) &&
+    (!table || !marker.hidden));
   return <>
     <div className="map-row">
       {version && <label>{t("map.version")}
@@ -271,49 +283,48 @@ function MapDetail({ map, maps, table, openMap }: {
           {versions.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
         </select>
       </label>}
-      {!table && version && <button type="button" disabled={busy} onClick={() => deleteVersion(version)}>
-        {t("map.deleteVersion")}
-      </button>}
-      {!table && <form className="map-row" onSubmit={upload}>
-        <label>{t("map.versionName")}<input name="name" required /></label>
-        <label>{t("map.image")}<input type="file" name="file" required accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif" /></label>
-        <button type="submit" disabled={busy || loading}>{t("map.upload")}</button>
-      </form>}
-      {!table && version && <button disabled={busy} onClick={() => setPlacing(!placing)}>
-        {t(placing ? "map.cancel" : "map.addMarker")}
-      </button>}
     </div>
+    {!table && <details className="atlas-management" open={placing || undefined}>
+      <summary>{atlasText("manageVersion")}</summary>
+      <div className="map-row">
+        {version && <button type="button" disabled={busy} onClick={() => deleteVersion(version)}>
+          {t("map.deleteVersion")}
+        </button>}
+        <form className="map-row" onSubmit={upload}>
+          <label>{t("map.versionName")}<input name="name" required /></label>
+          <label>{t("map.image")}<input type="file" name="file" required accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif" /></label>
+          <button type="submit" disabled={busy || loading}>{t("map.upload")}</button>
+        </form>
+        {version && <button disabled={busy} onClick={() => setPlacing(!placing)}>
+          {t(placing ? "map.cancel" : "map.addMarker")}
+        </button>}
+      </div>
+    </details>}
     {error && <p role="alert">{error}</p>}
     {imageError && <p role="alert">{t("map.imageFailed")}</p>}
     {loading && <p role="status">{t("map.loading")}</p>}
     {!loading && !error && !version && <p>{t("map.noVersions")}</p>}
     {version && (version.width > 4096 || version.height > 4096) && <p role="status">{t("map.largeImage")}</p>}
     {placing && <p role="status">{t("map.placeMarker")}</p>}
-    {selected && <MarkerPanel key={selected.id + ":" + selected.version} marker={selected} maps={maps} versions={versions}
-      table={table} busy={busy} close={closeMarker} openMap={openMap} save={updateMarker}
-      remove={() => deleteMarker(selected)}
-      openEntity={() => {
-        if (table) {
-          setViewingEntity(true);
-          return;
-        }
-        void run(async () => {
-          const preview = await api<EntityPreview>(markersPath + "/" + selected.id + "/entity");
-          setEntity({ marker: selected, preview });
-        });
-      }} />}
-    {table && viewingEntity && selected?.entityId && <section>
-      <button type="button" onClick={() => setViewingEntity(false)}>{t("map.closeEntry")}</button>
-      <TableWorldEntry campaignId={campaignId} entityId={selected.entityId} />
-    </section>}
-    {preview && <section className="map-panel">
-      <div className="map-row"><strong>{preview.name}</strong><button onClick={() => setEntity(null)}>{t("map.close")}</button></div>
-      {preview.summary && <p>{preview.summary}</p>}
-      {preview.body && <p className="map-entity-body">{preview.body}</p>}
-    </section>}
-    {version && <MapCanvas imageUrl={API_BASE + assets + "/" + version.assetId} version={version}
-      markers={markers} table={table} placing={placing} busy={busy} add={addMarker}
-      move={(marker, position) => updateMarker({ ...marker, ...position })} select={select}
-      imageError={() => setImageError(true)} />}
+    {version && <div className="atlas-layout">
+      <div ref={canvasArea} className="atlas-map" tabIndex={-1}>
+        <MapCanvas imageUrl={API_BASE + assets + "/" + version.assetId} version={version}
+          markers={markers} table={table} placing={placing} busy={busy} add={addMarker}
+          move={(marker, position) => updateMarker({ ...marker, ...position })} select={select}
+          selectedId={selected?.id} imageError={() => setImageError(true)} />
+        {!!visible.length && <details className="atlas-places">
+          <summary>{atlasText("places")}</summary>
+          <ul>{visible.map(marker => <li key={marker.id}>
+            <button type="button" aria-pressed={marker.id === selected?.id}
+              onClick={event => select(marker, event.currentTarget)}>{markerName(marker)}</button>
+          </li>)}</ul>
+        </details>}
+      </div>
+      {selected && <AtlasPanel key={selected.id} title={markerName(selected)} close={() => closeMarker(true)}>
+        {selected.entityId && <TableWorldEntry campaignId={campaignId} entityId={selected.entityId} />}
+        <MarkerPanel key={selected.id + ":" + selected.version} marker={selected} maps={maps} versions={versions}
+          table={table} busy={busy} openMap={openMap} save={updateMarker} remove={() => deleteMarker(selected)} />
+      </AtlasPanel>}
+    </div>}
   </>;
 }
