@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { lazy as lazyMapPage, Suspense as MapSuspense } from "react";
 import { createRoot } from "react-dom/client";
 import { Link, Navigate, RouterProvider, createBrowserRouter } from "react-router-dom";
-import { ManageLayout, Placeholder, TableLayout } from "./core/layouts.js";
+import { ManageLayout, TableLayout } from "./core/layouts.js";
 import { t } from "./core/i18n.js";
 import "./core/theme.css";
 
@@ -31,7 +31,7 @@ const router = createBrowserRouter([
       { path: "campaigns", lazy: async () => ({ Component: (await import("./features/world/CampaignsPage.js")).default }) },
       { path: "world/:entityId?", lazy: async () => ({ Component: (await import("./features/world/WorldPage.js")).default }) },
       { path: "map/*", element: <MapSuspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage /></MapSuspense> },
-      { path: "sessions/*", element: <Placeholder title="nav.sessions" /> },
+      { path: "sessions/*", lazy: () => import("./features/sessions/SessionsPage.js").then(({ ManageSessions }) => ({ Component: ManageSessions })) },
       { path: "generators/*", lazy: () => import("./features/tables/TablesPage.js").then(({ ManageTables }) => ({ Component: ManageTables })) },
       { path: "reference/*", lazy: () => import("./features/reference/ReferencePage.js").then(({ ManageReference }) => ({ Component: ManageReference })) },
     ],
@@ -45,7 +45,7 @@ const router = createBrowserRouter([
       { path: "generators/*", lazy: () => import("./features/tables/TablesPage.js").then(({ TableTables }) => ({ Component: TableTables })) },
       { path: "combat/*", lazy: async () => ({ Component: (await import("./features/combat/CombatPage.js")).default }) },
       { path: "reference/*", lazy: () => import("./features/reference/ReferencePage.js").then(({ TableReference }) => ({ Component: TableReference })) },
-      { path: "notes/*", element: <Placeholder title="nav.notes" /> },
+      { path: "notes/*", lazy: () => import("./features/sessions/SessionsPage.js").then(({ TableSessions }) => ({ Component: TableSessions })) },
     ],
   },
 ]);

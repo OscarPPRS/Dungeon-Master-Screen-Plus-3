@@ -3,9 +3,11 @@
  * Usage: t("app.title").
  */
 import { combatMessages } from "../features/combat/messages.js";
+import { sessionsMessages } from "../features/sessions/messages.js";
 
 const en = {
   ...combatMessages,
+  ...sessionsMessages,
   "app.title": "DM Screen Plus",
   "mode.choose": "Choose a mode",
   "mode.manage": "Manage",

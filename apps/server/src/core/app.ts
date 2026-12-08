@@ -32,5 +32,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.register(import("../features/reference/index.js"), deps);
   app.register(import("../features/tables/routes.js"), { prefix: API_BASE, db: deps.db });
   app.register(import("../features/combat/index.js"), deps);
+  app.register(import("../features/sessions/index.js"), deps);
   return app;
 }
