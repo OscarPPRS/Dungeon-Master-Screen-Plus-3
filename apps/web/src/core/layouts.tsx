@@ -21,6 +21,7 @@ function ServerStatus() {
 const MANAGE_NAV: Array<[string, MessageKey]> = [
   ["campaigns", "nav.campaigns"], ["world", "nav.world"], ["map", "nav.map"],
   ["sessions", "nav.sessions"], ["generators", "nav.generators"], ["reference", "nav.reference"],
+  ["ai", "nav.ai"],
 ];
 
 export function ManageLayout() {

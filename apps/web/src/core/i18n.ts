@@ -11,8 +11,10 @@ import { worldGeneratorMessages } from "../features/generate/messages.js";
 import { worldClockMessages } from "../features/world-clock/messages.js";
 
 import { tableOfflineMessages } from "../table-mode/messages.js";
+import { promptMessages } from "../features/ai/messages.js";
 
 const en = {
+  ...promptMessages,
   ...tableOfflineMessages,
   ...encounterMessages,
   ...worldGeneratorMessages,

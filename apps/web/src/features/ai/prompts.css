@@ -1,0 +1,49 @@
+.prompt-page, .prompt-panel, .prompt-field {
+  display: grid;
+  gap: var(--gap);
+}
+
+.prompt-page { max-inline-size: calc(60 * var(--font-size)); }
+.prompt-page :is(p, h1, h2, ul) { margin: 0; }
+.prompt-page header p { margin-block: calc(var(--gap) / 2); color: var(--text-muted); }
+.prompt-page h2 { font-size: var(--font-size); }
+
+.prompt-panel {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--gap);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.prompt-field :is(input, textarea, select) {
+  width: 100%;
+  padding: calc(var(--gap) / 2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.prompt-field textarea { resize: vertical; }
+.prompt-page :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.prompt-page button:disabled { opacity: .6; cursor: default; }
+.prompt-page input[type="checkbox"] { accent-color: var(--accent); margin-inline-end: calc(var(--gap) / 2); }
+
+.prompt-entries, .prompt-selected {
+  list-style: none;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.prompt-entries {
+  max-block-size: calc(5 * var(--touch));
+  overflow-y: auto;
+}
+
+.prompt-entries label { display: block; padding: calc(var(--gap) / 2); }
+.prompt-selected li { padding-block: calc(var(--gap) / 2); border-top: 1px solid var(--border); }
+.prompt-selected p { white-space: pre-wrap; color: var(--text-muted); }
+.prompt-actions { display: flex; flex-wrap: wrap; gap: var(--gap); }
