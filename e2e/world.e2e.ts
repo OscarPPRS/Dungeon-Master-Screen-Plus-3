@@ -148,3 +148,81 @@ test("map image alternative text follows the selected version when both versions
   await expect(canvas.getByLabel("Evening patrol", { exact: true })).toBeVisible();
   await expect(image).toHaveAttribute("alt", "Evening");
 });
+
+test("World shares the directory and shop reader while PC requires explicit editing", async ({ page, request }) => {
+  const send = api(request);
+  const campaign = await send<Campaign>("/campaigns", "POST", { name: "Reader test campaign" }, 201);
+  const scope = `/campaigns/${campaign.id}`;
+  const place = await send<Entity>(scope + "/entities", "POST", {
+    name: "Ember Quarter", type: "location", data: { kind: "district", zone: { danger: "wild" } },
+  }, 201);
+  const owner = await send<Entity>(scope + "/entities", "POST", { name: "Ari Flint", type: "npc", data: {} }, 201);
+  const upload = await request.post(API_BASE + scope + "/assets", {
+    multipart: {
+      id: randomUUID(),
+      file: { name: "shop.png", buffer: mapImage(), mimeType: "image/png" },
+    },
+  });
+  expect(upload.status()).toBe(201);
+  const asset: MapAsset = await upload.json();
+  const shop = await send<Entity>(scope + "/entities", "POST", {
+    name: "Firefly Inn", type: "shop", parentId: place.id, imageAssetId: asset.id,
+    body: `Ask @[the innkeeper](entity:${owner.id}).`,
+    data: {
+      businessType: "Inn", ownerId: owner.id,
+      inventory: [{ name: "Lantern", ref: null, priceCp: 0, quantity: 0 }],
+      menu: [{ name: "Stew", ref: null, priceCp: 5, quantity: null, notes: "Served hot" }],
+    },
+  }, 201);
+
+  await page.goto(`/manage/world?campaign=${campaign.id}`);
+  const directory = page.getByRole("region", { name: "World directory" });
+  await directory.getByRole("button", { name: "Shops", exact: true }).click();
+  await directory.getByRole("searchbox").fill("Firefly");
+  await directory.getByRole("link", { name: /Firefly Inn/ }).click();
+  const reader = page.getByRole("article");
+  await expect(reader.getByRole("heading", { name: shop.name })).toBeVisible();
+  await expect(reader.getByRole("img", { name: shop.name })).toBeVisible();
+  await expect.poll(() => reader.getByRole("img").evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(400);
+  await expect(reader.getByRole("link", { name: place.name })).toBeVisible();
+  await expect(reader.getByRole("link", { name: owner.name })).toBeVisible();
+  await expect(reader.getByRole("link", { name: "the innkeeper" })).toHaveAttribute("href", new RegExp(`/manage/world/${owner.id}`));
+  await expect(reader.getByRole("table", { name: "Inventory" }).getByRole("cell", { name: "0 cp" })).toBeVisible();
+  await expect(reader.getByRole("table", { name: "Menu" }).getByText("Served hot")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+
+  await reader.getByRole("button", { name: "Edit entry" }).click();
+  await reader.getByRole("textbox", { name: "Name", exact: true }).first().fill("Changed draft");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(reader.getByRole("heading", { name: shop.name })).toBeVisible();
+  await reader.getByRole("button", { name: "Edit entry" }).click();
+  await reader.getByRole("textbox", { name: "Name", exact: true }).first().fill("Firefly Tavern");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(reader.getByRole("heading", { name: "Firefly Tavern" })).toBeVisible();
+  await reader.getByRole("link", { name: place.name }).click();
+  await expect(reader.getByRole("heading", { name: "Effective zone profile" })).toBeVisible();
+  await expect(reader.getByText("Wild", { exact: true })).toBeVisible();
+  await expect(reader.getByRole("link", { name: /Firefly Tavern/ })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(`**/assets/${asset.id}`, route => route.abort());
+  await page.goto(`/table/world/${shop.id}?campaign=${campaign.id}`);
+  await expect(reader.getByRole("heading", { name: "Firefly Tavern" })).toBeVisible();
+  await expect(reader.locator(".world-cover > span")).toBeVisible();
+  await expect(reader.getByRole("button", { name: "Edit entry" })).toHaveCount(0);
+  await reader.getByRole("link", { name: "the innkeeper" }).click();
+  await expect(reader.getByRole("heading", { name: owner.name })).toBeVisible();
+  await expect(reader.getByRole("link", { name: /Firefly Tavern/ })).toBeVisible();
+
+  await page.goto(`/manage/world/${shop.id}?campaign=${campaign.id}`);
+  await reader.getByRole("button", { name: "Edit entry" }).click();
+  const deleteEntry = reader.getByRole("button", { name: "Delete entry" });
+  page.once("dialog", dialog => dialog.dismiss());
+  await deleteEntry.click();
+  await expect(deleteEntry).toBeVisible();
+  expect((await send<Entity>(scope + "/entities/" + shop.id)).name).toBe("Firefly Tavern");
+  page.once("dialog", dialog => dialog.accept());
+  await deleteEntry.click();
+  await expect(page.getByText("Firefly Tavern", { exact: true })).toHaveCount(0);
+  await send(scope + "/entities/" + shop.id, "GET", undefined, 404);
+});
