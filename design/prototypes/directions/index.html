@@ -1,0 +1,44 @@
+﻿<!doctype html>
+<html lang="es" data-direction="a">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dungeon Master Screen Plus · Direcciones visuales</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="prototype.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido</a>
+  <header class="top">
+    <a class="brand" href="#portada"><span aria-hidden="true">✦</span> DM Screen<span class="brand-plus">Plus</span></a>
+    <div class="top-controls">
+      <label class="picker">Campaña <select id="campaign"></select></label>
+      <button id="open-search" class="search-button" type="button"><span aria-hidden="true">⌕</span> Buscar <kbd>/</kbd></button>
+    </div>
+    <div class="compare" role="group" aria-label="Dirección visual">
+      <button type="button" data-direction="a" aria-pressed="true" aria-label="A · Mesa de campaña">A</button>
+      <button type="button" data-direction="b" aria-pressed="false" aria-label="B · Cuaderno editorial">B</button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="rail">
+      <fieldset class="modes">
+        <legend>Modo de trabajo</legend>
+        <label><input type="radio" name="mode" value="preparar" checked><span>Preparar</span></label>
+        <label><input type="radio" name="mode" value="dirigir"><span>Dirigir</span></label>
+      </fieldset>
+      <nav id="nav" aria-label="Secciones de campaña"></nav>
+      <p class="rail-note">Prototipo · Datos de muestra</p>
+    </aside>
+    <main id="main" tabindex="-1"></main>
+  </div>
+  <dialog id="search" aria-labelledby="search-title">
+    <div class="dialog-head"><h2 id="search-title">Buscar en la campaña</h2><button type="button" id="close-search">Cerrar <kbd>Esc</kbd></button></div>
+    <label class="search-label" for="query">Nombre, tipo u origen</label>
+    <input id="query" type="search" autocomplete="off" placeholder="Ej. lugar, bitácora…" aria-describedby="search-help">
+    <p id="search-help" class="muted">Filtra con el teclado y usa Tab para recorrer los resultados.</p>
+    <p id="search-count" class="muted" role="status"></p>
+    <ul id="results"></ul>
+  </dialog>
+</body>
+</html>
