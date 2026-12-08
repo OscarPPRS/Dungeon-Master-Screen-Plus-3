@@ -183,7 +183,7 @@ function TableSession({ session }: { session: Session }) {
     <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
       {populated.map((step, index) => <details className="world-panel" key={step} open={index === 0}>
         <summary>{t(`sessions.${step}`)}</summary>
-        <MarkdownPreview campaignId={session.campaignId} body={session.prep[step]} />
+        <MarkdownPreview campaignId={session.campaignId} body={session.prep[step]} table />
       </details>)}
     </Suspense>
   </article>;

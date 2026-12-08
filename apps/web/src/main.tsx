@@ -43,8 +43,9 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="map" replace /> },
       { path: "map/*", element: <MapSuspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage table /></MapSuspense> },
+      { path: "world/:entityId?", lazy: async () => ({ Component: (await import("./features/world/TableWorldPage.js")).default }) },
       { path: "generators/*", lazy: () => import("./features/encounters/GeneratorPages.js").then(({ TableGenerators }) => ({ Component: TableGenerators })) },
-      { path: "generators/world", lazy: async () => ({ Component: (await import("./features/generate/WorldGeneratorPage.js")).default }) },
+      { path: "generators/world", lazy: () => import("./features/generate/WorldGeneratorPage.js").then(({ TableWorldGenerator }) => ({ Component: TableWorldGenerator })) },
       { path: "combat/*", lazy: async () => ({ Component: (await import("./features/combat/CombatPage.js")).default }) },
       { path: "reference/*", lazy: () => import("./features/reference/ReferencePage.js").then(({ TableReference }) => ({ Component: TableReference })) },
       { path: "notes/*", lazy: () => import("./features/sessions/SessionsPage.js").then(({ TableSessions }) => ({ Component: TableSessions })) },

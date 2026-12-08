@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { BUILTIN_BIOMES } from "@dmsp/shared";
-import { ZoneTablePicker } from "../tables/ZoneTablePicker.js";
+import { ZoneTableNames, ZoneTablePicker } from "../tables/ZoneTablePicker.js";
 import type { Entity, NameCulture } from "@dmsp/shared";
 import { Link } from "react-router-dom";
 import { t } from "../../core/i18n.js";
@@ -10,11 +10,11 @@ import { toForm, type Fields, type FormData } from "./entityForm.js";
 
 import { entitiesPath, useRequest, worldUrl } from "./requests.js";
 
-export function CultureSelect({ cultures, value, onChange }: {
-  cultures: NameCulture[]; value: string | null; onChange: (id: string | null) => void;
+export function CultureSelect({ cultures, value, onChange, emptyLabel = t("world.none") }: {
+  cultures: NameCulture[]; value: string | null; onChange: (id: string | null) => void; emptyLabel?: string;
 }) {
   return <Field name="nameCultureId"><select value={value ?? ""} onChange={event => onChange(event.target.value || null)}>
-    <option value="">{t("world.none")}</option>
+    <option value="">{emptyLabel}</option>
     {value && !cultures.some(culture => culture.id === value) && <option value={value}>{t("world.unavailable")}</option>}
     {cultures.map(culture => <option key={culture.id} value={culture.id}>{culture.name}</option>)}
   </select></Field>;
@@ -65,7 +65,9 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
               {enabled && nested({ [key]: field }, overrides, set)}
               {effectiveValue !== undefined && <div className="world-effective">
                 <span>{t(enabled ? "world.effective" : "world.inherited")} </span>
-                {field.kind === "entity" && typeof effectiveValue === "string"
+                {key === "tableIds" && Array.isArray(effectiveValue) && effectiveValue.length > 0
+                  ? <ZoneTableNames campaignId={campaignId} ids={effectiveValue} />
+                  : field.kind === "entity" && typeof effectiveValue === "string"
                   ? <EffectiveEntity campaignId={campaignId} id={effectiveValue} />
                   : field.kind === "culture" && typeof effectiveValue === "string"
                     ? cultures.find(culture => culture.id === effectiveValue)?.name ?? effectiveValue

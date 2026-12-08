@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  API_BASE, DEFAULT_ZONE_PROFILE, Entity, PartialZoneProfile, resolveZoneProfile,
+  DEFAULT_ZONE_PROFILE, Entity, PartialZoneProfile, resolveZoneProfile,
   type EntityType, type NameCulture, type ZoneProfile,
 } from "@dmsp/shared";
 import { Link } from "react-router-dom";
 import { t } from "../../core/i18n.js";
+import { errorText as assetErrorText, paths, uploadAsset } from "../map/requests.js";
 import { BodyEditor } from "./BodyEditor.js";
 import { DataFields } from "./DataFields.js";
 import { EntityPicker } from "./EntityPicker.js";
 import { DrawName } from "./NameCultures.js";
 import { dataFields, fromForm, newEntity, splitLines, toForm } from "./entityForm.js";
 import { Field, MutationError, RequestStatus, fieldLabel, typeLabel, useMutation } from "./controls.js";
-import { sortedByName, entitiesPath, save, useRequest, worldUrl } from "./requests.js";
+import { sortedByName, entitiesPath, entityImageUrl, remove, save, useRequest, worldUrl } from "./requests.js";
 
 interface EditorProps {
   campaignId: string;
@@ -20,27 +21,38 @@ interface EditorProps {
   cultures: NameCulture[];
   refreshCultures: () => void;
   onSave: (entity: Entity) => void;
+  onDelete?: () => void;
   onCancel?: () => void;
   reload?: () => void;
 }
-
-export function EntityEditor({ campaignId, type, record, cultures, refreshCultures, onSave, onCancel, reload }: EditorProps) {
+export function EntityEditor({ campaignId, type, record, cultures, refreshCultures, onSave, onDelete, onCancel, reload }: EditorProps) {
   const [initial] = useState(() => record ?? newEntity(campaignId, type));
   const [draft, setDraft] = useState(initial);
   const [tags, setTags] = useState(initial.tags.join("\n"));
   const [data, setData] = useState(() => toForm(dataFields[type], initial.data));
   const [validation, setValidation] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string>();
   const mutation = useMutation();
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreview(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(imageFile);
+    setImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [imageFile]);
   const path = entitiesPath(campaignId);
   const detailPath = record ? path + "/" + record.id : null;
   const ancestors = useRequest<Entity[]>(detailPath && detailPath + "/ancestors");
   const savedZone = useRequest<ZoneProfile>(record?.type === "location" ? detailPath + "/zone" : null);
-  const parentZone = useRequest<ZoneProfile>(type === "location" && draft.parentId ? path + "/" + draft.parentId + "/zone" : null);
+  const parentZone = useRequest<ZoneProfile>((type === "location" || type === "npc") && draft.parentId ? path + "/" + draft.parentId + "/zone" : null);
   const zone = type === "location" ? PartialZoneProfile.safeParse(fromForm(dataFields.location.zone.fields, data.zone as Record<string, unknown>)) : null;
   const savedOverrides = record?.type === "location" ? record.data.zone : undefined;
   const unchangedZone = draft.parentId === record?.parentId && zone?.success &&
@@ -79,7 +91,19 @@ export function EntityEditor({ campaignId, type, record, cultures, refreshCultur
         return;
       }
       void mutation.run(async () => {
-        const updated = await save<Entity>(detailPath ?? path, result.data, !!record);
+        const entity = result.data;
+        if (imageFile) {
+          try {
+            const asset = await uploadAsset(paths(campaignId).assets, imageFile);
+            entity.imageAssetId = asset.id;
+            setDraft(previous => ({ ...previous, imageAssetId: asset.id }));
+            setImageFile(null);
+          } catch (error) {
+            setValidation(assetErrorText(error));
+            return;
+          }
+        }
+        const updated = await save<Entity>(detailPath ?? path, entity, !!record);
         if (mounted.current) onSave(updated);
       });
     }}>
@@ -88,30 +112,49 @@ export function EntityEditor({ campaignId, type, record, cultures, refreshCultur
           <div className="world-fields">
             <Field name="name"><input required value={draft.name} onChange={event => setDraft(previous => ({ ...previous, name: event.target.value }))} /></Field>
             <div className="world-field">
-              <span>{fieldLabel("parentId")}</span>
-              <EntityPicker campaignId={campaignId} label={fieldLabel("parentId")} value={draft.parentId}
+              <span>{t(type === "location" ? "world.field.parentId" : "world.currentLocation")}</span>
+              <EntityPicker campaignId={campaignId} label={t(type === "location" ? "world.field.parentId" : "world.currentLocation")} value={draft.parentId}
                 types={["location"]} excludeId={draft.id} onChange={parentId => setDraft(previous => ({ ...previous, parentId }))} />
             </div>
             <Field name="summary"><textarea rows={3} value={draft.summary} onChange={event => setDraft(previous => ({ ...previous, summary: event.target.value }))} /></Field>
             <Field name="tags"><textarea rows={3} value={tags} onChange={event => setTags(event.target.value)} /></Field>
-            <Field name="imageAssetId"><input value={draft.imageAssetId ?? ""}
-              onChange={event => setDraft(previous => ({ ...previous, imageAssetId: event.target.value.trim() || null }))} /></Field>
+            <label className="world-field">{t("world.portrait")}<input type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif"
+              onChange={event => {
+                if (event.target.files?.[0]) setImageFile(event.target.files[0]);
+                event.target.value = "";
+              }} /></label>
           </div>
-          {record?.imageAssetId && <img className="world-image" alt={record.name}
-            src={API_BASE + "/campaigns/" + campaignId + "/assets/" + record.imageAssetId} />}
+          {(imageFile || draft.imageAssetId) && <div className="world-stack">
+            {(imagePreview || draft.imageAssetId) && <img className="world-image" alt={draft.name || t("world.portrait")}
+              src={imagePreview ?? entityImageUrl(campaignId, draft.imageAssetId!)} />}
+            <button type="button" onClick={() => {
+              setImageFile(null);
+              setDraft(previous => ({ ...previous, imageAssetId: null }));
+            }}>{t("world.removePortrait")}</button>
+          </div>}
           {type === "npc" && <DrawName campaignId={campaignId} cultures={cultures} refresh={refreshCultures}
+            defaultCultureId={parentZone?.data?.nameCultureId}
             onDraw={name => setDraft(previous => ({ ...previous, name }))} />}
         </section>
         <section className="world-panel world-stack">
           <h3>{t("world.details")}</h3>
           {type === "location" && (savedZone?.error || parentZone?.error) &&
             <p role="alert">{savedZone?.error ?? parentZone?.error}</p>}
+          {type === "location" && <p className="world-muted">{t("world.zoneSetup")}</p>}
           <DataFields campaignId={campaignId} cultures={cultures} fields={dataFields[type]} form={data}
             onChange={setData} effective={effective} />
         </section>
         <BodyEditor campaignId={campaignId} body={draft.body} onChange={body => setDraft(previous => ({ ...previous, body }))} />
         <div className="world-row">
           <button className="world-primary" disabled={!draft.name.trim()}>{t("world.save")}</button>
+          {record && detailPath && onDelete && <button type="button" onClick={() => {
+            if (!window.confirm(t("world.confirmDelete") + "\n\n" + record.name)) return;
+            void mutation.run(async () => {
+              await remove(detailPath, record.version);
+              if (mounted.current) onDelete();
+            });
+          }}>{t("world.deleteEntity")}</button>}
           {onCancel && <button type="button" onClick={onCancel}>{t("world.cancel")}</button>}
         </div>
       </fieldset>
@@ -130,7 +173,7 @@ function RelatedEntities({ campaignId, path }: { campaignId: string; path: strin
       <h3>{t("world.contains")}</h3>
       <RequestStatus result={contains} empty={!contains?.data?.length} />
       <ul className="world-links">{sortedByName(contains?.data ?? []).map(entity => <li key={entity.id}>
-        <Link to={worldUrl(campaignId, entity.id)}>{entity.name}</Link>
+        <Link to={worldUrl(campaignId, entity.id)}>{entity.name}<small>{typeLabel(entity.type)}</small></Link>
       </li>)}</ul>
     </section>
     <section className="world-panel">

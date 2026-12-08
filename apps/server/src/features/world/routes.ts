@@ -160,8 +160,13 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
       const { id } = input(Params, request.params);
       const { version } = input(DeleteQuery, request.query);
       return write(() => {
-        const current = active(store, id, scope(request.params));
+        const campaignId = scope(request.params);
+        const current = active(store, id, campaignId);
         ensureVersion(version, current.version);
+        if (path === ROUTES.entities && campaignId &&
+            repo.entities.list(["campaign_id = ?", "parent_id = ?", "deleted_at IS NULL"], [campaignId, id], 1).length) {
+          throw new WorldError(409, "location_has_children", "Move the entries in Contains before deleting this location.");
+        }
         const fields = nextVersion(current);
         return store.save({ ...current, ...fields, deletedAt: fields.updatedAt }, false);
       });

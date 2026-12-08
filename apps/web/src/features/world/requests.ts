@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { ROUTES, type Page } from "@dmsp/shared";
+import { API_BASE, ROUTES, type Page } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 
 export const campaignKey = "dmsp.campaignId";
 export const entitiesPath = (campaignId: string) => ROUTES.entities.replace(":campaignId", encodeURIComponent(campaignId));
 export const culturesPath = (campaignId: string) => ROUTES.nameCultures.replace(":campaignId", encodeURIComponent(campaignId));
-export const worldUrl = (campaignId: string, id?: string) =>
-  "/manage/world" + (id ? "/" + encodeURIComponent(id) : "") + "?campaign=" + encodeURIComponent(campaignId);
+export const worldUrl = (campaignId: string, id?: string, table = false) =>
+  (table ? "/table/world" : "/manage/world") + (id ? "/" + encodeURIComponent(id) : "") + "?campaign=" + encodeURIComponent(campaignId);
+export const entityImageUrl = (campaignId: string, assetId: string) =>
+  API_BASE + ROUTES.assets.replace(":campaignId", encodeURIComponent(campaignId)) + "/" + encodeURIComponent(assetId);
 
 export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 export const sortedByName = <T extends { name: string }>(items: readonly T[]) => [...items].sort(byName);

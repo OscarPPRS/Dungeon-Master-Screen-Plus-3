@@ -25,7 +25,7 @@ export function MapCanvas(props: Props) {
   const mapRef = useRef<L.Map>();
   const current = useRef(props);
   current.current = props;
-  const { width, height } = props.version;
+  const { width, height, id: versionId } = props.version;
   const { imageUrl, markers, table, busy } = props;
 
   useEffect(() => {
@@ -85,6 +85,7 @@ export function MapCanvas(props: Props) {
   useEffect(() => {
     const layer = L.layerGroup().addTo(mapRef.current!);
     for (const record of markers) {
+      if (record.mapVersionId != null && record.mapVersionId !== versionId) continue;
       if (table && record.hidden) continue;
       const glyph = document.createElement("span");
       glyph.textContent = record.icon || ({ note: "•", party: "◆", entity: "●" })[record.kind];
@@ -108,7 +109,7 @@ export function MapCanvas(props: Props) {
       });
     }
     return () => { layer.remove(); };
-  }, [width, height, markers, table, busy]);
+  }, [width, height, versionId, markers, table, busy]);
 
   return <div ref={container} className={props.placing ? "map-canvas map-placing" : "map-canvas"}
     role="region" aria-label={t("map.canvas")} />;

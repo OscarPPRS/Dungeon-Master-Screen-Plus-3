@@ -12,8 +12,8 @@
 
 .table { display: grid; grid-template-rows: 1fr auto; height: 100%; }
 .table main { overflow: auto; padding: 16px; }
-.tabbar { display: flex; border-top: 1px solid var(--border); background: var(--surface); }
-.tabbar a { flex: 1; min-height: var(--touch); display: grid; place-items: center; color: var(--text-muted); text-decoration: none; font-size: 17px; }
+.tabbar { display: flex; overflow-x: auto; border-top: 1px solid var(--border); background: var(--surface); }
+.tabbar a { flex: 1; min-height: var(--touch); padding-inline: calc(var(--gap) / 2); display: grid; place-items: center; color: var(--text-muted); text-decoration: none; font-size: 17px; }
 .tabbar a.active { color: var(--accent); background: var(--surface-2); }
 
 .placeholder { color: var(--text-muted); }

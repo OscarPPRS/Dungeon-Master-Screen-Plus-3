@@ -44,7 +44,10 @@ describe("book reference", () => {
       facets: expect.objectContaining({ itemType: "M" }),
     });
     const limited = await app.inject(`${bookPath}/search?q=longsword&limit=1`);
-    expect(limited.json().items).toHaveLength(1);
+    expect(limited.json()).toMatchObject({ items: [{ ref: "item/longsword|phb" }], hasMore: true });
+    const next = await app.inject(`${bookPath}/search?q=longsword&limit=1&offset=1`);
+    expect(next.json()).toMatchObject({ items: [{ ref: "creature/hobgoblin|mm" }], hasMore: false });
+    expect((await app.inject(`${bookPath}/search?offset=-1`)).statusCode).toBe(400);
     expect((await app.inject(`${bookPath}/search?kind=invalid`)).statusCode).toBe(400);
   });
 

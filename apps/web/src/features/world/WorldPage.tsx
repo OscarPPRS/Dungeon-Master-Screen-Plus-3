@@ -5,7 +5,7 @@ import { t } from "../../core/i18n.js";
 import { RequestStatus, typeGroup, typeLabel, typeOrder } from "./controls.js";
 import { EntityEditor } from "./EntityEditor.js";
 import { NameCultures } from "./NameCultures.js";
-import { sortedByName, campaignKey, culturesPath, entitiesPath, useRequest, worldUrl } from "./requests.js";
+import { sortedByName, campaignKey, culturesPath, entitiesPath, entityImageUrl, useRequest, worldUrl } from "./requests.js";
 import "./world.css";
 
 export default function WorldPage() {
@@ -86,7 +86,14 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
         <RequestStatus result={list} empty={!list?.data?.length} />
         <ul className="world-links world-entity-list">{sortedByName(list?.data ?? []).map(entity => <li key={entity.id}>
           <Link to={worldUrl(campaignId, entity.id)} aria-current={!creating && entity.id === entityId ? "page" : undefined}
-            onClick={() => setCreating(null)}>{entity.name}<small>{typeLabel(entity.type)}</small></Link>
+            onClick={() => setCreating(null)}>
+            <span className="world-entity-name">
+              {entity.imageAssetId && <img className="world-thumb" alt="" loading="lazy"
+                src={entityImageUrl(campaignId, entity.imageAssetId)} />}
+              {entity.name}
+            </span>
+            <small>{typeLabel(entity.type)}</small>
+          </Link>
         </li>)}</ul>
         <details open>
           <summary>{t("world.placeTree")}</summary>
@@ -108,7 +115,7 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
           <RequestStatus result={record} />
           {record?.data && <EntityEditor key={record.data.id + ":" + record.data.version} campaignId={campaignId}
             type={record.data.type} record={record.data} cultures={cultures} refreshCultures={refreshCultures}
-            onSave={refresh} reload={refresh} />}
+            onSave={refresh} onDelete={() => { refresh(); open(); }} reload={refresh} />}
         </> : <p className="world-muted">{t("world.selectEntity")}</p>}
       </div>
     </div>}

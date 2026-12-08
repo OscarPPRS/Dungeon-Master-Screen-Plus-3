@@ -5,11 +5,14 @@ import { api, ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 import { MapCanvas } from "./MapCanvas.js";
 import { MarkerPanel } from "./MarkerPanel.js";
+import { TableWorldEntry } from "../world/TableWorldEntry.js";
 import { errorText, freshRecord, listAll, paths, save, uploadAsset } from "./requests.js";
 import "./map.css";
 
 const bySort = (a: CampaignMap | MapVersion, b: CampaignMap | MapVersion) => a.sort - b.sort || a.name.localeCompare(b.name);
 type EntityPreview = { name: string; summary: string; body: string };
+const deleteRecord = (path: string, version: number) =>
+  api(path, { method: "DELETE", body: JSON.stringify({ version }) });
 
 export default function MapPage({ table = false }: { table?: boolean }) {
   const [query] = useSearchParams();
@@ -74,6 +77,22 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
   }
 
   const map = maps.find(record => record.id === trail.at(-1));
+  async function deleteMap(record: CampaignMap) {
+    if (busy || !window.confirm(t("map.confirmDeleteMap") + "\n\n" + record.name)) return;
+    setError("");
+    setBusy(true);
+    try {
+      await deleteRecord(path + "/" + record.id, record.version);
+      const remaining = maps.filter(item => item.id !== record.id);
+      const parent = trail.at(-2);
+      setMaps(remaining);
+      setTrail(parent ? trail.slice(0, -1) : remaining[0] ? [remaining[0].id] : []);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className="map-feature">
       <h1>{t("nav.map")}</h1>
@@ -85,6 +104,9 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
             {maps.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
           </select>
         </label>
+        {!table && map && <button type="button" disabled={busy} onClick={() => void deleteMap(map)}>
+          {t("map.deleteMap")}
+        </button>}
         {!table && <form className="map-row" onSubmit={create}>
           <label>{t("map.mapName")}<input required value={name} onChange={event => setName(event.target.value)} /></label>
           <button type="submit" disabled={busy || loading}>{t("map.create")}</button>
@@ -114,6 +136,7 @@ function MapDetail({ map, maps, table, openMap }: {
   const [versionId, setVersionId] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [entity, setEntity] = useState<{ marker: MapMarker; preview: EntityPreview } | null>(null);
+  const [viewingEntity, setViewingEntity] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -183,9 +206,11 @@ function MapDetail({ map, maps, table, openMap }: {
   }
 
   function addMarker(position: Pick<MapMarker, "x" | "y">) {
+    if (!version) return;
     void run(async () => {
       const marker = await save<MapMarker>(markersPath, "POST", {
         ...freshRecord(), ...position, campaignId, mapId: map.id, kind: "note",
+        mapVersionId: version.id,
         entityId: null, label: "", icon: "", childMapId: null, hidden: false,
       });
       setMarkers(previous => [...previous, marker]);
@@ -204,7 +229,7 @@ function MapDetail({ map, maps, table, openMap }: {
 
   function deleteMarker(marker: MapMarker) {
     void run(async () => {
-      await api(markersPath + "/" + marker.id, { method: "DELETE", body: JSON.stringify({ version: marker.version }) });
+      await deleteRecord(markersPath + "/" + marker.id, marker.version);
       setMarkers(previous => previous.filter(record => record.id !== marker.id));
       closeMarker();
     });
@@ -213,23 +238,42 @@ function MapDetail({ map, maps, table, openMap }: {
   function select(marker: MapMarker) {
     setSelectedId(marker.id);
     setEntity(null);
+    setViewingEntity(false);
   }
 
   function closeMarker() {
     setSelectedId("");
     setEntity(null);
+    setViewingEntity(false);
   }
 
   const version = versions.find(record => record.id === versionId);
-  const selected = markers.find(record => record.id === selectedId && (!table || !record.hidden));
+  function deleteVersion(record: MapVersion) {
+    if (!window.confirm(t("map.confirmDeleteVersion") + "\n\n" + record.name)) return;
+    void run(async () => {
+      await deleteRecord(versionsPath + "/" + record.id, record.version);
+      const remaining = versions.filter(item => item.id !== record.id);
+      setVersions(remaining);
+      setMarkers(previous => previous.filter(marker => marker.mapVersionId !== record.id));
+      setVersionId(remaining[0]?.id ?? "");
+      setImageError(false);
+      setPlacing(false);
+      closeMarker();
+    });
+  }
+  const selected = markers.find(record => record.id === selectedId &&
+    (record.mapVersionId == null || record.mapVersionId === versionId) && (!table || !record.hidden));
   const preview = entity?.marker === selected ? entity?.preview : null;
   return <>
     <div className="map-row">
       {version && <label>{t("map.version")}
-        <select value={versionId} onChange={event => { setVersionId(event.target.value); setImageError(false); }}>
+        <select value={versionId} disabled={busy} onChange={event => { setVersionId(event.target.value); setImageError(false); closeMarker(); }}>
           {versions.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
         </select>
       </label>}
+      {!table && version && <button type="button" disabled={busy} onClick={() => deleteVersion(version)}>
+        {t("map.deleteVersion")}
+      </button>}
       {!table && <form className="map-row" onSubmit={upload}>
         <label>{t("map.versionName")}<input name="name" required /></label>
         <label>{t("map.image")}<input type="file" name="file" required accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif" /></label>
@@ -245,13 +289,23 @@ function MapDetail({ map, maps, table, openMap }: {
     {!loading && !error && !version && <p>{t("map.noVersions")}</p>}
     {version && (version.width > 4096 || version.height > 4096) && <p role="status">{t("map.largeImage")}</p>}
     {placing && <p role="status">{t("map.placeMarker")}</p>}
-    {selected && <MarkerPanel key={selected.id + ":" + selected.version} marker={selected} maps={maps}
+    {selected && <MarkerPanel key={selected.id + ":" + selected.version} marker={selected} maps={maps} versions={versions}
       table={table} busy={busy} close={closeMarker} openMap={openMap} save={updateMarker}
       remove={() => deleteMarker(selected)}
-      openEntity={() => void run(async () => {
-        const preview = await api<EntityPreview>(markersPath + "/" + selected.id + "/entity");
-        setEntity({ marker: selected, preview });
-      })} />}
+      openEntity={() => {
+        if (table) {
+          setViewingEntity(true);
+          return;
+        }
+        void run(async () => {
+          const preview = await api<EntityPreview>(markersPath + "/" + selected.id + "/entity");
+          setEntity({ marker: selected, preview });
+        });
+      }} />}
+    {table && viewingEntity && selected?.entityId && <section>
+      <button type="button" onClick={() => setViewingEntity(false)}>{t("map.closeEntry")}</button>
+      <TableWorldEntry campaignId={campaignId} entityId={selected.entityId} />
+    </section>}
     {preview && <section className="map-panel">
       <div className="map-row"><strong>{preview.name}</strong><button onClick={() => setEntity(null)}>{t("map.close")}</button></div>
       {preview.summary && <p>{preview.summary}</p>}

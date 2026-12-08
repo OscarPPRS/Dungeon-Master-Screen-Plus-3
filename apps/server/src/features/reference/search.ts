@@ -10,7 +10,7 @@ export function referenceSearch(db: BookDb) {
   const filter = "(@kinds IS NULL OR r.kind IN (SELECT value FROM json_each(@kinds)))";
   const browse = db.prepare(`
     SELECT ${columns} FROM records r WHERE ${filter}
-    ORDER BY r.name COLLATE NOCASE, r.ref LIMIT @limit
+    ORDER BY r.name COLLATE NOCASE, r.ref LIMIT @limit OFFSET @offset
   `);
   const search = db.prepare(`
     SELECT ${columns} FROM record_search JOIN records r ON r.id = record_search.rowid
@@ -19,11 +19,11 @@ export function referenceSearch(db: BookDb) {
       r.id IN (SELECT rowid FROM record_search WHERE record_search MATCH @nameMatch) DESC,
       r.ref = @preferredRef DESC,
       bm25(record_search, 10.0, 1.0), r.name COLLATE NOCASE, r.ref
-    LIMIT @limit
+    LIMIT @limit OFFSET @offset
   `);
 
-  return (query: string, kinds: BookKind[], limit: number, preferredRef: string | null): Summary[] => {
-    const args = { kinds: kinds.length ? JSON.stringify(kinds) : null, limit };
+  return (query: string, kinds: BookKind[], limit: number, preferredRef: string | null, offset = 0): Summary[] => {
+    const args = { kinds: kinds.length ? JSON.stringify(kinds) : null, limit, offset };
     const tokens = query.match(/[\p{L}\p{N}\p{M}]+/gu);
     if (query && !tokens) return [];
     const match = tokens?.map(token => `"${token}"*`).join(" AND ");

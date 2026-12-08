@@ -4,7 +4,7 @@ import { t } from "../../core/i18n.js";
 import { Field, MutationError, useMutation } from "./controls.js";
 import { CultureSelect } from "./DataFields.js";
 import { splitLines } from "./entityForm.js";
-import { culturesPath, save } from "./requests.js";
+import { culturesPath, remove, save } from "./requests.js";
 
 interface CultureProps {
   campaignId: string;
@@ -14,17 +14,24 @@ interface CultureProps {
 
 export function NameCultures({ campaignId, cultures, refresh }: CultureProps) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [drawn, setDrawn] = useState("");
   const record = cultures.find(culture => culture.id === selected);
   return <section className="world-panel">
     <h2>{t("world.cultures")}</h2>
-    <CultureSelect value={selected} cultures={cultures} onChange={setSelected} />
+    <p>{t("world.cultureHelp")}</p>
+    <CultureSelect value={selected} cultures={cultures} emptyLabel={t("world.newCulture")}
+      onChange={id => { setSelected(id); setDrawn(""); }} />
     <CultureEditor key={record ? record.id + ":" + record.version : "new"} {...{ campaignId, record, refresh }}
-      onSaved={culture => setSelected(culture.id)} />
+      onSaved={culture => setSelected(culture.id)} onDeleted={() => { setSelected(null); setDrawn(""); }} />
+    {record && <div key={record.id} className="world-stack">
+      <DrawName campaignId={campaignId} cultures={cultures} refresh={refresh} defaultCultureId={record.id} onDraw={setDrawn} />
+      {drawn && <output>{drawn}</output>}
+    </div>}
   </section>;
 }
 
-function CultureEditor({ campaignId, record, refresh, onSaved }: {
-  campaignId: string; record?: NameCulture | undefined; refresh: () => void; onSaved: (culture: NameCulture) => void;
+function CultureEditor({ campaignId, record, refresh, onSaved, onDeleted }: {
+  campaignId: string; record?: NameCulture | undefined; refresh: () => void; onSaved: (culture: NameCulture) => void; onDeleted: () => void;
 }) {
   const [name, setName] = useState(record?.name ?? "");
   const [lists, setLists] = useState(() => Object.entries(record?.lists ?? {}).map(([title, names]) => ({
@@ -49,6 +56,7 @@ function CultureEditor({ campaignId, record, refresh, onSaved }: {
     <h3>{t(record ? "world.editCulture" : "world.newCulture")}</h3>
     <fieldset disabled={mutation.busy} className="world-stack world-plain">
       <Field name="name"><input required value={name} onChange={event => setName(event.target.value)} /></Field>
+      <small>{t("world.cultureListHelp")}</small>
       {lists.map((list, index) => <fieldset key={index} className="world-line">
         <legend>{t("world.nameList")}</legend>
         <Field name="listTitle"><input required value={list.title} onChange={event => {
@@ -69,14 +77,25 @@ function CultureEditor({ campaignId, record, refresh, onSaved }: {
       <div className="world-row">
         <button type="button" onClick={() => setLists([...lists, { title: "", names: "" }])}>{t("world.addList")}</button>
         <button disabled={!valid}>{t("world.save")}</button>
+        {record && <button type="button" onClick={() => {
+          if (!window.confirm(t("world.confirmDeleteCulture") + "\n\n" + record.name)) return;
+          void mutation.run(async () => {
+            await remove(culturesPath(campaignId) + "/" + record.id, record.version);
+            onDeleted();
+            refresh();
+          });
+        }}>{t("world.deleteCulture")}</button>}
       </div>
     </fieldset>
     <MutationError error={mutation.error} reload={refresh} />
   </form>;
 }
 
-export function DrawName({ campaignId, cultures, refresh, onDraw }: CultureProps & { onDraw: (name: string) => void }) {
-  const [cultureId, setCultureId] = useState<string | null>(null);
+export function DrawName({ campaignId, cultures, refresh, onDraw, defaultCultureId }: CultureProps & {
+  onDraw: (name: string) => void; defaultCultureId?: string | null | undefined;
+}) {
+  const [choice, setCultureId] = useState<string | null>();
+  const cultureId = choice === undefined ? defaultCultureId ?? null : choice;
   const [list, setList] = useState("");
   const culture = cultures.find(entry => entry.id === cultureId);
   const lists = Object.keys(culture?.lists ?? {});

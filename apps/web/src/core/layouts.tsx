@@ -38,7 +38,7 @@ export function ManageLayout() {
 
 /** Table mode (tablet, landscape 11"): bottom tab bar with large touch targets. */
 const TABLE_NAV: Array<[string, MessageKey]> = [
-  ["map", "nav.map"], ["combat", "nav.combat"], ["generators", "nav.generators"],
+  ["map", "nav.map"], ["world", "nav.world"], ["combat", "nav.combat"], ["generators", "nav.generators"],
   ["reference", "nav.reference"], ["notes", "nav.notes"],
 ];
 

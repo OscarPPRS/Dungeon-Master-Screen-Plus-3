@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ROUTES, type BookKind, type BookRecord } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
@@ -82,14 +82,18 @@ export function TableReference() {
 
 function ReferencePage({ table }: { table: boolean }) {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [offset, setOffset] = useState(0);
+  const browser = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(filters[0]!);
   const ref = params.get("ref");
   const heading = params.get("heading");
   const browse = !table || Boolean(query.trim()) || filter.kinds.length > 0;
-  const searchParams = new URLSearchParams({ q: query.trim(), limit: "50" });
+  const searchParams = new URLSearchParams({ q: query.trim(), limit: "50", offset: String(offset) });
   if (filter.kinds.length) searchParams.set("kind", filter.kinds.join(","));
-  const search = useBookRequest<{ items: Summary[] }>(browse ? `${ROUTES.book}/search?${searchParams}` : null, 180);
+  const search = useBookRequest<{ items: Summary[]; hasMore: boolean }>(browse ? `${ROUTES.book}/search?${searchParams}` : null, 180);
   const quick = useBookRequest<Quick>(table ? ROUTES.book + "/quick" : null);
   const detail = useBookRequest<BookRecord>(ref
     ? `${ROUTES.book}/record?${new URLSearchParams({ ref })}` : null);
@@ -99,13 +103,18 @@ function ReferencePage({ table }: { table: boolean }) {
     ? { ...record, name: heading, raw: { entries: subsection.entries ?? subsection.items ?? subsection.entry } }
     : record;
 
-  function showRecord(nextRef: string | null, nextHeading?: string) {
+  function showRecord(nextRef: string | null, nextHeading?: string, fromRecord = false) {
     const next = new URLSearchParams(params);
     if (nextRef) next.set("ref", nextRef);
     else next.delete("ref");
     if (nextHeading) next.set("heading", nextHeading);
     else next.delete("heading");
-    if (next.toString() !== params.toString()) setParams(next);
+    if (next.toString() !== params.toString()) setParams(next, { state: { fromRecord } });
+  }
+
+  function showResults(nextOffset: number) {
+    setOffset(nextOffset);
+    browser.current?.scrollTo({ top: 0 });
   }
 
   function renderQuick(title: string, links: QuickLink[]) {
@@ -124,20 +133,20 @@ function ReferencePage({ table }: { table: boolean }) {
     <section className={`reference${table ? " reference-table" : ""}`}>
       <h1>{t("nav.reference")}</h1>
       <div className="reference-layout">
-        <div className="reference-browser">
+        <div className="reference-browser" ref={browser}>
           <label htmlFor="reference-query">{t("reference.search")}</label>
           <input id="reference-query" type="search" value={query} maxLength={256}
-            autoComplete="off" onChange={event => setQuery(event.target.value)} />
+            autoComplete="off" onChange={event => { setQuery(event.target.value); setOffset(0); }} />
           <div className="reference-filters" role="group" aria-label={t("reference.filters")}>
             {filters.map(choice => <button type="button" key={choice.label} aria-pressed={choice === filter}
-              onClick={() => setFilter(choice)}>{t(`reference.${choice.label}`)}</button>)}
+              onClick={() => { setFilter(choice); setOffset(0); }}>{t(`reference.${choice.label}`)}</button>)}
           </div>
           {browse && <section aria-label={t("reference.results")}>
             {search?.error ? <p role="alert">{search.error}</p>
               : !search?.data ? <p role="status">{t("reference.loading")}</p>
               : !search.data.items.length ? <p role="status">{t("reference.noResults")}</p>
               : <ul className="reference-results">
-                {search.data.items.slice(0, 50).map(item => {
+                {search.data.items.map(item => {
                   const keyFacet = facet(item);
                   return <li key={item.ref}>
                     <button type="button" aria-current={ref === item.ref && !heading ? "true" : undefined}
@@ -150,6 +159,11 @@ function ReferencePage({ table }: { table: boolean }) {
                   </li>;
                 })}
               </ul>}
+            {(offset > 0 || search?.data?.hasMore) && <div className="reference-filters">
+              <button type="button" disabled={offset === 0} onClick={() => showResults(offset - 50)}>{t("reference.previous")}</button>
+              <span>{t("reference.page")} {offset / 50 + 1}</span>
+              <button type="button" disabled={!search?.data?.hasMore} onClick={() => showResults(offset + 50)}>{t("reference.next")}</button>
+            </div>}
           </section>}
           {table && !browse && (quick?.error ? <p role="alert">{quick.error}</p>
             : !quick?.data ? <p role="status">{t("reference.loading")}</p>
@@ -162,11 +176,13 @@ function ReferencePage({ table }: { table: boolean }) {
         <section className="reference-detail" aria-label={t("reference.detail")} key={`${ref}:${heading}`}
           hidden={table && !ref}>
           {ref && <div className="reference-filters">
-            <button type="button" onClick={() => showRecord(null)}>{t("reference.close")}</button>
-            {subsection && <button type="button" onClick={() => showRecord(ref)}>{t("reference.fullChapter")}</button>}
+            {location.state?.fromRecord
+              ? <button type="button" onClick={() => navigate(-1)}>{t("reference.backToRecord")}</button>
+              : <button type="button" onClick={() => showRecord(null)}>{t("reference.close")}</button>}
+            {subsection && <button type="button" onClick={() => showRecord(ref, undefined, true)}>{t("reference.fullChapter")}</button>}
           </div>}
           {detail?.error ? <p role="alert">{detail.error}</p>
-            : view ? <BookView record={view} onRef={target => showRecord(target)} />
+            : view ? <BookView record={view} onRef={target => showRecord(target, undefined, true)} />
             : <p role="status">{t(ref ? "reference.loading" : "reference.selectRecord")}</p>}
         </section>
       </div>

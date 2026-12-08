@@ -24,6 +24,13 @@ describe("mention autocomplete", () => {
 });
 
 describe("Markdown mentions", () => {
+  it("keeps world and book mentions inside Table mode", () => {
+    const body = `@[Shop](entity:${entity.id}) and @[Dagger](5e:item/dagger|phb).`;
+    const html = renderToStaticMarkup(<Markdown remarkPlugins={[[remarkMentions, "campaign", true]]}>{body}</Markdown>);
+    expect(html).toContain(`href="/table/world/${entity.id}?campaign=campaign"`);
+    expect(html).toContain('href="/table/reference?ref=item%2Fdagger%7Cphb"');
+  });
+
   it("renders entity and book chips while preserving Markdown and code", () => {
     const body = "## Places\n\n**@[" + entity.name + "](entity:" + entity.id + ")** and @[Dagger](5e:item/dagger|phb)."
       + "\n\n`@[Dagger](5e:item/dagger|phb)` and [regular link](https://example.com).";

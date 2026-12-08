@@ -23,7 +23,7 @@ function png() {
   ]);
 }
 
-it("uploads campaign assets, shares markers across versions, and syncs versioned writes", async () => {
+it("uploads campaign assets, handles shared and version-specific markers, and syncs writes", async () => {
   const appDataDir = await mkdtemp(join(tmpdir(), "dmsp-maps-"));
   const db = openDb(":memory:");
   const app = buildApp({ db, config: { port: 0, host: "127.0.0.1", fivetoolsDataDir: null, appDataDir } });
@@ -112,12 +112,33 @@ it("uploads campaign assets, shares markers across versions, and syncs versioned
     });
     expect(addMarker.statusCode, addMarker.payload).toBe(201);
     const marker = addMarker.json<MapMarker>();
+    expect(marker.mapVersionId).toBeNull();
     for (const entry of versions) {
       const foundVersion = (await app.inject(url + "/versions/" + entry.id)).json<MapVersion>();
       expect((await app.inject(maps + "/" + foundVersion.mapId + "/markers")).json().items).toEqual([marker]);
     }
     const markerUrl = markers + "/" + marker.id;
     expect((await app.inject(markerUrl + "/entity")).json()).toMatchObject({ name: "Camp", summary: "A test location" });
+    const scopedPayload = {
+      ...newSyncFields(), campaignId, mapId: map.id, mapVersionId: version.id,
+      kind: "note", label: "Only on this image", x: 0.1, y: 0.1,
+    };
+    const scoped = await app.inject({ method: "POST", url: markers, payload: scopedPayload });
+    expect(scoped.statusCode, scoped.payload).toBe(201);
+    expect(scoped.json()).toMatchObject({ mapVersionId: version.id });
+    const wrongMap = await app.inject({
+      method: "POST", url: maps + "/" + child.id + "/markers",
+      payload: { ...scopedPayload, ...newSyncFields(), mapId: child.id },
+    });
+    expect(wrongMap.statusCode).toBe(400);
+    const deleteVersion = await app.inject({
+      method: "DELETE", url: url + "/versions/" + version.id, payload: { version: 1 },
+    });
+    expect(deleteVersion.statusCode).toBe(200);
+    expect((await app.inject(markers + "/" + scopedPayload.id)).statusCode).toBe(404);
+    expect((await app.inject(markers)).json().items).toEqual([marker]);
+    expect(db.prepare("SELECT version FROM change_log WHERE record_id = ? ORDER BY seq").all(scopedPayload.id))
+      .toEqual([{ version: 0 }, { version: 1 }]);
     const move = await app.inject({ method: "PUT", url: markerUrl, payload: { ...marker, x: 0.5, hidden: true } });
     expect(move.json()).toMatchObject({ x: 0.5, hidden: true, version: 1 });
     const stale = await app.inject({ method: "PUT", url: markerUrl, payload: marker });

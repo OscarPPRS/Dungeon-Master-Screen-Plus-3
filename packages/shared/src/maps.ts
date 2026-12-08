@@ -25,6 +25,7 @@ export type MapVersion = z.infer<typeof MapVersion>;
 
 export const MapMarker = CampaignRecord.extend({
   mapId: Id,
+  mapVersionId: Id.nullable().default(null),
   kind: z.enum(["entity", "party", "note"]),
   entityId: Id.nullable().default(null),
   label: z.string().default(""),

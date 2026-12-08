@@ -40,6 +40,11 @@
 .world-name-preview { display: flex; flex-wrap: wrap; gap: calc(var(--gap) / 2) var(--gap); list-style: none; padding: 0; }
 .world-name-preview s { color: var(--text-muted); }
 .world-image, .world-markdown img { max-width: 100%; max-height: calc(var(--touch) * 6); object-fit: contain; }
+.world-entity-name { display: flex; align-items: center; gap: calc(var(--gap) / 2); min-width: 0; }
+.world-thumb { width: var(--touch); height: var(--touch); flex: none; object-fit: cover; border-radius: var(--radius); }
+.world-stock { overflow-x: auto; }
+.world-stock table { width: 100%; border-collapse: collapse; }
+.world-stock :is(th, td) { padding: calc(var(--gap) / 2); border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }
 .world-markdown { overflow-wrap: anywhere; }
 .world-markdown pre { overflow: auto; }
 .world-markdown > * + * { margin-block-start: var(--gap); }

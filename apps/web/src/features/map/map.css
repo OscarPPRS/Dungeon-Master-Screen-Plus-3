@@ -28,8 +28,12 @@
 }
 
 .map-fields { margin: var(--gap) 0 0; padding: 0; border: 0; }
+.map-linked-entry { display: grid; gap: calc(var(--gap) / 3); }
 .map-entity-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .map-feature .map-canvas {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
   isolation: isolate;
   flex: 1;
   min-height: calc(var(--touch) * 9);

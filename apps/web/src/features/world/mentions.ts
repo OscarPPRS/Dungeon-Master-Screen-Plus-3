@@ -19,7 +19,7 @@ export function insertMention(body: string, range: { start: number; end: number 
   return { body: body.slice(0, range.start) + added + suffix, caret: range.start + added.length };
 }
 
-export function remarkMentions(campaignId: string) {
+export function remarkMentions(campaignId: string, table = false) {
   return (tree: Root, file: { value: unknown }) => {
     const source = String(file.value);
     function visit(parent: Parent) {
@@ -36,8 +36,8 @@ export function remarkMentions(campaignId: string) {
             const target = mention.target;
             text.value = text.value.slice(0, -1);
             link.url = target.kind === "entity"
-              ? worldUrl(campaignId, target.id)
-              : "/manage/reference?ref=" + encodeURIComponent(target.ref);
+              ? worldUrl(campaignId, target.id, table)
+              : (table ? "/table" : "/manage") + "/reference?ref=" + encodeURIComponent(target.ref);
             link.children = [{ type: "text", value: mention.label }];
             link.data = { hProperties: { className: ["world-chip"] } };
           }

@@ -134,6 +134,11 @@ function registerCrud<T extends ScopedRecord>(
     const now = new Date().toISOString();
     deleteRecord(db, table, row, now);
     if (table === "maps") deleteMapContents(db, row, now);
+    if (table === "map_versions") {
+      const markers = db.prepare("SELECT id, version FROM map_markers WHERE map_version_id = ? AND deleted_at IS NULL")
+        .all(row.id) as Row[];
+      for (const marker of markers) deleteRecord(db, "map_markers", marker, now);
+    }
     return decode({ ...row, version: row.version + 1, updated_at: now, deleted_at: now });
   });
   app.delete(path + "/:id", async req => {
@@ -156,8 +161,13 @@ const mapRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
       }
     });
   registerCrud<MapMarker>(app, db, "map_markers", path + "/:mapId/markers", MapMarker,
-    ["map_id", "kind", "entity_id", "label", "icon", "x", "y", "child_map_id", "hidden"], marker => {
+    ["map_id", "map_version_id", "kind", "entity_id", "label", "icon", "x", "y", "child_map_id", "hidden"], marker => {
       checkEntity(db, marker.campaignId, marker.entityId);
+      if (marker.mapVersionId && !db.prepare(
+        "SELECT 1 FROM map_versions WHERE id = ? AND map_id = ? AND campaign_id = ? AND deleted_at IS NULL",
+      ).get(marker.mapVersionId, marker.mapId, marker.campaignId)) {
+        fail(400, "invalid_reference", "Select an available version of this map.");
+      }
       if (marker.childMapId && (marker.childMapId === marker.mapId || !liveMap(db, marker.campaignId, marker.childMapId))) {
         fail(400, "invalid_reference", "Select another available map from this campaign.");
       }

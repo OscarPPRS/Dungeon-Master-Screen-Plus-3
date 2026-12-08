@@ -9,7 +9,11 @@ import { campaignKey, save, sortedByName, useRequest, worldUrl } from "../world/
 
 const kinds = ["settlement", "shop", "npc"] as const;
 
-export default function WorldGeneratorPage() {
+export function TableWorldGenerator() {
+  return <WorldGeneratorPage table />;
+}
+
+export default function WorldGeneratorPage({ table = false }: { table?: boolean }) {
   const [params, setParams] = useSearchParams();
   const scope = params.get("campaign") ?? localStorage.getItem(campaignKey);
   const campaigns = useRequest<Campaign[]>(ROUTES.campaigns, 0, true);
@@ -29,11 +33,11 @@ export default function WorldGeneratorPage() {
     {campaigns?.error && <p role="alert">{campaigns.error}</p>}
     {!campaigns && <p role="status">{t("world.loading")}</p>}
     {campaigns?.data?.length === 0 && <p>{t("generate.world.noCampaign")}</p>}
-    {campaignId && <Workspace key={campaignId} campaignId={campaignId} />}
+    {campaignId && <Workspace key={campaignId} campaignId={campaignId} table={table} />}
   </section>;
 }
 
-function Workspace({ campaignId }: { campaignId: string }) {
+function Workspace({ campaignId, table }: { campaignId: string; table: boolean }) {
   const [kind, setKind] = useState<WorldGenerator>("settlement");
   const [parentId, setParentId] = useState<string | null>(null);
   const [preview, setPreview] = useState<WorldPreview & { id: string }>();
@@ -102,6 +106,6 @@ function Workspace({ campaignId }: { campaignId: string }) {
       </fieldset>
     </form>}
     <MutationError error={mutation.error} />
-    {saved && <p role="status">{t("generate.world.saved")} <Link to={worldUrl(campaignId, saved.id)}>{saved.name}</Link></p>}
+    {saved && <p role="status">{t("generate.world.saved")} <Link to={worldUrl(campaignId, saved.id, table)}>{saved.name}</Link></p>}
   </div>;
 }

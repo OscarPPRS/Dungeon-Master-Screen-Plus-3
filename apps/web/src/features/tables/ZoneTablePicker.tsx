@@ -4,6 +4,13 @@ import { splitLines } from "../world/entityForm.js";
 import { sortedByName } from "../world/requests.js";
 import { useAvailableTables } from "./requests.js";
 
+export function ZoneTableNames({ campaignId, ids }: { campaignId: string; ids: string[] }) {
+  const { items, loading, error } = useAvailableTables(campaignId);
+  if (loading) return <>{t("world.loading")}</>;
+  if (error) return <>{error}</>;
+  return <>{ids.map(id => items.find(table => table.id === id)?.name ?? t("world.unavailable")).join(", ")}</>;
+}
+
 export function ZoneTablePicker({ campaignId, value, onChange }: {
   campaignId: string;
   value: string;

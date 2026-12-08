@@ -124,4 +124,9 @@ export const MIGRATIONS: string[] = [
   combatMigration,
   // 5 - campaign sessions (S1)
   sessionsMigration,
+  // 6 - markers scoped to an image version
+  `
+  ALTER TABLE map_markers ADD COLUMN map_version_id TEXT REFERENCES map_versions(id);
+  CREATE INDEX map_markers_version ON map_markers(map_version_id);
+  `,
 ];

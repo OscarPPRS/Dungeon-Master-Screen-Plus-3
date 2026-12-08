@@ -15,6 +15,7 @@ const SearchQuery = z.object({
     return [...new Set(values.flatMap(kinds => kinds.split(",")).map(kind => kind.trim()).filter(Boolean))];
   }).pipe(z.array(BookKind)),
   limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default("25"),
+  offset: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().safe().nonnegative()).default("0"),
 });
 const RecordQuery = z.object({ ref: z.string().min(1).max(512) });
 const path = API_BASE + ROUTES.book;
@@ -48,8 +49,9 @@ const referenceRoutes: FastifyPluginAsync<AppDeps> = async (app, { config }) => 
     link.heading ? [[link.heading.toLowerCase(), link.ref] as const] : []));
 
   app.get(path + "/search", async request => {
-    const { q, kind, limit } = parse(SearchQuery, request.query);
-    return { items: search(q, kind, limit, quickHeadings.get(q.toLowerCase()) ?? null) };
+    const { q, kind, limit, offset } = parse(SearchQuery, request.query);
+    const items = search(q, kind, limit + 1, quickHeadings.get(q.toLowerCase()) ?? null, offset);
+    return { items: items.slice(0, limit), hasMore: items.length > limit };
   });
   app.get(path + "/record", async request => {
     const { ref } = parse(RecordQuery, request.query);
