@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@dmsp/data-5e": "^0.0.0",
+    "@dmsp/generators": "*",
     "@dmsp/shared": "*",
     "@fastify/multipart": "^10.1.9",
     "better-sqlite3": "^11.7.0",

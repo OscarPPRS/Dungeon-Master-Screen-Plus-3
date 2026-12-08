@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "packages/shared" },
+    { "path": "packages/generators" },
     { "path": "packages/data-5e" },
     { "path": "packages/render-5e" },
     { "path": "apps/server" },

@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { BUILTIN_BIOMES } from "@dmsp/shared";
+import { ZoneTablePicker } from "../tables/ZoneTablePicker.js";
 import type { Entity, NameCulture } from "@dmsp/shared";
 import { Link } from "react-router-dom";
 import { t } from "../../core/i18n.js";
@@ -28,6 +30,7 @@ interface DataFieldsProps {
 }
 
 export function DataFields({ campaignId, cultures, fields, form, onChange, effective }: DataFieldsProps) {
+  const biomeOptions = useId();
   return <div className="world-fields">{Object.entries(fields).map(([name, spec]) => {
     const value = form[name];
     const set = (next: unknown) => onChange({ ...form, [name]: next });
@@ -53,7 +56,7 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
                   else {
                     const initial = field.kind === "lines" ? [] : field.kind === "enum" ? field.options[0]
                       : field.kind === "text" ? "" : null;
-                    Object.assign(next, toForm({ [key]: field }, { [key]: effectiveValue ?? initial }));
+                    Object.assign(next, toForm({ [key]: field }, { [key]: key === "tableIds" ? [] : effectiveValue ?? initial }));
                   }
                   set(next);
                 }} />
@@ -125,13 +128,22 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
           }} /></Field>;
         break;
       case "lines":
+        if (name === "tableIds") {
+          control = <ZoneTablePicker campaignId={campaignId} value={String(value ?? "")} onChange={set} />;
+          break;
+        }
+        // Other line fields use the same textarea as JSON.
       case "json":
         control = <Field name={name}><textarea rows={spec.kind === "json" ? 8 : 3}
           value={String(value ?? "")} onChange={event => set(event.target.value)} /></Field>;
         break;
       default:
-        control = <Field name={name}><input value={String(value ?? "")}
-          onChange={event => set(event.target.value || (spec.kind === "nullable" ? null : ""))} /></Field>;
+        control = <Field name={name}><input value={String(value ?? "")} list={name === "biome" ? biomeOptions : undefined}
+          onChange={event => set(event.target.value || (spec.kind === "nullable" ? null : ""))} />
+          {name === "biome" && <datalist id={biomeOptions}>
+            {BUILTIN_BIOMES.map(biome => <option value={biome} key={biome} />)}
+          </datalist>}
+        </Field>;
     }
     return <FieldSlot key={name} full={["group", "overrides", "rows", "json"].includes(spec.kind)}>{control}</FieldSlot>;
   })}</div>;

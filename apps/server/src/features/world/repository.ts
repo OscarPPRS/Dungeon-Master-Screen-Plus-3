@@ -17,9 +17,9 @@ export function invalid(message: string): never {
 }
 
 type RecordFields = { id: string; version: number };
-type FilterValue = string | number;
+type FilterValue = string | number | null;
 
-function store<T extends RecordFields>(
+export function syncedStore<T extends RecordFields>(
   db: Db,
   table: string,
   schema: z.ZodType<T, z.ZodTypeDef, unknown>,
@@ -68,11 +68,11 @@ function store<T extends RecordFields>(
 export function worldRepository(db: Db) {
   db.function("world_lower", { deterministic: true }, (value: string) => value.toLowerCase());
 
-  const campaigns = store<Campaign>(db, "campaigns", Campaign, ["name", "description", "currentDate"]);
-  const entities = store<Entity>(db, "entities", Entity, [
+  const campaigns = syncedStore<Campaign>(db, "campaigns", Campaign, ["name", "description", "currentDate"]);
+  const entities = syncedStore<Entity>(db, "entities", Entity, [
     "campaignId", "type", "name", "summary", "body", "imageAssetId", "tags", "parentId", "data",
   ], ["tags", "data"]);
-  const cultures = store<NameCulture>(db, "name_cultures", NameCulture,
+  const cultures = syncedStore<NameCulture>(db, "name_cultures", NameCulture,
     ["campaignId", "name", "lists", "used"], ["lists", "used"]);
 
   const clearMentions = db.prepare("DELETE FROM mentions WHERE source_id = ?");

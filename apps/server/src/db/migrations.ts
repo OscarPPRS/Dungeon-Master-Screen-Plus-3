@@ -108,4 +108,13 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX map_markers_map ON map_markers(campaign_id, map_id, id);
   CREATE INDEX map_markers_child ON map_markers(campaign_id, child_map_id);
   `,
+  // 3 - random tables (G1)
+  `
+  CREATE TABLE random_tables (${SYNC_COLUMNS},
+    campaign_id TEXT REFERENCES campaigns(id),
+    name TEXT NOT NULL,
+    entries TEXT NOT NULL
+  );
+  CREATE INDEX random_tables_campaign ON random_tables(campaign_id, id);
+  `,
 ];

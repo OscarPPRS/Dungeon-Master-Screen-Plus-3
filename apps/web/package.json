@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@dmsp/render-5e": "*",
+    "@dmsp/generators": "*",
     "@dmsp/shared": "*",
     "leaflet": "^1.9.4",
     "react": "^18.3.1",
