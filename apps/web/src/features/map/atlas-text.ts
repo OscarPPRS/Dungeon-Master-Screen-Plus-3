@@ -1,17 +1,9 @@
 import { t } from "../../core/i18n.js";
 
-const messages = {
-  manageMaps: "Manage maps",
-  manageVersion: "Manage image and markers",
-  editMarker: "Edit marker",
-  places: "Map markers",
-  backToEntry: "Back to {name}",
-  backToMap: "Back to map",
-} as const;
+type AtlasText = "manageMaps" | "manageVersion" | "editMarker" | "places" | "backToEntry" | "backToMap";
 
-// Feature strings to register with the shared translation catalog.
-export function atlasText(key: keyof typeof messages, name = ""): string {
-  return messages[key].replace("{name}", () => name);
+export function atlasText(key: AtlasText, name = ""): string {
+  return t(`atlas.${key}`).replace("{name}", () => name);
 }
 
 export function markerName(marker: { label: string; kind: "entity" | "party" | "note" }) {

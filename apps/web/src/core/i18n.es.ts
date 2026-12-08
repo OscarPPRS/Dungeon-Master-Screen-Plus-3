@@ -1,6 +1,12 @@
 import type { MessageKey } from "./i18n.js";
 
 export const es: Partial<Record<MessageKey, string>> = {
+  "atlas.manageMaps": "Gestionar mapas",
+  "atlas.manageVersion": "Gestionar imágenes y marcadores",
+  "atlas.editMarker": "Editar marcador",
+  "atlas.places": "Marcadores del mapa",
+  "atlas.backToEntry": "Volver a {name}",
+  "atlas.backToMap": "Volver al mapa",
   "app.title": "DM Screen Plus",
   "shell.language": "Idioma",
   "mode.choose": "Elige un modo",

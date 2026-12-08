@@ -15,6 +15,12 @@ import { promptMessages } from "../features/ai/messages.js";
 import { es } from "./i18n.es.js";
 
 const en = {
+  "atlas.manageMaps": "Manage maps",
+  "atlas.manageVersion": "Manage image and markers",
+  "atlas.editMarker": "Edit marker",
+  "atlas.places": "Map markers",
+  "atlas.backToEntry": "Back to {name}",
+  "atlas.backToMap": "Back to map",
   ...promptMessages,
   ...tableOfflineMessages,
   ...encounterMessages,
