@@ -4,7 +4,10 @@
  */
 import { combatMessages } from "../features/combat/messages.js";
 
+import { encounterMessages } from "../features/encounters/messages.js";
+
 const en = {
+  ...encounterMessages,
   ...combatMessages,
   "app.title": "DM Screen Plus",
   "mode.choose": "Choose a mode",
