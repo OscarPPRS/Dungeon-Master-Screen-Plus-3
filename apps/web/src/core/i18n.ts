@@ -6,8 +6,11 @@ import { combatMessages } from "../features/combat/messages.js";
 
 import { encounterMessages } from "../features/encounters/messages.js";
 
+import { worldGeneratorMessages } from "../features/generate/messages.js";
+
 const en = {
   ...encounterMessages,
+  ...worldGeneratorMessages,
   ...combatMessages,
   "app.title": "DM Screen Plus",
   "mode.choose": "Choose a mode",

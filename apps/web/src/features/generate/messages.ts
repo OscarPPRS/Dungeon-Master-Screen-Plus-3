@@ -1,0 +1,15 @@
+export const worldGeneratorMessages = {
+  "generate.world.title": "World generators",
+  "generate.world.kind": "Generate",
+  "generate.world.settlement": "Settlement",
+  "generate.world.shop": "Shop",
+  "generate.world.npc": "NPC",
+  "generate.world.preview": "Generate preview",
+  "generate.world.review": "Review draft",
+  "generate.world.save": "Save to world",
+  "generate.world.saved": "Saved to the world.",
+  "generate.world.tables": "Random tables",
+  "generate.world.root": "Campaign root",
+  "generate.world.noCampaign": "Create or select a campaign to generate world entries.",
+  "generate.world.coin": "cp",
+} as const;
