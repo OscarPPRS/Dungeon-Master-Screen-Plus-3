@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "packages/shared" },
+    { "path": "packages/data-5e" },
     { "path": "apps/server" },
     { "path": "apps/web" }
   ]
