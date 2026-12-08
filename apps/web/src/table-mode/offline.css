@@ -1,0 +1,39 @@
+.offline-table {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.offline-table-controls {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  max-height: 45dvh;
+  overflow: auto;
+}
+
+.offline-table-controls summary {
+  cursor: pointer;
+  min-height: var(--touch);
+  padding: var(--gap);
+}
+
+.offline-table-controls summary span {
+  color: var(--text-muted);
+  margin-inline-start: var(--gap);
+}
+
+.offline-table-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  padding: 0 var(--gap) var(--gap);
+}
+
+.offline-table-panel section { flex: 1 1 18rem; }
+.offline-table-panel p { margin-block: calc(var(--gap) / 2); }
+.offline-table-panel button, .offline-table-panel a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  margin-inline-end: calc(var(--gap) / 2);
+}
