@@ -96,10 +96,26 @@ export function MapCanvas(props: Props) {
         html: glyph, iconSize: [48, 48], iconAnchor: [24, 24],
       });
       const position: L.LatLngTuple = [-record.y * height, record.x * width];
+      const draggable = !busy && (!table || record.kind === "party");
       const marker = L.marker(position, {
-        icon, title: label, alt: label, draggable: !busy && (!table || record.kind === "party"),
+        icon, title: label, alt: label, draggable,
       }).addTo(layer);
-      marker.getElement()?.setAttribute("aria-label", label);
+      const element = marker.getElement();
+      element?.setAttribute("aria-label", label);
+      let touchStart: PointerEvent | undefined;
+      element?.addEventListener("pointerdown", event => {
+        touchStart = !draggable && event.isPrimary && event.pointerType === "touch" ? event : undefined;
+      });
+      element?.addEventListener("pointercancel", () => { touchStart = undefined; });
+      element?.addEventListener("pointerup", event => {
+        const start = touchStart;
+        touchStart = undefined;
+        // Leaflet focus can shift the canvas before Chromium emits the synthetic click.
+        if (start?.pointerId === event.pointerId &&
+            Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 8) {
+          current.current.select(record);
+        }
+      });
       marker.on("click", () => current.current.select(record));
       marker.on("dragend", () => {
         const { lat, lng } = marker.getLatLng();
