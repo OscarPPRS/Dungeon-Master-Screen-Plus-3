@@ -107,3 +107,5 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.reference-roll { position: sticky; top: 0; z-index: 2; margin: 0 0 12px; padding: 10px 14px; background: var(--surface-2); border: 1px solid var(--accent); border-radius: var(--radius); cursor: pointer; }

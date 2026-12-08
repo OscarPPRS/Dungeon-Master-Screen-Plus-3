@@ -1,79 +1,43 @@
-import { bookRef, type BookKind, type BookRecord } from "@dmsp/shared";
-import type { ReactNode } from "react";
-import { t } from "../../core/i18n.js";
+import { BookEntry } from "@dmsp/render-5e";
+import "@dmsp/render-5e/style.css";
+import type { BookRecord } from "@dmsp/shared";
+import { useState } from "react";
 
 type OnRef = (ref: string, label: string) => void;
 
-const referenceTags: Record<string, [BookKind, string]> = {
-  action: ["action", "PHB"],
-  condition: ["condition", "PHB"],
-  creature: ["creature", "MM"],
-  disease: ["disease", "DMG"],
-  feat: ["feat", "PHB"],
-  item: ["item", "DMG"],
-  sense: ["sense", "PHB"],
-  skill: ["skill", "PHB"],
-  spell: ["spell", "PHB"],
-  status: ["condition", "PHB"],
-};
-const customLabels = new Set(["dice", "damage", "d20", "hit", "dc", "chance"]);
-const formatting = new Set(["b", "bold", "i", "italic", "u", "s", "sup", "sub", "note"]);
-
-function inline(text: string, onRef: OnRef): ReactNode[] {
-  const parts: ReactNode[] = [];
-  let end = 0;
-  for (const match of text.matchAll(/\{@(\w+)(?:\s+((?:[^{}]|\{@[^{}]*\})*))?\}/g)) {
-    const [tag, type = "", value = ""] = match;
-    const [name = "", source, display, scaledLabel, quickLabel] = value.split("|");
-    const label = (formatting.has(type) ? value : customLabels.has(type) ? source
-      : type === "scaledice" || type === "scaledamage" ? scaledLabel
-      : type === "quickref" ? quickLabel
-      : type === "link" || type === "filter" || type === "book" || type === "adventure" ? name
-      : display) || name;
-    const target = Object.hasOwn(referenceTags, type) ? referenceTags[type] : undefined;
-    parts.push(text.slice(end, match.index));
-    if (target && name) {
-      const [kind, defaultSource] = target;
-      const ref = bookRef(kind, name, source || defaultSource);
-      parts.push(<button className="reference-inline" type="button" key={match.index}
-        onClick={() => onRef(ref, label)}>{label}</button>);
+/** Rolls simple expressions like "2d6+3", "1d20 - 1" or "d8". Returns null if unsupported. */
+export function rollExpression(expression: string, random: () => number = Math.random): { total: number; detail: string } | null {
+  const clean = expression.replace(/\s+/g, "");
+  if (!/^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/i.test(clean)) return null;
+  let total = 0;
+  const parts: string[] = [];
+  for (const [, sign = "+", term = ""] of clean.matchAll(/([+-]?)(\d*d\d+|\d+)/gi)) {
+    const factor = sign === "-" ? -1 : 1;
+    const dice = /^(\d*)d(\d+)$/i.exec(term);
+    if (dice) {
+      const count = Number(dice[1] || 1), faces = Number(dice[2]);
+      const rolls = Array.from({ length: count }, () => 1 + Math.floor(random() * faces));
+      total += factor * rolls.reduce((a, b) => a + b, 0);
+      parts.push(`${sign === "-" ? "-" : ""}[${rolls.join(", ")}]`);
     } else {
-      parts.push(...(label.includes("{@") ? inline(label, onRef).map((part, index) =>
-        <span key={`${match.index}-${index}`}>{part}</span>) : [label]));
+      total += factor * Number(term);
+      parts.push(`${sign === "-" ? "-" : ""}${term}`);
     }
-    end = match.index + tag.length;
   }
-  parts.push(text.slice(end));
-  return parts;
+  return { total, detail: parts.join(" + ").replace(/\+ -/g, "- ") };
 }
 
-function flatten(value: unknown): string[] {
-  if (typeof value === "string" || typeof value === "number") return [String(value)];
-  if (Array.isArray(value)) return value.flatMap(flatten);
-  if (!value || typeof value !== "object") return [];
-  const entry = value as Record<string, unknown>;
-  return [entry.name, entry.caption, entry.entry, entry.entries, entry.items, entry.colLabels, entry.rows, entry.row]
-    .flatMap(flatten);
-}
-
+/** Single entry point for drawing book content in the reference feature. */
 export function BookView({ record, onRef }: { record: BookRecord; onRef: OnRef }) {
-  const raw = record.raw as Record<string, unknown> | null;
-  const sections = record.kind === "creature"
-    ? [raw?.entries, raw?.trait, raw?.action, raw?.bonus, raw?.reaction, raw?.legendary]
-    : [raw?.entries, raw?.entriesHigherLevel];
-  const chapters = Array.isArray(raw?.contents) ? raw.contents : [];
+  const [lastRoll, setLastRoll] = useState<string | null>(null);
+  const onRoll = (expression: string, label?: string) => {
+    const result = rollExpression(expression);
+    setLastRoll(result ? `${label ?? expression}: ${result.total}  (${result.detail})` : `${label ?? expression}: ${expression}`);
+  };
   return (
     <article>
-      <h2>{record.name}</h2>
-      <p className="reference-meta">{t(`reference.kind.${record.kind}`)} · {record.source}</p>
-      {chapters.map((chapter, index) => {
-        if (typeof chapter?.name !== "string") return null;
-        const name = chapter.name;
-        return <p key={index}><button type="button" onClick={() => onRef(bookRef("section", name, record.source), name)}>
-          {name}
-        </button></p>;
-      })}
-      {flatten(sections).map((text, index) => <p key={index}>{inline(text, onRef)}</p>)}
+      {lastRoll && <p className="reference-roll" role="status" onClick={() => setLastRoll(null)}>🎲 {lastRoll}</p>}
+      <BookEntry record={record} onRef={onRef} onRoll={onRoll} />
     </article>
   );
 }
