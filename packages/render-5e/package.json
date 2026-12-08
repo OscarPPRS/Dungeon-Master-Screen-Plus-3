@@ -1,0 +1,21 @@
+{
+  "name": "@dmsp/render-5e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./style.css": "./style.css"
+  },
+  "dependencies": {
+    "@dmsp/shared": "*"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "react-dom": "^18.3.1"
+  }
+}

@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/shared" },
     { "path": "packages/data-5e" },
+    { "path": "packages/render-5e" },
     { "path": "apps/server" },
     { "path": "apps/web" }
   ]
