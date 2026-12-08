@@ -1,10 +1,11 @@
 import { randomInt } from "node:crypto";
 import {
-  ApiError, Campaign, Entity, EntityType, NameCulture, ROUTES, SyncFields, ZoneProfile,
-  newSyncFields, resolveZoneProfile,
+  ApiError, Campaign, Entity, EntityType, NameCulture, ROUTES, SyncFields,
+  newSyncFields,
 } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { ancestry, effectiveZone } from "./zones.js";
 import type { Db } from "../../db/db.js";
 import { invalid, notFound, worldRepository, WorldError } from "./repository.js";
 
@@ -72,29 +73,8 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
     return campaignId;
   }
 
-  function ancestry(entity: Entity, validatingParent = false): Entity[] {
-    const chain: Entity[] = [];
-    const visited = new Set([entity.id]);
-    let parentId = entity.parentId;
-    while (parentId) {
-      if (visited.has(parentId)) invalid("parentId creates a hierarchy cycle");
-      visited.add(parentId);
-      const parent = repo.entities.get(parentId);
-      if (!parent || parent.campaignId !== entity.campaignId) {
-        if (validatingParent) invalid("parentId must reference a location in the same campaign");
-        break;
-      }
-      if (validatingParent && chain.length === 0 && (parent.deletedAt !== null || parent.type !== "location")) {
-        invalid("parentId must reference an active location in the same campaign");
-      }
-      chain.push(parent);
-      parentId = parent.parentId;
-    }
-    return chain.filter((parent) => parent.deletedAt === null);
-  }
-
   function saveEntity(entity: Entity, creating: boolean) {
-    if (creating || repo.entities.get(entity.id)?.parentId !== entity.parentId) ancestry(entity, true);
+    if (creating || repo.entities.get(entity.id)?.parentId !== entity.parentId) ancestry(entity, repo.entities.get, true);
     const saved = repo.entities.save(entity, creating);
     repo.rewriteMentions(saved);
     return saved;
@@ -207,13 +187,9 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
     return repo.entities.list(["campaign_id = ?", "parent_id = ?", "deleted_at IS NULL"], [campaignId, id]);
   });
 
-  app.get(ROUTES.entities + "/:id/ancestors", (request) => ancestry(requestedEntity(request.params)));
+  app.get(ROUTES.entities + "/:id/ancestors", (request) => ancestry(requestedEntity(request.params), repo.entities.get));
 
-  app.get(ROUTES.entities + "/:id/zone", (request) => {
-    const entity = requestedEntity(request.params);
-    const chain = [...ancestry(entity).reverse(), entity];
-    return ZoneProfile.parse(resolveZoneProfile(chain.map((place) => place.type === "location" ? place.data.zone : undefined)));
-  });
+  app.get(ROUTES.entities + "/:id/zone", request => effectiveZone(requestedEntity(request.params), repo.entities.get));
 
   app.post(ROUTES.nameCultures + "/:id/draw", (request) => {
     const { id } = input(Params, request.params);

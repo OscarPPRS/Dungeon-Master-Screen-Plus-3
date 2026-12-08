@@ -1,0 +1,48 @@
+.tables-page,
+.tables-page fieldset,
+.tables-page label,
+.tables-list,
+.tables-list output {
+  display: grid;
+  gap: var(--gap);
+}
+
+.tables-page fieldset,
+.tables-list li {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+
+.tables-list {
+  padding: 0;
+  list-style: none;
+}
+
+.tables-actions,
+.tables-entry,
+.tables-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--gap);
+}
+
+.tables-list output {
+  flex-basis: 100%;
+}
+
+.tables-page :is(input, select, textarea) {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-height: var(--touch);
+  padding: var(--gap);
+  max-width: 100%;
+}
+
+.tables-page button {
+  min-height: var(--touch);
+}
