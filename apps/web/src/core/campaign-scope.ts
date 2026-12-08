@@ -1,0 +1,53 @@
+import { createContext, useContext, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Campaign, ROUTES } from "@dmsp/shared";
+import { campaignKey, campaignsChanged, sortedByName, useRequest } from "../features/world/requests.js";
+import { activeRecord, useSavedCampaign } from "../table-mode/campaign-data.js";
+
+export type ShellMode = "manage" | "table";
+
+export function scopedLink(pathname: string, scope: { campaignId: string | null; sessionId: string | null }, extra?: Record<string, string>) {
+  const params = new URLSearchParams(extra);
+  if (scope.campaignId) params.set("campaign", scope.campaignId);
+  if (scope.campaignId && scope.sessionId) params.set("session", scope.sessionId);
+  const search = params.toString();
+  return { pathname, search: search ? "?" + search : "" };
+}
+
+export function useCampaignScope(table: boolean) {
+  const [params] = useSearchParams();
+  const [revision, refresh] = useState(0);
+  useEffect(() => {
+    const changed = () => refresh(previous => previous + 1);
+    window.addEventListener(campaignsChanged, changed);
+    window.addEventListener("storage", changed);
+    window.addEventListener("online", changed);
+    return () => {
+      window.removeEventListener(campaignsChanged, changed);
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("online", changed);
+    };
+  }, []);
+  const campaignId = params.get("campaign")?.trim() || localStorage.getItem(campaignKey);
+  const sessionId = params.get("session");
+  const request = useRequest<Campaign[]>(ROUTES.campaigns, revision, true, 0, true);
+  const saved = useSavedCampaign(table ? campaignId : null);
+  const cached = Campaign.safeParse(campaignId ? activeRecord(saved, "campaigns", campaignId) : undefined);
+  const campaigns = sortedByName(request?.data ?? (cached.success ? [cached.data] : []));
+  return {
+    campaignId,
+    sessionId,
+    campaigns,
+    campaign: campaigns.find(entry => entry.id === campaignId),
+    loading: !request,
+    failed: Boolean(request?.error),
+  };
+}
+
+export const CampaignScope = createContext<ReturnType<typeof useCampaignScope> | null>(null);
+
+export function useCurrentCampaign() {
+  const scope = useContext(CampaignScope);
+  if (!scope) throw new Error("CampaignScope is required");
+  return scope;
+}

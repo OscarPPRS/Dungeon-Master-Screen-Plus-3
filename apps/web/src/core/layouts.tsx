@@ -1,55 +1,96 @@
-import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
-import { ROUTES, type HealthResponse } from "@dmsp/shared";
-import { api } from "./api.js";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { campaignKey } from "../features/world/requests.js";
+import { CampaignScope, scopedLink, useCampaignScope, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
 import "./layouts.css";
 
-function ServerStatus() {
-  const [online, setOnline] = useState<boolean | null>(null);
-  useEffect(() => {
-    api<HealthResponse>(ROUTES.health).then(() => setOnline(true), () => setOnline(false));
-  }, []);
-  return (
-    <span className={`status ${online ? "ok" : "off"}`}>
-      {t("status.server")}: {online === null ? "…" : t(online ? "status.online" : "status.offline")}
-    </span>
-  );
-}
+const CommonSearch = lazy(() => import("./CommonSearch.js"));
 
-/** Manage mode (PC): wide layout with a sidebar. Features add their routes under /manage. */
-const MANAGE_NAV: Array<[string, MessageKey]> = [
-  ["campaigns", "nav.campaigns"], ["world", "nav.world"], ["map", "nav.map"],
-  ["sessions", "nav.sessions"], ["generators", "nav.generators"], ["reference", "nav.reference"],
-  ["ai", "nav.ai"],
-];
+const navigation: Record<ShellMode, Array<[string, MessageKey]>> = {
+  manage: [
+    ["", "nav.home"], ["campaigns", "nav.campaigns"], ["world", "nav.world"], ["map", "nav.map"],
+    ["sessions", "nav.sessions"], ["generators", "nav.generators"], ["reference", "nav.reference"], ["ai", "nav.ai"],
+  ],
+  table: [
+    ["home", "nav.home"], ["map", "nav.map"], ["combat", "nav.combat"], ["notes", "nav.notes"],
+    ["world", "nav.world"], ["reference", "nav.reference"], ["generators", "nav.generators"],
+  ],
+};
+
+function CampaignShell({ mode }: { mode: ShellMode }) {
+  const table = mode === "table";
+  const scope = useCampaignScope(table);
+  const { campaigns, campaignId, loading, failed } = scope;
+  const navigate = useNavigate();
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const home = table ? "/table/home" : "/manage";
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    function openSearch(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.key !== "/" || event.altKey || event.ctrlKey || event.metaKey ||
+        document.querySelector("dialog[open]") ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest("input, textarea, select, [contenteditable]"))) return;
+      event.preventDefault();
+      searchButton.current?.focus();
+      setSearchOpen(true);
+    }
+    window.addEventListener("keydown", openSearch);
+    return () => window.removeEventListener("keydown", openSearch);
+  }, []);
+
+  return <CampaignScope.Provider value={scope}>
+    <div className={`campaign-shell ${table ? "table" : "manage"}`}>
+      <header className="shell-header">
+        <Link to={scopedLink(home, scope)} className="shell-brand">{t("app.title")}</Link>
+        <div className="shell-controls">
+          <label className="shell-picker">
+            <span>{t("campaigns.current")}</span>
+            <select value={campaignId ?? ""} onChange={event => {
+              const id = event.target.value;
+              localStorage.setItem(campaignKey, id);
+              navigate(scopedLink(home, { campaignId: id, sessionId: null }));
+            }}>
+              {!campaignId && <option value="" disabled>{t(loading ? "world.loading" : "campaigns.choose")}</option>}
+              {campaignId && !scope.campaign && <option value={campaignId} disabled>
+                {t(loading ? "world.loading" : "shell.campaignUnavailable")}
+              </option>}
+              {campaigns.map(entry => <option value={entry.id} key={entry.id}>{entry.name}</option>)}
+            </select>
+          </label>
+          <button ref={searchButton} type="button" aria-haspopup="dialog" onClick={() => setSearchOpen(true)}>{t("shell.search")}</button>
+        </div>
+      </header>
+      <div className="shell-rail">
+        <nav className="shell-modes" aria-label={t("mode.choose")}>
+          {(["manage", "table"] as const).map(target => <Link key={target}
+            aria-current={target === mode ? "true" : undefined} to={scopedLink(target === "table" ? "/table/home" : "/manage", scope)}>
+            {t(target === "manage" ? "mode.manage" : "mode.table")}
+          </Link>)}
+        </nav>
+        <nav className={table ? "tabbar shell-nav" : "shell-nav"} aria-label={t(table ? "mode.table" : "mode.manage")}>
+          {navigation[mode].map(([path, label]) => <NavLink key={path} end={!path || path === "home"}
+            to={scopedLink("/" + mode + (path ? "/" + path : ""), scope)}>{t(label)}</NavLink>)}
+        </nav>
+        {!table && failed && <span className="shell-status" role="status">
+          {t("shell.campaignListUnavailable")}
+        </span>}
+      </div>
+      <main className="shell-main"><Outlet /></main>
+      {searchOpen && <Suspense fallback={<span className="shell-search-loading" role="status">{t("world.loading")}</span>}>
+        <CommonSearch mode={mode} onClose={() => { setSearchOpen(false); requestAnimationFrame(() => searchButton.current?.focus()); }} />
+      </Suspense>}
+    </div>
+  </CampaignScope.Provider>;
+}
 
 export function ManageLayout() {
-  return (
-    <div className="manage">
-      <aside>
-        <NavLink to="/" className="brand">{t("app.title")}</NavLink>
-        <nav>{MANAGE_NAV.map(([to, key]) => <NavLink key={to} to={to}>{t(key)}</NavLink>)}</nav>
-        <ServerStatus />
-      </aside>
-      <main><Outlet /></main>
-    </div>
-  );
+  return <CampaignShell mode="manage" />;
 }
 
-/** Table mode (tablet, landscape 11"): bottom tab bar with large touch targets. */
-const TABLE_NAV: Array<[string, MessageKey]> = [
-  ["map", "nav.map"], ["world", "nav.world"], ["combat", "nav.combat"], ["generators", "nav.generators"],
-  ["reference", "nav.reference"], ["notes", "nav.notes"],
-];
-
 export function TableLayout() {
-  return (
-    <div className="table">
-      <main><Outlet /></main>
-      <nav className="tabbar">{TABLE_NAV.map(([to, key]) => <NavLink key={to} to={to}>{t(key)}</NavLink>)}</nav>
-    </div>
-  );
+  return <CampaignShell mode="table" />;
 }
 
 export function Placeholder({ title }: { title: MessageKey }) {

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES, newSyncFields, type Campaign } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
 import { Field, MutationError, RequestStatus, useMutation } from "./controls.js";
-import { sortedByName, campaignKey, remove, save, useRequest, worldUrl } from "./requests.js";
+import { sortedByName, campaignKey, campaignsChanged, remove, save, useRequest, worldUrl } from "./requests.js";
 import "./world.css";
 
 export default function CampaignsPage() {
@@ -28,13 +28,17 @@ export default function CampaignsPage() {
     if (id) localStorage.setItem(campaignKey, id);
     else localStorage.removeItem(campaignKey);
     setCurrent(id);
+    window.dispatchEvent(new Event(campaignsChanged));
     setQuery(previous => {
       const updated = new URLSearchParams(previous);
       updated.delete("campaign");
       return updated;
     }, { replace: true });
   }
-  const refresh = () => setRevision(previous => previous + 1);
+  const refresh = () => {
+    setRevision(previous => previous + 1);
+    window.dispatchEvent(new Event(campaignsChanged));
+  };
 
   return <section className="world-feature">
     <header className="world-heading">

@@ -4,6 +4,7 @@ import { api, ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 
 export const campaignKey = "dmsp.campaignId";
+export const campaignsChanged = "dmsp:campaigns-changed";
 export const entitiesPath = (campaignId: string) => ROUTES.entities.replace(":campaignId", encodeURIComponent(campaignId));
 export const culturesPath = (campaignId: string) => ROUTES.nameCultures.replace(":campaignId", encodeURIComponent(campaignId));
 export const worldUrl = (campaignId: string, id?: string, table = false) =>
