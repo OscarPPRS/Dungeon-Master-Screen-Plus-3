@@ -1,0 +1,146 @@
+import type { Entity, EntityOf, NameCulture } from "@dmsp/shared";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { t } from "../../core/i18n.js";
+import { fieldLabel, optionLabel } from "./controls.js";
+import { culturesPath, entitiesPath, useRequest, worldUrl } from "./requests.js";
+
+export interface EntryContext {
+  campaignId: string;
+  table?: boolean;
+  revision?: number;
+}
+
+export function EntryDetails({ entity, context, cultures }: {
+  entity: Entity; context: EntryContext; cultures?: NameCulture[];
+}) {
+  const related = (id: string | null) => id && <RelatedLink {...context} id={id} />;
+  switch (entity.type) {
+    case "shop":
+      return <>
+        <DetailPanel values={{
+          businessType: entity.data.businessType,
+          ownerId: related(entity.data.ownerId),
+          wealth: entity.data.wealth && optionLabel(entity.data.wealth),
+        }} />
+        <Stock context={context} title={fieldLabel("inventory")} items={entity.data.inventory} />
+        {!!entity.data.menu.length && <Stock context={context} title={fieldLabel("menu")} items={entity.data.menu} />}
+      </>;
+    case "npc": {
+      const { race, profession, motivation, quirk, voice, statsRef, factionId, homeLocationId } = entity.data;
+      return <DetailPanel values={{
+        race, profession, factionId: related(factionId), homeLocationId: related(homeLocationId),
+        motivation, quirk, voice, statsRef: statsRef && <Reference {...context} reference={statsRef} />,
+      }} />;
+    }
+    case "location":
+      return <DetailPanel values={{ status: entity.data.status }} />;
+    case "faction": {
+      const { motivation, attitudeToParty, nameCultureId, structure, relations } = entity.data;
+      return <>
+        <DetailPanel values={{
+          motivation, attitudeToParty: optionLabel(attitudeToParty),
+          nameCultureId: nameCultureId && <CultureName {...context} id={nameCultureId} cultures={cultures} />,
+        }} />
+        {!!structure.length && <section className="world-panel world-stack">
+          <h3>{fieldLabel("structure")}</h3>
+          <dl className="world-facts">{structure.map(({ rank, description }, index) =>
+            <div key={index}><dt>{rank}</dt><dd>{description}</dd></div>)}</dl>
+        </section>}
+        {!!relations.length && <section className="world-panel world-stack">
+          <h3>{fieldLabel("relations")}</h3>
+          <ul className="world-relation-list">{relations.map(({ factionId, stance }, index) => <li key={index}>
+            {related(factionId)} <span className="world-chip">{optionLabel(stance)}</span>
+          </li>)}</ul>
+        </section>}
+      </>;
+    }
+    case "pc": {
+      const { player, race, className, level, background, goals, skills, languages, passives } = entity.data;
+      return <>
+        <DetailPanel values={{ player, race, className, level, background, goals, skills: skills.join(", "), languages: languages.join(", ") }} />
+        {Object.keys(passives).length > 0 && <section className="world-panel world-stack">
+          <h3>{fieldLabel("passives")}</h3><Facts values={passives} />
+        </section>}
+      </>;
+    }
+    case "threat":
+      return <>
+        <DetailPanel values={{ goal: entity.data.goal, ifUnchecked: entity.data.ifUnchecked }} />
+        {!!entity.data.steps.length && <section className="world-panel world-stack">
+          <h3>{fieldLabel("steps")}</h3>
+          <ol>{entity.data.steps.map(({ text, done }, index) => <li key={index}>{done ? <s>{text}</s> : text}</li>)}</ol>
+        </section>}
+      </>;
+    case "item":
+      return <DetailPanel values={{
+        holderId: related(entity.data.holderId),
+        ref: entity.data.ref && <Reference {...context} reference={entity.data.ref} />,
+      }} />;
+    case "monster":
+      return <DetailPanel values={{
+        baseRef: entity.data.baseRef && <Reference {...context} reference={entity.data.baseRef} />,
+      }} />;
+    case "document":
+      return null;
+  }
+}
+
+function definedFacts(values: Record<string, ReactNode>) {
+  return Object.entries(values).filter(([, value]) => value != null && value !== "" && value !== false);
+}
+
+function DetailPanel({ values }: { values: Record<string, ReactNode> }) {
+  if (!definedFacts(values).length) return null;
+  return <section className="world-panel world-stack"><h3>{t("world.details")}</h3><Facts values={values} /></section>;
+}
+
+export function Facts({ values }: { values: Record<string, ReactNode> }) {
+  return <dl className="world-facts">{definedFacts(values).map(([name, value]) => <div key={name}>
+    <dt>{fieldLabel(name)}</dt><dd>{value}</dd>
+  </div>)}</dl>;
+}
+
+export function RelatedLink({ campaignId, id, table, revision }: EntryContext & { id: string }) {
+  const result = useRequest<Entity>(entitiesPath(campaignId) + "/" + encodeURIComponent(id), revision);
+  if (!result?.data) return <span className="world-muted">{t(result?.error ? "world.unavailable" : "world.loading")}</span>;
+  return <Link to={worldUrl(campaignId, id, table)}>{result.data.name}</Link>;
+}
+
+export function CultureName({ campaignId, id, cultures }: EntryContext & { id: string; cultures?: NameCulture[] }) {
+  const result = useRequest<NameCulture[]>(cultures ? null : culturesPath(campaignId), 0, true);
+  const items = cultures ?? result?.data;
+  return items?.find(culture => culture.id === id)?.name
+    ?? t(items || result?.error ? "world.unavailable" : "world.loading");
+}
+
+function Reference({ campaignId, reference, table, children = t("nav.reference") }: EntryContext & {
+  reference: string; children?: ReactNode;
+}) {
+  const href = reference.startsWith("entity:")
+    ? worldUrl(campaignId, reference.slice("entity:".length), table)
+    : (table ? "/table/reference?" : "/manage/reference?") + new URLSearchParams({ ref: reference });
+  return <Link to={href}>{children}</Link>;
+}
+
+function Stock({ title, items, context }: { title: string; items: EntityOf<"shop">["data"]["inventory"]; context: EntryContext }) {
+  return <section className="world-panel world-stock world-stack">
+    <h3>{title}</h3>
+    {items.length ? <table aria-label={title}>
+      <thead><tr>
+        <th scope="col">{fieldLabel("name")}</th>
+        <th scope="col">{t("world.stockPrice")}</th>
+        <th scope="col">{t("world.stockQuantity")}</th>
+      </tr></thead>
+      <tbody>{items.map((item, index) => <tr key={index}>
+        <td>
+          <strong>{item.ref ? <Reference {...context} reference={item.ref}>{item.name}</Reference> : item.name}</strong>
+          {item.notes && <div className="world-stock-notes">{item.notes}</div>}
+          {item.hiddenDc != null && <small className="world-chip">{t("world.stockHidden")} {item.hiddenDc}</small>}
+        </td>
+        <td>{item.priceCp == null ? "—" : `${item.priceCp} ${t("generate.world.coin")}`}</td>
+        <td>{item.quantity ?? t("world.stockUnlimited")}</td>
+      </tr>)}</tbody>
+    </table> : <p className="world-muted">{t("world.stockEmpty")}</p>}
+  </section>;
+}

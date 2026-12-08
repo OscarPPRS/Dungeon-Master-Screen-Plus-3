@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
-import { EntityPicker } from "./EntityPicker.js";
+import { WorldDirectory } from "./WorldDirectory.js";
 import { TableWorldEntry } from "./TableWorldEntry.js";
 import { CalendarPanel } from "../world-clock/CalendarPanel.js";
 import { RequestStatus } from "./controls.js";
@@ -33,12 +33,13 @@ export default function TableWorldPage() {
     </label>}
     {campaignId && <>
       <CalendarPanel key={campaignId} campaignId={campaignId} />
-      <div className="world-field">
-        <span>{t("world.search")}</span>
-        <EntityPicker campaignId={campaignId} value={entityId ?? null} label={t("world.search")}
-          onChange={id => navigate(worldUrl(campaignId, id ?? undefined, true))} />
+      <div className="world-columns">
+        <WorldDirectory key={campaignId} campaignId={campaignId} current={entityId} table />
+        <div className="world-detail">
+          {entityId ? <TableWorldEntry campaignId={campaignId} entityId={entityId} />
+            : <p className="world-panel world-muted">{t("world.selectEntity")}</p>}
+        </div>
       </div>
-      {entityId && <TableWorldEntry campaignId={campaignId} entityId={entityId} />}
       <Link to={"/table/map?campaign=" + encodeURIComponent(campaignId)}>{t("nav.map")}</Link>
     </>}
   </section>;

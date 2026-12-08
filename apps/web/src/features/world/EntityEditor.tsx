@@ -12,7 +12,7 @@ import { EntityPicker } from "./EntityPicker.js";
 import { DrawName } from "./NameCultures.js";
 import { dataFields, fromForm, newEntity, splitLines, toForm } from "./entityForm.js";
 import { Field, MutationError, RequestStatus, fieldLabel, typeLabel, useMutation } from "./controls.js";
-import { sortedByName, entitiesPath, entityImageUrl, remove, save, useRequest, worldUrl } from "./requests.js";
+import { entitiesPath, entityImageUrl, remove, save, useRequest, worldUrl } from "./requests.js";
 
 interface EditorProps {
   campaignId: string;
@@ -161,27 +161,5 @@ export function EntityEditor({ campaignId, type, record, cultures, refreshCultur
       {validation && <p className="world-validation" role="alert">{validation}</p>}
       <MutationError error={mutation.error} reload={reload} />
     </form>
-    {detailPath && <RelatedEntities campaignId={campaignId} path={detailPath} />}
   </article>;
-}
-
-function RelatedEntities({ campaignId, path }: { campaignId: string; path: string }) {
-  const contains = useRequest<Entity[]>(path + "/children");
-  const backlinks = useRequest<{ entity: Entity; labels: string[] }[]>(path + "/backlinks");
-  return <div className="world-fields">
-    <section className="world-panel">
-      <h3>{t("world.contains")}</h3>
-      <RequestStatus result={contains} empty={!contains?.data?.length} />
-      <ul className="world-links">{sortedByName(contains?.data ?? []).map(entity => <li key={entity.id}>
-        <Link to={worldUrl(campaignId, entity.id)}>{entity.name}<small>{typeLabel(entity.type)}</small></Link>
-      </li>)}</ul>
-    </section>
-    <section className="world-panel">
-      <h3>{t("world.backlinks")}</h3>
-      <RequestStatus result={backlinks} empty={!backlinks?.data?.length} />
-      <ul className="world-links">{backlinks?.data?.map(({ entity, labels }) => <li key={entity.id}>
-        <Link to={worldUrl(campaignId, entity.id)}>{entity.name}</Link> <small>{labels.join(", ")}</small>
-      </li>)}</ul>
-    </section>
-  </div>;
 }
