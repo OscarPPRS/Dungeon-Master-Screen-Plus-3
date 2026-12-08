@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { campaignKey } from "../features/world/requests.js";
 import { CampaignScope, scopedLink, useCampaignScope, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
+import { LanguagePicker } from "./LanguagePicker.js";
 import "./layouts.css";
 
 const CommonSearch = lazy(() => import("./CommonSearch.js"));
@@ -60,6 +61,7 @@ function CampaignShell({ mode }: { mode: ShellMode }) {
             </select>
           </label>
           <button ref={searchButton} type="button" aria-haspopup="dialog" onClick={() => setSearchOpen(true)}>{t("shell.search")}</button>
+          <LanguagePicker />
         </div>
       </header>
       <div className="shell-rail">
