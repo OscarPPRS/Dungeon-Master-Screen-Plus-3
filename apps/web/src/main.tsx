@@ -33,7 +33,7 @@ const router = createBrowserRouter([
       { path: "map/*", element: <MapSuspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage /></MapSuspense> },
       { path: "sessions/*", element: <Placeholder title="nav.sessions" /> },
       { path: "generators/*", element: <Placeholder title="nav.generators" /> },
-      { path: "reference/*", element: <Placeholder title="nav.reference" /> },
+      { path: "reference/*", lazy: () => import("./features/reference/ReferencePage.js").then(({ ManageReference }) => ({ Component: ManageReference })) },
     ],
   },
   {
@@ -44,7 +44,7 @@ const router = createBrowserRouter([
       { path: "map/*", element: <MapSuspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage table /></MapSuspense> },
       { path: "combat/*", element: <Placeholder title="nav.combat" /> },
       { path: "generators/*", element: <Placeholder title="nav.generators" /> },
-      { path: "reference/*", element: <Placeholder title="nav.reference" /> },
+      { path: "reference/*", lazy: () => import("./features/reference/ReferencePage.js").then(({ TableReference }) => ({ Component: TableReference })) },
       { path: "notes/*", element: <Placeholder title="nav.notes" /> },
     ],
   },

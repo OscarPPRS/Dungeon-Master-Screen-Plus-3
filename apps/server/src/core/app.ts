@@ -29,5 +29,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.register(worldRoutes, { prefix: API_BASE, db: deps.db });
   app.register(import("../features/map/index.js"), deps);
+  app.register(import("../features/reference/index.js"), deps);
   return app;
 }
