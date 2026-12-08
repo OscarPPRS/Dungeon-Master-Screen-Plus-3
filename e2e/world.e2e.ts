@@ -1,0 +1,151 @@
+import type { APIRequestContext } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
+import { API_BASE, newSyncFields, type Campaign, type Entity, type MapAsset } from "@dmsp/shared";
+import { api, expect, test } from "./harness.js";
+
+function mapImage() {
+  function chunk(type: string, data: Buffer) {
+    const bytes = Buffer.concat([Buffer.from(type), data]);
+    const length = Buffer.alloc(4);
+    const checksum = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    checksum.writeUInt32BE(crc32(bytes));
+    return Buffer.concat([length, bytes, checksum]);
+  }
+  const header = Buffer.from([0, 0, 1, 144, 0, 0, 0, 250, 8, 2, 0, 0, 0]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(Buffer.alloc(250 * (1 + 400 * 3)))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+test("campaign selection isolates World and rejects foreign records over HTTP", async ({ page, request }) => {
+  const send = api(request);
+  const north = await send<Campaign>("/campaigns", "POST", { name: "North test campaign" }, 201);
+  const south = await send<Campaign>("/campaigns", "POST", { name: "South test campaign" }, 201);
+  const create = (campaign: Campaign, name: string) => send<Entity>(`/campaigns/${campaign.id}/entities`, "POST", {
+    name, type: "location", data: { kind: "landmark" },
+  }, 201);
+  const tower = await create(north, "North watchtower");
+  await create(south, "South watchtower");
+
+  for (const [campaign, visible, absent] of [
+    [north, tower.name, "South watchtower"],
+    [south, "South watchtower", tower.name],
+  ] as const) {
+    await page.goto("/manage/campaigns");
+    const row = page.getByRole("listitem").filter({ hasText: campaign.name });
+    await row.getByRole("button", { name: "Set current" }).click();
+    await row.getByRole("link", { name: "Open world" }).click();
+    await expect(page.getByText(visible, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(absent, { exact: true })).toHaveCount(0);
+  }
+
+  const foreign = `/campaigns/${south.id}/entities/${tower.id}`;
+  await send(foreign, "GET", undefined, 404);
+  await send(foreign, "PUT", { ...tower, name: "Foreign edit" }, 404);
+  const unchanged = await send<Entity>(`/campaigns/${north.id}/entities/${tower.id}`);
+  expect(unchanged).toEqual(tower);
+});
+
+async function seedMap(request: APIRequestContext, campaignName: string) {
+  const send = api(request);
+  const campaign = await send<Campaign>("/campaigns", "POST", { name: campaignName }, 201);
+  const scope = `/campaigns/${campaign.id}`;
+  const shop = await send<Entity>(scope + "/entities", "POST", {
+    name: "Brass Lantern Armory", type: "shop", body: "Ask for the **copper key**.",
+    data: {
+      businessType: "armory",
+      inventory: [{ name: "Longsword", ref: "item/longsword|phb", priceCp: 1500, quantity: 2 }],
+    },
+  }, 201);
+  const map = newSyncFields();
+  const path = scope + "/maps/" + map.id;
+  await send(scope + "/maps", "POST", { ...map, campaignId: campaign.id, name: "Lantern district" }, 201);
+  const upload = await request.post(API_BASE + scope + "/assets", {
+    multipart: {
+      id: randomUUID(),
+      file: { name: "district.png", buffer: mapImage(), mimeType: "image/png" },
+    },
+  });
+  expect(upload.status(), await upload.text()).toBe(201);
+  const asset: MapAsset = await upload.json();
+  const common = { campaignId: campaign.id, mapId: map.id };
+  const morning = newSyncFields();
+  const evening = newSyncFields();
+  for (const [fields, name, sort] of [[morning, "Morning", 0], [evening, "Evening", 1]] as const) {
+    await send(path + "/versions", "POST", {
+      ...fields, ...common, name, sort, assetId: asset.id, width: asset.width, height: asset.height,
+    }, 201);
+  }
+  const markers = [
+    { label: "Armory pin", kind: "entity", entityId: shop.id, x: 0.3 },
+    { label: "Morning patrol", mapVersionId: morning.id, x: 0.5 },
+    { label: "Evening patrol", mapVersionId: evening.id, x: 0.6 },
+    { label: "Hidden cache", hidden: true, x: 0.7 },
+  ];
+  for (const marker of markers) {
+    await send(path + "/markers", "POST", {
+      ...newSyncFields(), ...common, kind: "note", y: 0.5, ...marker,
+    }, 201);
+  }
+
+  return { campaign, shop, morning, evening };
+}
+
+test("Table switches marker versions and opens linked shop stock and Reference", async ({ page, request }) => {
+  const { campaign, shop, morning, evening } = await seedMap(request, "Map test campaign");
+  await page.goto(`/table/map?campaign=${campaign.id}`);
+  const version = page.getByLabel("Image version");
+  const canvas = page.getByRole("region", { name: "Interactive campaign map" });
+  const pin = (name: string) => canvas.getByLabel(name, { exact: true });
+  await expect(version).toHaveValue(morning.id);
+  await expect.poll(() => canvas.locator(".leaflet-image-layer").evaluate(
+    image => (image as HTMLImageElement).naturalWidth,
+  )).toBe(400);
+  await expect(pin("Morning patrol")).toBeVisible();
+  await expect(pin("Armory pin")).toBeVisible();
+  await expect(pin("Evening patrol")).toHaveCount(0);
+  await expect(pin("Hidden cache")).toHaveCount(0);
+
+  await version.selectOption(evening.id);
+  await expect(pin("Evening patrol")).toBeVisible();
+  await expect(pin("Morning patrol")).toHaveCount(0);
+  await expect(pin("Hidden cache")).toHaveCount(0);
+  await pin("Armory pin").tap();
+  await page.getByRole("button", { name: "View entry" }).tap();
+  await expect(page.getByRole("heading", { name: shop.name })).toBeVisible();
+  await expect(page.getByText("copper key", { exact: true })).toBeVisible();
+  const stock = page.getByRole("row").filter({ hasText: "Longsword" });
+  await expect(stock.getByRole("cell", { name: "1500 cp" })).toBeVisible();
+  await expect(stock.getByRole("cell", { name: "2", exact: true })).toBeVisible();
+  await stock.getByRole("link", { name: "Longsword" }).tap();
+  await expect(page.getByRole("heading", { name: "Longsword", exact: true })).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Search the books" }).fill("hobgoblin");
+  await page.getByRole("button", { name: "Creatures", exact: true }).tap();
+  const results = page.getByRole("region", { name: "Search results" });
+  await results.getByRole("button", { name: /^Hobgoblin/ }).tap();
+  await expect(page.getByRole("heading", { name: "Hobgoblin", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Book record" }).getByRole("heading", { name: "Actions", exact: true })).toBeVisible();
+});
+
+
+
+test("map image alternative text follows the selected version when both versions reuse an asset", async ({ page, request }) => {
+  const { campaign, morning, evening } = await seedMap(request, "Shared image test campaign");
+  await page.goto(`/table/map?campaign=${campaign.id}`);
+  const version = page.getByLabel("Image version");
+  const canvas = page.getByRole("region", { name: "Interactive campaign map" });
+  const image = canvas.locator(".leaflet-image-layer");
+  await expect(version).toHaveValue(morning.id);
+  await expect(image).toHaveAttribute("alt", "Morning");
+
+  await version.selectOption(evening.id);
+  await expect(canvas.getByLabel("Evening patrol", { exact: true })).toBeVisible();
+  test.fail(true, "Q1-01: overlay retains the previous version's alternative text");
+  expect(await image.getAttribute("alt")).toBe("Evening");
+});
