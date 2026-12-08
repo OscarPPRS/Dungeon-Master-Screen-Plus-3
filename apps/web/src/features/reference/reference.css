@@ -1,0 +1,109 @@
+.reference {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.reference h1,
+.reference h2 {
+  margin: 0 0 var(--gap);
+}
+
+.reference-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--gap);
+  flex: 1;
+  min-height: 0;
+}
+
+.reference-layout:has(> [hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.reference-browser,
+.reference-detail {
+  overflow: auto;
+  padding: var(--gap);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.reference-browser label {
+  font-weight: 600;
+}
+
+.reference-browser input {
+  display: block;
+  width: 100%;
+  margin-block: calc(var(--gap) / 2) var(--gap);
+  padding: calc(var(--gap) / 2) var(--gap);
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.reference-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--gap) / 2);
+  margin-bottom: var(--gap);
+}
+
+.reference button[aria-pressed="true"],
+.reference button[aria-current="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.reference-results {
+  display: grid;
+  list-style: none;
+  gap: calc(var(--gap) / 2);
+  margin: 0;
+  padding: 0;
+}
+
+.reference-results button {
+  display: grid;
+  width: 100%;
+  text-align: start;
+}
+
+.reference-meta {
+  color: var(--text-muted);
+}
+
+.reference-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(3 * var(--touch))), 1fr));
+  gap: calc(var(--gap) / 2);
+  margin-bottom: var(--gap);
+}
+
+.reference-table button,
+.reference-table input {
+  min-height: var(--touch);
+}
+
+.reference-inline {
+  color: var(--accent);
+  text-decoration: underline;
+  background: transparent;
+  border-color: transparent;
+  padding: 0 calc(var(--gap) / 3);
+}
+
+.reference-table .reference-inline {
+  min-width: var(--touch);
+}
+
+@media (max-width: 700px) {
+  .reference-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
