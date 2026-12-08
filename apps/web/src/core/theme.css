@@ -1,0 +1,29 @@
+/* Design tokens. Features use these variables, never raw colours. */
+:root {
+  --bg: #16130f;
+  --surface: #211c16;
+  --surface-2: #2c251d;
+  --border: #3d342a;
+  --text: #ece4d6;
+  --text-muted: #a99d8a;
+  --accent: #c9a14a;
+  --danger: #c2553f;
+  --ok: #6fa36a;
+
+  --radius: 10px;
+  --gap: 12px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-size: 15px;
+  /* Table mode (tablet): bigger touch targets. */
+  --touch: 48px;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: var(--font-size)/1.45 var(--font); }
+a { color: var(--accent); }
+button {
+  font: inherit; color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 14px; cursor: pointer;
+}
+button:hover { border-color: var(--accent); }

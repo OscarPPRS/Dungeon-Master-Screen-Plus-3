@@ -1,0 +1,31 @@
+import Fastify, { type FastifyInstance } from "fastify";
+import { API_BASE, ROUTES, type HealthResponse } from "@dmsp/shared";
+import type { Db } from "../db/db.js";
+import type { Config } from "./config.js";
+
+export interface AppDeps {
+  db: Db;
+  config: Config;
+}
+
+/**
+ * Builds the HTTP app. Each feature registers its routes as a Fastify plugin under
+ * `API_BASE` + its prefix from `ROUTES`, e.g. `app.register(worldRoutes, { prefix: API_BASE })`.
+ */
+export function buildApp(deps: AppDeps): FastifyInstance {
+  const app = Fastify({ logger: false });
+
+  app.setErrorHandler((err: { statusCode?: number; code?: string; message: string }, _req, reply) => {
+    const status = err.statusCode ?? 500;
+    reply.status(status).send({ error: { code: err.code ?? "internal_error", message: err.message } });
+  });
+
+  app.get(API_BASE + ROUTES.health, async (): Promise<HealthResponse> => ({
+    ok: true,
+    version: "0.0.0",
+    bookDataLoaded: false, // D1 sets this once book data is imported
+  }));
+
+  void deps;
+  return app;
+}

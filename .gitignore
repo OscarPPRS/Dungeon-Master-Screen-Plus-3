@@ -1,0 +1,28 @@
+# Dependencies & builds
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local configuration and secrets — NEVER commit
+.env
+.env.*
+!.env.example
+
+# Private data — NEVER commit (see docs/CONTRACTS.md, "Privacy")
+# Book data (5e.tools) and campaigns live OUTSIDE the repo; these guard against accidental copies.
+data/
+campaigns/
+5etools-data/
+*.sqlite
+*.sqlite-*
+*.db
+*.zip
+notion-export*/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
