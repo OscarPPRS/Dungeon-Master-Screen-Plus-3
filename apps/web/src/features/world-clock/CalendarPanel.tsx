@@ -1,0 +1,145 @@
+﻿import { useState, type FormEvent, type ReactNode } from "react";
+import { t } from "../../core/i18n.js";
+import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
+import { save, useRequest } from "../world/requests.js";
+import { History, worldClockPath } from "./History.js";
+
+type Month = { name: string; days: number };
+type WorldDate = { year: number; month: number; day: number };
+type Calendar = { version: number; currentDate: string | null; months: Month[] | null; date: WorldDate | null };
+type CalendarAction =
+  | { action: "configure"; months: Month[]; date: WorldDate }
+  | { action: "free_date"; date: string }
+  | { action: "set_date"; date: WorldDate }
+  | { action: "advance"; days: number };
+
+const firstDay = { year: 1, month: 1, day: 1 };
+
+export function CalendarPanel({ campaignId }: { campaignId: string }) {
+  const base = worldClockPath(campaignId);
+  const path = base + "/calendar";
+  const [revision, setRevision] = useState(0);
+  const result = useRequest<Calendar>(path, revision);
+  const mutation = useMutation();
+  const refresh = () => setRevision(value => value + 1);
+  const calendar = result?.data;
+
+  function submit(action: CalendarAction) {
+    if (!calendar) return;
+    void mutation.run(async () => {
+      await save(path, { ...action, version: calendar.version });
+      refresh();
+    });
+  }
+
+  return <details className="world-panel">
+    <summary>{t("clock.calendar")}{" · "}{calendar?.currentDate ?? t("clock.noDate")}</summary>
+    <div className="world-stack">
+      <RequestStatus result={result} />
+      <MutationError error={mutation.error} reload={refresh} />
+      {calendar && <CalendarForms key={calendar.version + ":" + revision} calendar={calendar} busy={mutation.busy} submit={submit} />}
+      <History path={base} revision={revision} />
+    </div>
+  </details>;
+}
+
+function CalendarForms({ calendar, busy, submit }: {
+  calendar: Calendar; busy: boolean; submit: (action: CalendarAction) => void;
+}) {
+  const [configure, setConfigure] = useState(false);
+  const [freeDate, setFreeDate] = useState(calendar.currentDate ?? "");
+  const [days, setDays] = useState(1);
+  const [date, setDate] = useState(calendar.date ?? firstDay);
+
+  if (configure) return <CalendarSetup initialMonths={calendar.months} initialDate={date} busy={busy}
+    cancel={() => setConfigure(false)} saveCalendar={(months, date) => submit({ action: "configure", months, date })} />;
+
+  return <>
+    {calendar.months ? <>
+      <form className="world-row" onSubmit={submitForm(() => submit({ action: "advance", days }))}>
+        <NumberField label={t("clock.days")} value={days} change={setDays} max={1000000} />
+        <button disabled={busy}>{t("clock.advance")}</button>
+      </form>
+      <form className="world-row" onSubmit={submitForm(() => submit({ action: "set_date", date }))}>
+        <DateFields months={calendar.months} date={date} change={setDate} />
+        <button disabled={busy}>{t("clock.setDate")}</button>
+      </form>
+    </> : <form className="world-row" onSubmit={submitForm(() => submit({ action: "free_date", date: freeDate }))}>
+      <Label label={t("clock.freeDate")}><input maxLength={240} value={freeDate}
+        onChange={event => setFreeDate(event.target.value)} /></Label>
+      <button disabled={busy}>{t("clock.setDate")}</button>
+    </form>}
+    <div className="world-row">
+      <button type="button" disabled={busy} onClick={() => setConfigure(true)}>
+        {t(calendar.months ? "clock.editCalendar" : "clock.useCalendar")}
+      </button>
+      {calendar.months && <button type="button" disabled={busy} onClick={() => {
+        if (window.confirm(t("clock.switchFree"))) submit({ action: "free_date", date: calendar.currentDate ?? "" });
+      }}>{t("clock.useFree")}</button>}
+    </div>
+  </>;
+}
+
+function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar }: {
+  initialMonths: Month[] | null; initialDate: WorldDate; busy: boolean;
+  cancel: () => void; saveCalendar: (months: Month[], date: WorldDate) => void;
+}) {
+  const [months, setMonths] = useState(initialMonths ?? [{ name: "", days: 30 }]);
+  const [date, setDate] = useState(initialDate);
+  function editMonth(index: number, patch: Partial<Month>) {
+    setMonths(months.map((month, position) => position === index ? { ...month, ...patch } : month));
+  }
+  return <form className="world-stack" onSubmit={submitForm(() => saveCalendar(months, date))}>
+    {months.map((month, index) => <div className="world-row" key={index}>
+      <Label label={t("clock.monthName")}><input required maxLength={80} value={month.name}
+        onChange={event => editMonth(index, { name: event.target.value })} /></Label>
+      <NumberField label={t("clock.monthDays")} max={1000} value={month.days} change={days => editMonth(index, { days })} />
+      <button type="button" disabled={busy || months.length === 1} onClick={() => {
+        const next = months.filter((_, position) => position !== index);
+        const selected = Math.min(next.length, date.month - Number(index + 1 < date.month));
+        setMonths(next);
+        setDate({ ...date, month: selected, day: Math.min(date.day, next[selected - 1]!.days || 1) });
+      }}>{t("world.remove")}</button>
+    </div>)}
+    <button type="button" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30 }])}>
+      {t("clock.addMonth")}
+    </button>
+    <div className="world-row">
+      <DateFields months={months} date={date} change={setDate} />
+      <button disabled={busy}>{t("world.save")}</button>
+      <button type="button" disabled={busy} onClick={cancel}>{t("world.cancel")}</button>
+    </div>
+  </form>;
+}
+
+function DateFields({ months, date, change }: { months: Month[]; date: WorldDate; change: (date: WorldDate) => void }) {
+  return <>
+    <NumberField label={t("clock.year")} max={999999} value={date.year} change={year => change({ ...date, year })} />
+    <Label label={t("clock.month")}><select value={date.month} onChange={event => {
+      const month = Number(event.target.value);
+      change({ ...date, month, day: Math.min(date.day || 1, months[month - 1]!.days || 1) });
+    }}>
+      {months.map((month, index) => <option value={index + 1} key={index}>{month.name || index + 1}</option>)}
+    </select></Label>
+    <NumberField label={t("clock.day")} max={months[date.month - 1]?.days || 1}
+      value={date.day} change={day => change({ ...date, day })} />
+  </>;
+}
+
+export function Label({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="world-field">{label}{children}</label>;
+}
+
+export function NumberField({ label, value, change, min = 1, max }: {
+  label: string; value: number; change: (value: number) => void; min?: number; max: number;
+}) {
+  return <Label label={label}><input type="number" required min={min} max={max} value={value || ""}
+    onChange={event => change(Number(event.target.value))} /></Label>;
+}
+
+export function submitForm(action: () => void) {
+  return (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    action();
+  };
+}

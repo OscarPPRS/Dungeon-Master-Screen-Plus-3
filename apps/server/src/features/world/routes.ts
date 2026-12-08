@@ -51,6 +51,9 @@ function nextVersion(record: SyncFields) {
 export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
   const repo = worldRepository(db);
   const write = <T>(action: () => T) => db.transaction(action).immediate();
+  const configuredCalendar = db.prepare(`
+    SELECT 1 FROM world_calendars WHERE campaign_id = ? AND deleted_at IS NULL AND months <> 'null'
+  `);
 
   app.setErrorHandler((error: { statusCode?: number; code?: string; message: string }, _request, reply) => {
     const status = error.statusCode ?? 500;
@@ -152,6 +155,12 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
         const campaignId = scope(request.params);
         const current = active(store, id, campaignId);
         ensureVersion(body.version, current.version);
+        if ("currentDate" in current && configuredCalendar.get(id)) {
+          if (body.currentDate !== undefined && body.currentDate !== current.currentDate) {
+            invalid("Change the world date through the campaign calendar");
+          }
+          body.currentDate = current.currentDate;
+        }
         return save(parseRecord(body, { ...SyncFields.parse(current), ...nextVersion(current) }, campaignId), false);
       });
     });

@@ -3,6 +3,7 @@ import { ROUTES, type Campaign } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
 import { EntityPicker } from "./EntityPicker.js";
 import { TableWorldEntry } from "./TableWorldEntry.js";
+import { CalendarPanel } from "../world-clock/CalendarPanel.js";
 import { RequestStatus } from "./controls.js";
 import { campaignKey, sortedByName, useRequest, worldUrl } from "./requests.js";
 import "./world.css";
@@ -31,6 +32,7 @@ export default function TableWorldPage() {
       </select>
     </label>}
     {campaignId && <>
+      <CalendarPanel key={campaignId} campaignId={campaignId} />
       <div className="world-field">
         <span>{t("world.search")}</span>
         <EntityPicker campaignId={campaignId} value={entityId ?? null} label={t("world.search")}

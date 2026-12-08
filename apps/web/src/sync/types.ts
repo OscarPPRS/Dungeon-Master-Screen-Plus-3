@@ -2,7 +2,8 @@
 
 export type SyncTable =
   | "campaigns" | "entities" | "name_cultures" | "assets" | "maps"
-  | "map_versions" | "map_markers" | "random_tables" | "combats" | "sessions";
+  | "map_versions" | "map_markers" | "random_tables" | "combats" | "sessions"
+  | "world_calendars" | "world_clocks" | "world_events";
 
 export interface SyncItem {
   table: SyncTable;

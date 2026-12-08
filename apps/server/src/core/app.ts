@@ -36,5 +36,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.register(import("../features/generate/world.js"), deps);
   app.register(import("../features/sessions/index.js"), deps);
   app.register(import("../sync/index.js"), deps);
+  app.register(import("../features/world-clock/index.js"), deps);
   return app;
 }

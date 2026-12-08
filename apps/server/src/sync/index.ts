@@ -8,6 +8,7 @@ import { decode, fail, parse, type Row } from "../features/map/records.js";
 const tables = [
   "campaigns", "entities", "name_cultures", "assets", "maps", "map_versions",
   "map_markers", "random_tables", "combats", "sessions",
+  "world_calendars", "world_clocks", "world_events",
 ] as const;
 type Table = (typeof tables)[number];
 const querySchema = z.object({
@@ -32,6 +33,12 @@ function record(table: Table, row: Row) {
     case "random_tables":
       value.entries = JSON.parse(row.entries as string);
       break;
+    case "world_calendars":
+      value.months = JSON.parse(row.months as string);
+      break;
+    case "world_events":
+      value.detail = JSON.parse(row.detail as string);
+      break;
     case "combats":
     case "sessions": {
       const { data, ...fields } = value;
@@ -42,7 +49,7 @@ function record(table: Table, row: Row) {
 }
 
 function cursor(campaignId: string, scanned: number, entry: LogRow) {
-  const digest = createHash("sha256").update(JSON.stringify([campaignId, scanned, entry])).digest("hex");
+  const digest = createHash("sha256").update(JSON.stringify([tables, campaignId, scanned, entry])).digest("hex");
   return `${scanned}.${entry.seq}.${digest}`;
 }
 
