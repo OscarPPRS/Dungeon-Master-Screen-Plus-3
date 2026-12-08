@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign, type SyncFields } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
+import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
+import type { CampaignSyncState } from "../../sync/index.js";
 import { freshRecord } from "../map/requests.js";
 import { BodyEditor } from "../world/BodyEditor.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
@@ -21,9 +23,12 @@ function sessionQuery(campaignId: string, sessionId: string) {
 
 function SessionsPage({ table }: { table: boolean }) {
   const [query, setQuery] = useSearchParams();
-  const result = useRequest<Campaign[]>(ROUTES.campaigns, 0, true);
-  const campaigns = sortedByName(result?.data ?? []);
   const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
+  const saved = useSavedCampaign(table ? campaignId : null);
+  const cachedCampaign = campaignId ? activeRecord(saved, "campaigns", campaignId) as Campaign | undefined : undefined;
+  const online = useRequest<Campaign[]>(ROUTES.campaigns, 0, true);
+  const result = online?.data ? online : cachedCampaign ? { data: [cachedCampaign], error: undefined } : online;
+  const campaigns = sortedByName(result?.data ?? []);
   const selected = campaigns.find(campaign => campaign.id === campaignId);
   return <section className="world-feature sessions">
     <h1>{t("nav.sessions")}</h1>
@@ -39,18 +44,25 @@ function SessionsPage({ table }: { table: boolean }) {
         {campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
       </select>
     </label>}
-    {selected && <CampaignSessions key={selected.id} campaignId={selected.id} table={table} />}
+    {selected && <CampaignSessions key={selected.id} campaignId={selected.id} table={table}
+      saved={cachedCampaign ? saved : undefined} />}
   </section>;
 }
 
-function CampaignSessions({ campaignId, table }: { campaignId: string; table: boolean }) {
+function CampaignSessions({ campaignId, table, saved }: { campaignId: string; table: boolean; saved?: CampaignSyncState | undefined }) {
   const [query, setQuery] = useSearchParams();
   const [revision, setRevision] = useState(0);
   const [name, setName] = useState("");
   const creation = useMutation();
   const mounted = useMounted();
   const path = ROUTES.sessions.replace(":campaignId", campaignId);
-  const result = useRequest<SessionSummary[]>(path, revision, true, 0, true);
+  const online = useRequest<SessionSummary[]>(path, revision, true, 0, true);
+  const result = online?.data || !saved ? online : {
+    error: undefined,
+    data: Object.values(saved.records)
+      .filter(item => item.table === "sessions" && item.record.deletedAt === null)
+      .map(item => item.record as Session),
+  };
   const sessions = [...(result?.data ?? [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
   const explicitId = query.get("session");
   const currentId = explicitId ?? (table ? sessions.find(row => row.status === "ready")?.id ?? sessions[0]?.id : undefined);
@@ -90,21 +102,24 @@ function CampaignSessions({ campaignId, table }: { campaignId: string; table: bo
       </form>}
       <MutationError error={creation.error} />
     </>}
-    {currentId && <SessionDetail key={currentId} path={path + "/" + encodeURIComponent(currentId)} table={table}
+    {currentId && (!table || !online?.data || sessions.some(session => session.id === currentId)) &&
+      <SessionDetail key={currentId} path={path + "/" + encodeURIComponent(currentId)} table={table}
+      cached={activeRecord(saved, "sessions", currentId) as Session | undefined}
       onSave={refresh} onRemove={() => { refresh(); setQuery({ campaign: campaignId }); }} />}
   </>;
 }
 
-function SessionDetail({ path, table, onSave, onRemove }: {
-  path: string; table: boolean; onSave: () => void; onRemove: () => void;
+function SessionDetail({ path, table, cached, onSave, onRemove }: {
+  path: string; table: boolean; cached?: Session | undefined; onSave: () => void; onRemove: () => void;
 }) {
   const [revision, setRevision] = useState(0);
   const mounted = useMounted();
   const result = useRequest<Session>(path, revision);
-  if (!result?.data) return <RequestStatus result={result} />;
+  const session = result?.data ?? cached;
+  if (!session) return <RequestStatus result={result} />;
   return table
-    ? <TableSession session={result.data} />
-    : <SessionEditor session={result.data} path={path} onSave={onSave} onRemove={() => {
+    ? <TableSession session={session} />
+    : <SessionEditor session={session} path={path} onSave={onSave} onRemove={() => {
       if (mounted.current) onRemove();
       else onSave();
     }}

@@ -10,6 +10,8 @@ The worker caches production HTML, icons, manifest and generated static assets b
 
 ## T1 integration
 
+The Table layout connects the provider in `campaign-data.ts`. Preparing a selection downloads the campaign snapshot to IndexedDB. Notes can read the stored campaign and sessions after losing the server. Select and prepare each campaign while connected before using its notes offline. The other Table features still require the server, including opening world links from saved notes, and the session outbox has no editing UI in Table mode yet.
+
 Wrap the Table layout in `TableDataPreparationContext.Provider` with an implementation from T1. The UI derives the scope from the current `campaign` query parameter or existing selected campaign, and the explicit `session` parameter in Notes when present.
 
 - `inspect(scope, signal)` reads durable local availability and works offline. Report `ready` only if Table feature readers can actually access the required data for that scope offline. Report `missing` if the data is absent or partial.

@@ -10,6 +10,7 @@ import {
   type TableDataScope,
 } from "./data-preparation.js";
 import { installTableApp, useServerConnection, useTableShell } from "./shell-client.js";
+import { campaignPreparation } from "./campaign-data.js";
 import "./offline.css";
 
 function DataPreparation({ connected }: { connected: boolean }) {
@@ -95,7 +96,7 @@ export function OfflineTableLayout() {
   const connection = useServerConnection();
   const { shell, preparing, installed, canInstall, prepareShell, clearInstall } = useTableShell();
   const canPrepare = shell === "missing" || shell === "error" || shell === "ready";
-  return <div className="offline-table">
+  return <TableDataPreparationContext.Provider value={campaignPreparation}><div className="offline-table">
     <details className="offline-table-controls">
       <summary>
         {t("tableOffline.title")}
@@ -120,5 +121,5 @@ export function OfflineTableLayout() {
       </div>
     </details>
     <TableLayout />
-  </div>;
+  </div></TableDataPreparationContext.Provider>;
 }
