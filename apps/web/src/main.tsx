@@ -28,8 +28,8 @@ const router = createBrowserRouter([
     element: <ManageLayout />,
     children: [
       { index: true, element: <Navigate to="campaigns" replace /> },
-      { path: "campaigns", element: <Placeholder title="nav.campaigns" /> },
-      { path: "world/*", element: <Placeholder title="nav.world" /> },
+      { path: "campaigns", lazy: async () => ({ Component: (await import("./features/world/CampaignsPage.js")).default }) },
+      { path: "world/:entityId?", lazy: async () => ({ Component: (await import("./features/world/WorldPage.js")).default }) },
       { path: "map/*", element: <MapSuspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage /></MapSuspense> },
       { path: "sessions/*", element: <Placeholder title="nav.sessions" /> },
       { path: "generators/*", element: <Placeholder title="nav.generators" /> },

@@ -1,0 +1,37 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import Markdown from "react-markdown";
+import { describe, expect, it } from "vitest";
+import { insertMention, mentionQuery, remarkMentions } from "./mentions.js";
+
+const entity = { id: "c0624497-412b-4b9e-88d5-977caf690a13", name: "Silver Coast" };
+
+describe("mention autocomplete", () => {
+  it("replaces only the active query and restores the caret", () => {
+    const body = "Explore @Silver Co. Bring a map.";
+    const range = mentionQuery(body, body.indexOf("."));
+    expect(range?.query).toBe("Silver Co");
+    const result = insertMention(body, range!, entity);
+    expect(result.body).toBe(`Explore @[Silver Coast](entity:${entity.id}). Bring a map.`);
+    expect(result.body[result.caret]).toBe(".");
+  });
+
+  it("ignores email addresses, completed mentions, and selections", () => {
+    expect(mentionQuery("name@example", 12)).toBeNull();
+    const completed = `@[Silver Coast](entity:${entity.id})`;
+    expect(mentionQuery(completed, completed.length)).toBeNull();
+    expect(mentionQuery("@Sil", 1, 4)).toBeNull();
+  });
+});
+
+describe("Markdown mentions", () => {
+  it("renders entity and book chips while preserving Markdown and code", () => {
+    const body = "## Places\n\n**@[" + entity.name + "](entity:" + entity.id + ")** and @[Dagger](5e:item/dagger|phb)."
+      + "\n\n`@[Dagger](5e:item/dagger|phb)` and [regular link](https://example.com).";
+    const html = renderToStaticMarkup(<Markdown skipHtml remarkPlugins={[[remarkMentions, "campaign"]]}>{body}</Markdown>);
+    expect(html).toContain("<h2>Places</h2>");
+    expect(html).toContain(`<strong><a href="/manage/world/${entity.id}?campaign=campaign" class="world-chip">Silver Coast</a></strong>`);
+    expect(html).toContain('<a href="/manage/reference?ref=item%2Fdagger%7Cphb" class="world-chip">Dagger</a>');
+    expect(html).toContain("<code>@[Dagger](5e:item/dagger|phb)</code>");
+    expect(html).toContain('<a href="https://example.com">regular link</a>');
+  });
+});
