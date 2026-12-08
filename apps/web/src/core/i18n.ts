@@ -1,6 +1,6 @@
 /**
- * All UI strings live here (UI language: English). Features add their own keys under their prefix.
- * Usage: t("app.title").
+ * Add English keys here or in the relevant feature catalog and Castellano in i18n.es.ts.
+ * The English message remains available while a new translation is pending.
  */
 import { combatMessages } from "../features/combat/messages.js";
 import { sessionsMessages } from "../features/sessions/messages.js";
@@ -12,6 +12,7 @@ import { worldClockMessages } from "../features/world-clock/messages.js";
 
 import { tableOfflineMessages } from "../table-mode/messages.js";
 import { promptMessages } from "../features/ai/messages.js";
+import { es } from "./i18n.es.js";
 
 const en = {
   ...promptMessages,
@@ -22,6 +23,7 @@ const en = {
   ...sessionsMessages,
   ...worldClockMessages,
   "app.title": "DM Screen Plus",
+  "shell.language": "Language",
   "mode.choose": "Choose a mode",
   "mode.manage": "Prepare",
   "mode.manage.hint": "Build the world and prepare sessions (PC)",
@@ -362,7 +364,34 @@ const en = {
 } as const;
 
 export type MessageKey = keyof typeof en;
+export type Language = "en" | "es";
+
+const languageKey = "dmsp.language";
+
+function readLanguage(): Language {
+  try {
+    return globalThis.localStorage?.getItem(languageKey) === "es" ? "es" : "en";
+  } catch {
+    return "en";
+  }
+}
+
+let language = readLanguage();
+
+export function getLanguage(): Language {
+  return language;
+}
+
+export function setLanguage(next: Language): void {
+  language = next;
+  if (typeof document !== "undefined") document.documentElement.lang = next;
+  try {
+    globalThis.localStorage?.setItem(languageKey, next);
+  } catch {
+    // The preference still applies for this visit when storage is unavailable.
+  }
+}
 
 export function t(key: MessageKey): string {
-  return en[key];
+  return (language === "es" ? es[key] : undefined) ?? en[key];
 }

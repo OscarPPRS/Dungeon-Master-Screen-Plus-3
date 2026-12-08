@@ -1,9 +1,10 @@
-import { lazy, StrictMode, Suspense } from "react";
+import { lazy, StrictMode, Suspense, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Link, Navigate, RouterProvider, createBrowserRouter, useLocation, useSearchParams } from "react-router-dom";
 import { ManageLayout } from "./core/layouts.js";
 import { OfflineTableLayout } from "./table-mode/OfflineTableLayout.js";
-import { t } from "./core/i18n.js";
+import { getLanguage, setLanguage, t, type Language } from "./core/i18n.js";
+import { LanguageChange, LanguagePicker } from "./core/LanguagePicker.js";
 import { scopedLink } from "./core/campaign-scope.js";
 import "./core/theme.css";
 
@@ -11,8 +12,12 @@ const MapPage = lazy(() => import("./features/map/MapPage.js"));
 
 const CampaignHome = lazy(() => import("./core/CampaignHome.js"));
 
+function Loading({ map = false }: { map?: boolean }) {
+  return <p role="status">{t(map ? "map.loading" : "world.loading")}</p>;
+}
+
 function Home({ table = false }: { table?: boolean }) {
-  return <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
+  return <Suspense fallback={<Loading />}>
     <CampaignHome mode={table ? "table" : "manage"} />
   </Suspense>;
 }
@@ -28,6 +33,7 @@ function ModeChooser() {
   return (
     <div className="chooser">
       <h1>{t("app.title")}</h1>
+      <LanguagePicker />
       <div className="modes">
         <Link to={scopedLink("/manage", scope)}><strong>{t("mode.manage")}</strong>{t("mode.manage.hint")}</Link>
         <Link to={scopedLink("/table/home", scope)}><strong>{t("mode.table")}</strong>{t("mode.table.hint")}</Link>
@@ -46,7 +52,7 @@ const router = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: "campaigns", lazy: async () => ({ Component: (await import("./features/world/CampaignsPage.js")).default }) },
       { path: "world/:entityId?", lazy: async () => ({ Component: (await import("./features/world/WorldPage.js")).default }) },
-      { path: "map/*", element: <Suspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage /></Suspense> },
+      { path: "map/*", element: <Suspense fallback={<Loading map />}><MapPage /></Suspense> },
       { path: "generators/*", lazy: () => import("./features/encounters/GeneratorPages.js").then(({ ManageGenerators }) => ({ Component: ManageGenerators })) },
       { path: "generators/world", lazy: async () => ({ Component: (await import("./features/generate/WorldGeneratorPage.js")).default }) },
       { path: "sessions/*", lazy: () => import("./features/sessions/SessionsPage.js").then(({ ManageSessions }) => ({ Component: ManageSessions })) },
@@ -60,7 +66,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <TableIndex /> },
       { path: "home", element: <Home table /> },
-      { path: "map/*", element: <Suspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage table /></Suspense> },
+      { path: "map/*", element: <Suspense fallback={<Loading map />}><MapPage table /></Suspense> },
       { path: "world/:entityId?", lazy: async () => ({ Component: (await import("./features/world/TableWorldPage.js")).default }) },
       { path: "generators/*", lazy: () => import("./features/encounters/GeneratorPages.js").then(({ TableGenerators }) => ({ Component: TableGenerators })) },
       { path: "generators/world", lazy: () => import("./features/generate/WorldGeneratorPage.js").then(({ TableWorldGenerator }) => ({ Component: TableWorldGenerator })) },
@@ -71,8 +77,23 @@ const router = createBrowserRouter([
   },
 ]);
 
+function App() {
+  const [language, updateLanguage] = useState(getLanguage);
+
+  function changeLanguage(next: Language) {
+    setLanguage(next);
+    updateLanguage(next);
+  }
+
+  // Recreate the route views together because their catalog reads are synchronous.
+  return <LanguageChange.Provider value={changeLanguage}>
+    <RouterProvider key={language} router={router} />
+  </LanguageChange.Provider>;
+}
+
+document.documentElement.lang = getLanguage();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <App />
   </StrictMode>,
 );
