@@ -1,4 +1,13 @@
 export const combatMessages = {
+  "combat.preparation": "Encounter preparation",
+  "combat.roster": "Roster",
+  "combat.upNext": "Up next",
+  "combat.selected": "Selected combatant",
+  "combat.zeroHp": "At 0 HP",
+  "combat.undo": "Undo last change",
+  "combat.restored": "Last change undone.",
+  "combat.expired": "Conditions expired for",
+  "combat.openReference": "Open in Table reference",
   "combat.campaign": "Campaign",
   "combat.pickCampaign": "Choose a campaign",
   "combat.encounter": "Encounter",

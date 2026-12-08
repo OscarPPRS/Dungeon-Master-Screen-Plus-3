@@ -1,20 +1,22 @@
 .combat {
+  --combat-serif: var(--display, var(--font-heading, Georgia, "Times New Roman", serif));
+  --combat-touch: var(--touch, 48px);
+  --combat-accent-ink: var(--on-accent, var(--bg));
   display: grid;
   gap: var(--gap);
+  max-width: 1170px;
+  min-width: 0;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
 }
-.combat h1, .combat h3, .combat p { margin: 0; }
-.combat-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap);
-  align-items: end;
-}
-.combat label {
-  display: grid;
-  gap: calc(var(--gap) / 3);
-}
+.combat :is(h1, h2, p) { margin: 0; }
+.combat :is(h1, h2) { font-family: var(--combat-serif); font-weight: 400; line-height: 1.1; }
+.combat-title { font-size: 1.6rem; }
+.combat-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap); }
+.combat label { display: grid; min-width: 0; gap: 4px; font-size: .9rem; }
 .combat :is(input, select) {
-  min-height: var(--touch);
+  min-height: var(--combat-touch);
+  min-width: 0;
   max-width: 100%;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -23,46 +25,163 @@
   font: inherit;
   padding-inline: var(--gap);
 }
-.combat input[type="number"] { width: calc(2 * var(--touch)); }
-.combat :is(button, summary, a) { min-height: var(--touch); }
+.combat input[type="number"] { width: 7rem; }
+.combat :is(button, summary, a) { min-height: var(--combat-touch); }
 .combat a { display: inline-flex; align-items: center; }
 .combat summary { align-content: center; cursor: pointer; color: var(--accent); }
+.combat :focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 3px; }
 .combat button:disabled { opacity: .55; cursor: default; }
-.combat-panel {
-  min-inline-size: 0;
-  display: grid;
-  gap: var(--gap);
-  padding: var(--gap);
-  margin: 0;
+.combat-panel { min-inline-size: 0; border: 0; padding: 0; margin: 0; }
+.combat-eyebrow {
+  color: var(--accent);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.combat-cover {
+  padding: clamp(18px, 4vw, 42px);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  background: radial-gradient(ellipse at 86% 20%, var(--surface-2), transparent 75%), var(--surface);
 }
-.combat-panel legend { font-weight: bold; }
+.combat-cover h2 { font-size: clamp(2.2rem, 5vw, 4rem); margin-block: 4px 10px; }
+.combat-cover .combat-next { margin-top: 16px; }
+.combat-next {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--combat-accent-ink);
+  font-weight: 700;
+}
+.combat-next:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--combat-accent-ink); }
 .combat-toolbar {
   position: sticky;
   top: 0;
-  z-index: 1;
-  background: var(--bg);
-  align-items: center;
-  padding-block: calc(var(--gap) / 2);
-}
-.combat-next { border-color: var(--accent); }
-.combat-add, .combat-card {
+  z-index: 3;
   display: grid;
-  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px var(--gap);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  padding-block: 8px;
+}
+.combat-turns { display: grid; grid-template-columns: auto repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.combat-round { align-self: center; padding-inline: 8px; text-align: center; }
+.combat-round strong { display: block; color: var(--accent); font: 1.65rem/1 var(--combat-serif); }
+.combat-turn, .combat-add, .combat-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: var(--gap);
 }
-.combat-card[aria-current="step"] { border-color: var(--accent); }
-.combat-card[aria-current="step"] header strong { color: var(--accent); }
-.combat-card header, .combat-conditions .combat-row { align-items: center; }
-.combat-roster, .combat-conditions {
+.combat-turn { display: flex; align-items: center; gap: 8px; padding: 5px 8px; }
+.combat-turn strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font: 1.2rem/1.1 var(--combat-serif);
+}
+.combat-turn-active { border-color: var(--accent); background: var(--surface-2); }
+.combat-feedback { grid-column: 1 / -1; color: var(--text-muted); font-size: .86rem; }
+.combat-feedback:has(:empty):not(:has([role="alert"])) { margin-top: -8px; }
+.combat-feedback [role="alert"], .combat-warning {
+  color: var(--danger-text, var(--text));
+  border-inline-start: 2px solid var(--danger);
+  padding-inline-start: 7px;
+}
+.combat-section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 14px 10px;
+}
+.combat-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: 16px; align-items: start; }
+.combat-add { padding: var(--gap); margin-bottom: var(--gap); }
+.combat-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 16px;
+  background: linear-gradient(110deg, var(--surface), var(--surface-2));
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.combat-profile h2 { margin-block: 3px 8px; }
+.combat-card-body { padding: 0 14px 8px; }
+.combat-card-body form, .combat-card-body details, .combat-conditions { border-top: 1px solid var(--border); padding-block: 8px; }
+.combat-card small { color: var(--text-muted); }
+.combat-form-hint { flex-basis: 100%; }
+.combat-roster, .combat-conditions { display: grid; gap: 6px; margin: 0; padding-inline: 0; list-style: none; }
+.combat-order { max-height: min(60vh, 37rem); overflow: auto; padding: 3px; margin: -3px; scrollbar-gutter: stable; }
+.combat-conditions .combat-row { align-items: center; }
+.combat-conditions button { margin-inline-start: auto; }
+.combat-fighter {
+  width: 100%;
   display: grid;
-  gap: calc(var(--gap) / 2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: 4ch auto minmax(0, 1fr) minmax(76px, .7fr);
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--surface);
+  text-align: left;
 }
-.combat-card details form + form { margin-top: var(--gap); }
+.combat-fighter[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); }
+.combat-roster [aria-current="step"] .combat-fighter { box-shadow: inset 3px 0 var(--accent); }
+.combat-fighter-name { display: grid; min-width: 0; }
+.combat-fighter-name strong { font: 1.15rem/1.15 var(--combat-serif); }
+.combat-fighter-name small { color: var(--text-muted); font-size: .77rem; }
+.combat-fighter-name .combat-warning { color: var(--danger-text, var(--text)); }
+.combat-score { color: var(--accent); font-variant-numeric: tabular-nums; text-align: center; }
+.combat-portrait {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  aspect-ratio: 1;
+  background: radial-gradient(ellipse at 70% 20%, var(--surface-2), var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--accent);
+  font: 1rem var(--combat-serif);
+  text-transform: uppercase;
+}
+.combat-profile .combat-portrait { width: 82px; font-size: 1.8rem; }
+.combat-hp { display: grid; gap: 4px; font-size: .83rem; font-variant-numeric: tabular-nums; }
+.combat-hp-track { display: block; height: 6px; background: var(--border); border-radius: 8px; overflow: hidden; }
+.combat-hp-track > span { display: block; height: 100%; background: var(--ok); }
+.combat-hp-track > .combat-hp-low { background: var(--danger); }
+.combat-manage-roster, .combat-reference { margin-top: 8px; }
+.combat-reference { max-height: 45vh; overflow: auto; }
+
+@media (max-width: 850px) {
+  .combat-desk { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .combat-order { max-height: 33vh; min-height: min(11rem, 33vh); }
+}
+@media (max-width: 540px) {
+  .combat-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .combat-next { justify-self: stretch; }
+  .combat-turn .combat-portrait { display: none; }
+  .combat-fighter { grid-template-columns: 4ch auto minmax(0, 1fr) minmax(58px, .6fr); }
+}
+
+.combat-preparation { grid-template-columns: minmax(0, 1fr); }
+.combat-preparation .combat-card { width: min(100%, 38rem); }
+.combat-plantel { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 10px; }
+.combat-plantel li { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.combat-plantel .combat-fighter { grid-template-columns: auto minmax(0, 1fr); border-color: transparent; }
+.combat-plantel .combat-fighter[aria-pressed="true"] { border-color: var(--accent); }
+.combat-plantel .combat-score { display: none; }
+.combat-plantel .combat-hp { grid-column: 1 / -1; }
+.combat-plantel .combat-initiative-form { padding: 8px; border-top: 1px solid var(--border); }
+.combat-initiative-form input[type="number"] { width: 5rem; }
+
+.combat-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
