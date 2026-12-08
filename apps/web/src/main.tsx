@@ -42,8 +42,8 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="map" replace /> },
       { path: "map/*", element: <MapSuspense fallback={<p role="status">{t("map.loading")}</p>}><MapPage table /></MapSuspense> },
-      { path: "combat/*", element: <Placeholder title="nav.combat" /> },
       { path: "generators/*", lazy: () => import("./features/tables/TablesPage.js").then(({ TableTables }) => ({ Component: TableTables })) },
+      { path: "combat/*", lazy: async () => ({ Component: (await import("./features/combat/CombatPage.js")).default }) },
       { path: "reference/*", lazy: () => import("./features/reference/ReferencePage.js").then(({ TableReference }) => ({ Component: TableReference })) },
       { path: "notes/*", element: <Placeholder title="nav.notes" /> },
     ],

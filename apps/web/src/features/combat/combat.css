@@ -1,0 +1,68 @@
+.combat {
+  display: grid;
+  gap: var(--gap);
+}
+.combat h1, .combat h3, .combat p { margin: 0; }
+.combat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: end;
+}
+.combat label {
+  display: grid;
+  gap: calc(var(--gap) / 3);
+}
+.combat :is(input, select) {
+  min-height: var(--touch);
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  padding-inline: var(--gap);
+}
+.combat input[type="number"] { width: calc(2 * var(--touch)); }
+.combat :is(button, summary, a) { min-height: var(--touch); }
+.combat a { display: inline-flex; align-items: center; }
+.combat summary { align-content: center; cursor: pointer; color: var(--accent); }
+.combat button:disabled { opacity: .55; cursor: default; }
+.combat-panel {
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.combat-panel legend { font-weight: bold; }
+.combat-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  align-items: center;
+  padding-block: calc(var(--gap) / 2);
+}
+.combat-next { border-color: var(--accent); }
+.combat-add, .combat-card {
+  display: grid;
+  gap: var(--gap);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+.combat-card[aria-current="step"] { border-color: var(--accent); }
+.combat-card[aria-current="step"] header strong { color: var(--accent); }
+.combat-card header, .combat-conditions .combat-row { align-items: center; }
+.combat-roster, .combat-conditions {
+  display: grid;
+  gap: calc(var(--gap) / 2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.combat-card details form + form { margin-top: var(--gap); }

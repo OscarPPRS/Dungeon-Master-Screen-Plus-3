@@ -1,3 +1,5 @@
+import { combatMigration } from "../features/combat/migration.js";
+
 /**
  * Schema migrations, applied in order and tracked with `PRAGMA user_version`.
  * Rules for every agent:
@@ -117,4 +119,6 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX random_tables_campaign ON random_tables(campaign_id, id);
   `,
+  // 4 - campaign combats (C1)
+  combatMigration,
 ];
