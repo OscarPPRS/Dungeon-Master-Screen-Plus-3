@@ -1,0 +1,42 @@
+﻿import { SyncFields } from "@dmsp/shared";
+import { z } from "zod";
+import { Months } from "./calendar.js";
+
+export const Id = SyncFields.shape.id;
+export const Version = SyncFields.shape.version;
+
+export const Calendar = SyncFields.extend({
+  campaignId: Id,
+  months: Months.nullable(),
+});
+
+export const ClockState = z.object({
+  name: z.string().trim().min(1).max(120),
+  segments: z.number().int().min(2).max(24),
+  filled: z.number().int().min(0).max(24),
+});
+export const Clock = SyncFields.merge(ClockState).extend({
+  campaignId: Id,
+  entityId: Id,
+});
+
+const DateChange = z.object({ before: z.string().nullable(), after: z.string().nullable() });
+const ClockChange = z.object({ before: ClockState.nullable(), after: ClockState.nullable() });
+export const WorldEvent = SyncFields.extend({
+  campaignId: Id,
+  entityId: Id.nullable(),
+  clockId: Id.nullable(),
+  worldDate: z.string().nullable(),
+}).and(z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("date_set"), detail: DateChange }),
+  z.object({
+    kind: z.literal("calendar_configured"),
+    detail: DateChange.extend({ previousMonths: Months.nullable(), months: Months.nullable() }),
+  }),
+  z.object({ kind: z.literal("date_advanced"), detail: DateChange.extend({ days: z.number().int().positive() }) }),
+  z.object({ kind: z.literal("clock_created"), detail: ClockChange }),
+  z.object({ kind: z.literal("clock_adjusted"), detail: ClockChange }),
+  z.object({ kind: z.literal("clock_archived"), detail: ClockChange }),
+]));
+
+export type WorldEvent = z.infer<typeof WorldEvent>;

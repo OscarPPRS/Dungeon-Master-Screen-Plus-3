@@ -8,12 +8,14 @@ import { sessionsMessages } from "../features/sessions/messages.js";
 import { encounterMessages } from "../features/encounters/messages.js";
 
 import { worldGeneratorMessages } from "../features/generate/messages.js";
+import { worldClockMessages } from "../features/world-clock/messages.js";
 
 const en = {
   ...encounterMessages,
   ...worldGeneratorMessages,
   ...combatMessages,
   ...sessionsMessages,
+  ...worldClockMessages,
   "app.title": "DM Screen Plus",
   "mode.choose": "Choose a mode",
   "mode.manage": "Manage",

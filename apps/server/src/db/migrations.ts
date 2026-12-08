@@ -1,5 +1,6 @@
 import { combatMigration } from "../features/combat/migration.js";
 import { sessionsMigration } from "../features/sessions/migration.js";
+import { worldClockMigration } from "../features/world-clock/migration.js";
 
 /**
  * Schema migrations, applied in order and tracked with `PRAGMA user_version`.
@@ -129,4 +130,5 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE map_markers ADD COLUMN map_version_id TEXT REFERENCES map_versions(id);
   CREATE INDEX map_markers_version ON map_markers(map_version_id);
   `,
+  worldClockMigration,
 ];

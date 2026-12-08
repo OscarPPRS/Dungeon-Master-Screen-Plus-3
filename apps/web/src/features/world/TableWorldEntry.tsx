@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { t } from "../../core/i18n.js";
 import MarkdownPreview from "./MarkdownPreview.js";
 import { RequestStatus, fieldLabel, optionLabel, typeLabel } from "./controls.js";
+import { ClocksPanel } from "../world-clock/ClocksPanel.js";
 import { entitiesPath, entityImageUrl, sortedByName, useRequest, worldUrl } from "./requests.js";
 import "./world.css";
 
@@ -21,6 +22,8 @@ export function TableWorldEntry({ campaignId, entityId }: { campaignId: string; 
     {entity.imageAssetId && <img className="world-image" src={entityImageUrl(campaignId, entity.imageAssetId)} alt={entity.name} />}
     {entity.summary && <p>{entity.summary}</p>}
     <EntryDetails entity={entity} />
+    {(entity.type === "faction" || entity.type === "threat") &&
+      <ClocksPanel key={entity.id} campaignId={campaignId} entityId={entity.id} />}
     {entity.body && <MarkdownPreview campaignId={campaignId} body={entity.body} table />}
     {entity.type === "location" && <section>
       <h3>{t("world.contains")}</h3>

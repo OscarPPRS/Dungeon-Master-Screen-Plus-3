@@ -5,6 +5,8 @@ import { t } from "../../core/i18n.js";
 import { RequestStatus, typeGroup, typeLabel, typeOrder } from "./controls.js";
 import { EntityEditor } from "./EntityEditor.js";
 import { NameCultures } from "./NameCultures.js";
+import { CalendarPanel } from "../world-clock/CalendarPanel.js";
+import { ClocksPanel } from "../world-clock/ClocksPanel.js";
 import { sortedByName, campaignKey, culturesPath, entitiesPath, entityImageUrl, useRequest, worldUrl } from "./requests.js";
 import "./world.css";
 
@@ -66,6 +68,7 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
   }
 
   return <>
+    <CalendarPanel campaignId={campaignId} />
     <div className="world-row world-tabs" role="group" aria-label={t("nav.world")}>
       <button aria-pressed={!culturesTab} onClick={() => showCultures(false)}>{t("world.entities")}</button>
       <button aria-pressed={culturesTab} onClick={() => showCultures(true)}>{t("world.cultures")}</button>
@@ -116,6 +119,8 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
           {record?.data && <EntityEditor key={record.data.id + ":" + record.data.version} campaignId={campaignId}
             type={record.data.type} record={record.data} cultures={cultures} refreshCultures={refreshCultures}
             onSave={refresh} onDelete={() => { refresh(); open(); }} reload={refresh} />}
+          {record?.data && (record.data.type === "faction" || record.data.type === "threat") &&
+            <ClocksPanel key={record.data.id} campaignId={campaignId} entityId={record.data.id} />}
         </> : <p className="world-muted">{t("world.selectEntity")}</p>}
       </div>
     </div>}
