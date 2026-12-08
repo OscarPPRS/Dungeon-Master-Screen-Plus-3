@@ -9,8 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@dmsp/render-5e": "*",
     "@dmsp/generators": "*",
+    "@dmsp/render-5e": "*",
     "@dmsp/shared": "*",
     "leaflet": "^1.9.4",
     "react": "^18.3.1",
@@ -23,6 +23,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "fake-indexeddb": "^6.2.9",
     "vite": "^6.0.3"
   }
 }
