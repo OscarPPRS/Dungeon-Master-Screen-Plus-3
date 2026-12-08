@@ -1,0 +1,43 @@
+{
+  "monster": [
+    {
+      "name": "Goblin",
+      "source": "MM",
+      "page": 166,
+      "srd": true,
+      "cr": "1/4",
+      "type": {"type":"humanoid","tags":["goblinoid"]},
+      "size": ["S"],
+      "environment": ["forest", "grassland"],
+      "alignment": ["N", "E"],
+      "trait": [{"name": "Nimble Escape", "entries": ["The goblin can take the Disengage or Hide action as a bonus action on each of its turns."]}],
+      "action": [
+        {"name": "Scimitar", "entries": ["Melee Weapon Attack: +4 to hit, reach 5 ft., one target."]},
+        {"name": "Shortbow", "entries": ["Ranged Weapon Attack: +4 to hit, range 80/320 ft., one target."]}
+      ]
+    },
+    {
+      "name": "Hobgoblin",
+      "source": "MM",
+      "srd": true,
+      "cr": {"cr": "1/2"},
+      "_copy": {
+        "name": "Goblin",
+        "source": "MM",
+        "_mod": {
+          "trait": [{"mode":"replaceTxt","replace":"goblin","with":"hobgoblin"}],
+          "action": [
+            {"mode":"replaceArr","replace":"Scimitar","items":{"name":"Longsword","entries":["Melee Weapon Attack: +3 to hit, reach 5 ft., one target."]}},
+            {"mode":"appendArr","items":{"name":"Longbow","entries":["Ranged Weapon Attack: +3 to hit, range 150/600 ft., one target."]}},
+            {"mode":"removeArr","names":"Shortbow"},
+            {"mode":"replaceTxt","props":["name"],"replace":"Longbow","with":"Longbow (Hobgoblin)"}
+          ]
+        }
+      }
+    },
+    {"name":"Goblin","source":"MM","cr":"0"},
+    {"name":"Goblin","source":"FUTURE"},
+    {"name":"Goblin","source":"UNDATED"},
+    {"name":"Goblin","source":"UNKNOWN"}
+  ]
+}
