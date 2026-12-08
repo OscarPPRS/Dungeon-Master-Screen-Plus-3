@@ -1,0 +1,29 @@
+# Q1 · Regresión de los recorridos de Mesa
+
+Ejecuta estos comandos desde la raíz con Node.js 22 o posterior.
+
+```sh
+npm ci
+npm ci --prefix e2e
+cd e2e
+npx playwright install chromium
+npm test
+```
+
+Para usar Edge instalado en Windows, ejecuta `$env:DMSP_E2E_BROWSER = 'msedge'` en PowerShell antes de `npm test`. La prueba usa un contexto nuevo por caso. El viewport de 1200 × 750 CSS px, factor 1,6 y entrada táctil aproxima una tablet de 1920 × 1200 en horizontal.
+
+El harness levanta Fastify y sirve la compilación real de Vite en dos puertos efímeros de loopback. Configura el proxy hacia su propio Fastify. Crea la base de campaña en memoria e importa las fixtures SRD 5.1 del repositorio a una carpeta temporal que limpia al cerrar. Las altas de datos sintéticos usan HTTP y los recorridos usan las pantallas y enlaces de la aplicación. La configuración de prueba se proporciona explícitamente y Vite tiene desactivada la carga de archivos de entorno.
+
+## Alcance verificado sobre `78ec386`
+
+- Cambio de campaña desde Gestión, ámbito del listado de Mundo y rechazo HTTP de lectura y escritura cruzadas. Se comprueba que el registro original conserva sus valores.
+- Mapa de Mesa con imagen cargada, pines compartidos y exclusivos por versión y ocultación de un pin privado. El pin vinculado abre una ficha de tienda con Markdown, inventario, precio, cantidad y enlace al objeto.
+- Referencia de Mesa desde el inventario, búsqueda filtrada por criaturas y apertura de una ficha con acciones.
+- Generación de un encuentro, envío de dos enemigos al combate, inicio de ronda y persistencia de los PV y del turno después de recargar.
+- Creación y edición de una sesión, apertura en Mesa, preparación de la aplicación y las notas, y recarga sin conexión con las notas visibles.
+
+La emulación comprueba interacción táctil y viewport. El dispositivo físico, los presupuestos de rendimiento y la instalación como PWA quedan fuera de esta ejecución.
+
+## Q1-01 · Texto alternativo desactualizado al cambiar de versión del mapa
+
+El caso `map image alternative text follows the selected version when both versions reuse an asset` crea las versiones Morning y Evening con la misma imagen. En Mesa, el selector y los pines cambian a Evening, pero el atributo `alt` de la imagen sigue siendo Morning. La aserción final está marcada como fallo esperado. Si pasa, Playwright señalará el éxito inesperado para retirar la marca. Se reproduce con `npx playwright test -g "map image alternative text"` desde `e2e/`.
