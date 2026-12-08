@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import type { Encounter } from "../apps/web/src/features/combat/model.js";
 import { type Campaign } from "@dmsp/shared";
 import { api, expect, test } from "./harness.js";
 
@@ -16,22 +18,27 @@ test("Table sends a generated encounter to combat and persists damage and turn",
   await page.getByRole("link", { name: "Open combat tracker" }).tap();
   await expect(page).toHaveURL(/\/table\/combat\?/);
 
-  const first = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: name + " 1", exact: true }) });
-  const second = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: name + " 2", exact: true }) });
+  const first = page.getByRole("listitem").filter({ hasText: name + " 1" });
+  const second = page.getByRole("listitem").filter({ hasText: name + " 2" });
   await expect(first.getByText("HP 11 / 11")).toBeVisible();
   await expect(second.getByText("HP 11 / 11")).toBeVisible();
   await page.getByRole("button", { name: "Start combat" }).tap();
-  await expect(page.getByRole("status").filter({ hasText: "Round 1" })).toBeVisible();
-  await first.getByLabel("HP adjustment").fill("3");
+  const turn = page.getByRole("status").filter({ hasText: /Round\s*1/ });
+  await expect(turn).toBeVisible();
+  const inspector = page.getByRole("region", { name: name + " 1", exact: true });
+  await inspector.getByText("View stat block", { exact: true }).tap();
+  await expect(inspector.getByRole("link", { name: "Open in Table reference" })).toBeVisible();
+  await expect(page).toHaveURL(/\/table\/combat\?/);
+  await inspector.getByLabel("HP adjustment").fill("3");
   const saved = page.waitForResponse(response => response.request().method() === "PUT" &&
     response.url().includes(`/campaigns/${campaign.id}/combats/`) && response.ok());
-  await first.getByRole("button", { name: "Damage", exact: true }).tap();
+  await inspector.getByRole("button", { name: "Damage", exact: true }).tap();
   await saved;
   await expect(first.getByText("HP 8 / 11")).toBeVisible();
   await page.reload();
   await expect(first.getByText("HP 8 / 11")).toBeVisible();
   await expect(second.getByText("HP 11 / 11")).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "Round 1" })).toBeVisible();
+  await expect(turn).toBeVisible();
 });
 
 test("prepared session opens in Table and survives reload with the device offline", async ({ page, request, context }) => {
@@ -61,3 +68,53 @@ test("prepared session opens in Table and survives reload with the device offlin
   await expect(page.getByRole("heading", { name: "The synthetic bridge" })).toBeVisible();
   await expect(page.getByText("silver bridge", { exact: true })).toBeVisible();
 });
+
+for (const viewport of [{ width: 1200, height: 750 }, { width: 750, height: 1200 }]) {
+  test(`combat turn bar and versioned undo at ${viewport.width}×${viewport.height}`, async ({ page, request }) => {
+    await page.setViewportSize(viewport);
+    const send = api(request);
+    const campaign = await send<Campaign>("/campaigns", "POST", { name: "Tablet combat" }, 201);
+    const path = `/campaigns/${campaign.id}/combats`;
+    const scout = {
+      id: randomUUID(), name: "Scout", initiative: 20, hp: 11, maxHp: 11,
+      conditions: [{ id: randomUUID(), name: "Marked", turns: 1 }],
+    };
+    const combatants = [scout, ...Array.from({ length: 18 }, (_, index) => ({
+      id: randomUUID(), name: `Guard ${index + 1}`, initiative: 18 - index, hp: 5, maxHp: 5,
+    }))];
+    const encounter = await send<Encounter>(path, "POST", { id: randomUUID(), name: "Stone bridge", combatants }, 201);
+    const detailPath = path + "/" + encounter.id;
+    await page.goto(`/table/combat?campaign=${campaign.id}&encounter=${encounter.id}`);
+    await expect(page.getByRole("heading", { name: "Roster" })).toBeVisible();
+    await expect(page.getByLabel("Initiative · Scout")).toHaveValue("20");
+    await page.getByRole("button", { name: "Start combat" }).tap();
+    const next = page.getByRole("button", { name: "Next turn" });
+    await expect(next).toBeInViewport();
+    await page.locator("main").evaluate(main => { main.scrollTop = main.scrollHeight; });
+    await expect(next).toBeInViewport();
+    expect(await page.locator("main").evaluate(main => main.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+
+    await next.tap();
+    await expect(page.getByRole("status").filter({ hasText: "Conditions expired for Scout" })).toBeVisible();
+    const undo = page.getByRole("button", { name: "Undo last change" });
+    await undo.tap();
+    await expect(page.getByRole("status").filter({ hasText: "Last change undone." })).toBeVisible();
+    const restored = await send<Encounter>(detailPath);
+    expect(restored).toMatchObject({ round: 1, activeId: scout.id, acted: [] });
+    expect(restored.combatants[0]).toEqual(scout);
+
+    await page.getByRole("region", { name: "Scout", exact: true }).getByRole("button", { name: "Damage", exact: true }).tap();
+    await expect(page.getByRole("status").filter({ hasText: "Scout · HP 10 / 11" })).toBeVisible();
+    await undo.tap();
+    await expect(page.getByRole("status").filter({ hasText: "Last change undone." })).toBeVisible();
+    expect((await send<Encounter>(detailPath)).combatants[0]).toEqual(scout);
+
+    await next.tap();
+    await expect(page.getByRole("status").filter({ hasText: "Conditions expired for Scout" })).toBeVisible();
+    const latest = await send<Encounter>(detailPath);
+    const concurrent = await send<Encounter>(detailPath, "PUT", { ...latest, name: "Changed elsewhere" });
+    await undo.tap();
+    await expect(page.getByRole("alert")).toContainText("This encounter changed elsewhere.");
+    expect(await send<Encounter>(detailPath)).toEqual(concurrent);
+  });
+}
