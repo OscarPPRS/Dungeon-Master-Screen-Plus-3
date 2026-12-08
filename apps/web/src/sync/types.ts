@@ -1,0 +1,50 @@
+﻿import type { SyncFields } from "@dmsp/shared";
+
+export type SyncTable =
+  | "campaigns" | "entities" | "name_cultures" | "assets" | "maps"
+  | "map_versions" | "map_markers" | "random_tables" | "combats" | "sessions";
+
+export interface SyncItem {
+  table: SyncTable;
+  record: SyncFields & { campaignId?: string } & Record<string, unknown>;
+}
+
+export interface SyncPage {
+  cursor: string | null;
+  hasMore: boolean;
+  items: SyncItem[];
+}
+
+export type SessionPrep = Record<
+  "characters" | "opening" | "scenes" | "discoveries" | "locations" | "npcs" | "opposition" | "rewards",
+  string
+>;
+
+export interface SessionData {
+  name: string;
+  status: "draft" | "ready";
+  prep: SessionPrep;
+}
+
+export type SessionMutation = { id: string } & (
+  | { kind: "create"; data: Pick<SessionData, "name"> & Partial<SessionData> }
+  | { kind: "update"; version: number; data: SessionData }
+  | { kind: "delete"; version: number }
+);
+
+export interface PendingSession {
+  operationId: number;
+  mutation: SessionMutation;
+  issue?: { kind: "conflict" | "rejected" | "unconfirmed" | "checkpoint"; message: string };
+}
+
+export interface CampaignSyncState {
+  cursor?: string | null;
+  records: Record<string, SyncItem>;
+  pending: PendingSession[];
+}
+
+export interface StoredCampaign extends CampaignSyncState {
+  generation: number;
+  nextOperation: number;
+}
