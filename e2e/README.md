@@ -14,7 +14,7 @@ Para usar Edge instalado en Windows, ejecuta `$env:DMSP_E2E_BROWSER = 'msedge'` 
 
 El harness levanta Fastify y sirve la compilación real de Vite en dos puertos efímeros de loopback. Configura el proxy hacia su propio Fastify. Crea la base de campaña en memoria e importa las fixtures SRD 5.1 del repositorio a una carpeta temporal que limpia al cerrar. Las altas de datos sintéticos usan HTTP y los recorridos usan las pantallas y enlaces de la aplicación. La configuración de prueba se proporciona explícitamente y Vite tiene desactivada la carga de archivos de entorno.
 
-## Alcance verificado sobre `78ec386`
+## Recorridos verificados
 
 - Cambio de campaña desde Gestión, ámbito del listado de Mundo y rechazo HTTP de lectura y escritura cruzadas. Se comprueba que el registro original conserva sus valores.
 - Mapa de Mesa con imagen cargada, pines compartidos y exclusivos por versión y ocultación de un pin privado. El pin vinculado abre una ficha de tienda con Markdown, inventario, precio, cantidad y enlace al objeto.
@@ -26,4 +26,4 @@ La emulación comprueba interacción táctil y viewport. El dispositivo físico,
 
 ## Q1-01 · Texto alternativo desactualizado al cambiar de versión del mapa
 
-El caso `map image alternative text follows the selected version when both versions reuse an asset` crea las versiones Morning y Evening con la misma imagen. En Mesa, el selector y los pines cambian a Evening, pero el atributo `alt` de la imagen sigue siendo Morning. La aserción final está marcada como fallo esperado. Si pasa, Playwright señalará el éxito inesperado para retirar la marca. Se reproduce con `npx playwright test -g "map image alternative text"` desde `e2e/`.
+El caso `map image alternative text follows the selected version when both versions reuse an asset` crea las versiones Morning y Evening con la misma imagen. Al elegir Evening en Mesa, tanto los marcadores como el texto alternativo deben corresponder a esa versión. Ejecuta la regresión con `npx playwright test -g "map image alternative text"` desde `e2e/`.

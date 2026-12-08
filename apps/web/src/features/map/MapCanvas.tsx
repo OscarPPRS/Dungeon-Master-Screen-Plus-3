@@ -25,7 +25,7 @@ export function MapCanvas(props: Props) {
   const mapRef = useRef<L.Map>();
   const current = useRef(props);
   current.current = props;
-  const { width, height, id: versionId } = props.version;
+  const { width, height, id: versionId, name: versionName } = props.version;
   const { imageUrl, markers, table, busy } = props;
 
   useEffect(() => {
@@ -77,10 +77,10 @@ export function MapCanvas(props: Props) {
 
   useEffect(() => {
     const map = mapRef.current!;
-    const image = L.imageOverlay(imageUrl, [[-height, 0], [0, width]], { alt: current.current.version.name });
+    const image = L.imageOverlay(imageUrl, [[-height, 0], [0, width]], { alt: versionName });
     image.on("error", () => current.current.imageError()).addTo(map);
     return () => { image.remove(); };
-  }, [imageUrl, width, height]);
+  }, [imageUrl, width, height, versionName]);
 
   useEffect(() => {
     const layer = L.layerGroup().addTo(mapRef.current!);

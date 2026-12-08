@@ -146,6 +146,5 @@ test("map image alternative text follows the selected version when both versions
 
   await version.selectOption(evening.id);
   await expect(canvas.getByLabel("Evening patrol", { exact: true })).toBeVisible();
-  test.fail(true, "Q1-01: overlay retains the previous version's alternative text");
-  expect(await image.getAttribute("alt")).toBe("Evening");
+  await expect(image).toHaveAttribute("alt", "Evening");
 });
