@@ -160,7 +160,8 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
         event.preventDefault();
         if (!mutation.busy) form.current?.requestSubmit();
       }
-      if (event.key === "Escape" && !event.defaultPrevented && onCancel) {
+      if (event.key === "Escape" && !event.defaultPrevented && onCancel &&
+        !(event.target as Element).closest("details[open], .world-picker, .world-book-picker")) {
         event.preventDefault();
         void cancel();
       }

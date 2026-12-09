@@ -49,3 +49,29 @@ export function Field({ name, children }: { name: string; children: ReactNode })
     {error && <small className="world-field-error" role="alert">{error}</small>}
   </label>;
 }
+
+/**
+ * Popovers built on <details> (overflow menus, the calendar badge) close on an outside press or Escape,
+ * and menus close after one of their actions is chosen. Installed once for the whole World feature.
+ */
+const popovers = "details.world-overflow[open], details.world-calendar-compact[open]";
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", event => {
+    for (const element of document.querySelectorAll<HTMLDetailsElement>(popovers)) {
+      if (!element.contains(event.target as Node)) element.open = false;
+    }
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    const element = (event.target as Element | null)?.closest?.<HTMLDetailsElement>(popovers);
+    if (!element) return;
+    event.preventDefault();
+    element.open = false;
+    element.querySelector("summary")?.focus();
+  });
+  document.addEventListener("click", event => {
+    const button = (event.target as Element | null)?.closest?.("button");
+    const menu = button?.closest<HTMLDetailsElement>("details.world-overflow[open]");
+    if (menu && !button!.closest("summary")) menu.open = false;
+  });
+}

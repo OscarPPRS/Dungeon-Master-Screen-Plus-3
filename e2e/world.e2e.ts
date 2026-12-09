@@ -277,8 +277,8 @@ test("World shares the directory and shop reader while PC requires explicit edit
   const confirm = page.getByRole("dialog");
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toHaveCount(0);
-  await expect(deleteEntry).toBeVisible();
   expect((await send<Entity>(scope + "/entities/" + shop.id)).name).toBe("Firefly Tavern");
+  await reader.getByLabel("Actions").click();
   await deleteEntry.click();
   await confirm.getByRole("button", { name: "Delete entry" }).click();
   await expect(page.getByText("Firefly Tavern", { exact: true })).toHaveCount(0);

@@ -34,7 +34,7 @@ export function ClocksPanel({ campaignId, entityId }: { campaignId: string; enti
       <Button icon="plus" onClick={() => setShowCreate(!showCreate)}>{t("clock.create")}</Button>
     </div>
     <RequestStatus result={result} />
-    {result?.data?.length === 0 && <EmptyState icon="sessions" title={t("clock.noClocks")} />}
+    {result?.data?.length === 0 && <EmptyState compact icon="sessions" title={t("clock.noClocks")} />}
     <MutationError error={mutation.error} reload={refresh} />
     {!!result?.data?.length && <ul>
       {result.data.map(clock => <li key={clock.id} className="world-stack">

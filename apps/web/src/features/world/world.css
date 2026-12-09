@@ -189,3 +189,6 @@
 .world-campaign-actions .world-editor-overflow { inset-block: 100% auto; z-index: 5; display: grid; gap: var(--gap-xs); }
 .world-campaign-actions > summary { display: grid; place-items: center; min-inline-size: var(--hit); list-style: none; }
 .world-campaign-actions > summary::-webkit-details-marker, .world-delete-entry > summary::-webkit-details-marker { display: none; }
+.world-editor-overflow .ui-button { justify-content: start; }
+.world-overflow > summary { list-style: none; display: grid; place-items: center; min-inline-size: var(--hit); }
+.world-overflow > summary::-webkit-details-marker { display: none; }
