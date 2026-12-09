@@ -5,7 +5,7 @@ import { campaignKey } from "../features/world/requests.js";
 import { CampaignScope, scopedLink, useCampaignScope, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
 import { LanguagePicker } from "./LanguagePicker.js";
-import { EmptyState, Icon, PageHeader, ThemeToggle, ToastProvider, type IconName } from "./ui/index.js";
+import { Button, EmptyState, Icon, IconButton, PageHeader, ThemeToggle, ToastProvider, useConfirm, type IconName } from "./ui/index.js";
 import "./layouts.css";
 
 const CommonSearch = lazy(() => import("./CommonSearch.js"));
@@ -75,16 +75,18 @@ function CampaignShell({ mode }: { mode: ShellMode }) {
             </button>
             <ThemeToggle />
             <LanguagePicker />
+            {table && <TableMenu onPrepare={() => navigate(scopedLink("/manage", scope))} />}
           </div>
         </header>
         <div className="shell-rail">
-          <nav className="shell-modes" aria-label={t("mode.choose")}>
+          {/* Table mode keeps the switch in the header menu so a stray tap on the bottom bar can't leave the game. */}
+          {!table && <nav className="shell-modes" aria-label={t("mode.choose")}>
             {(["manage", "table"] as const).map(target => <Link key={target}
               aria-current={target === mode ? "true" : undefined} to={scopedLink(target === "table" ? "/table/home" : "/manage", scope)}>
               <Icon name={target === "manage" ? "prepare" : "run"} />
               <span>{t(target === "manage" ? "mode.manage" : "mode.table")}</span>
             </Link>)}
-          </nav>
+          </nav>}
           <nav className={table ? "tabbar shell-nav" : "shell-nav"} aria-label={t(table ? "mode.table" : "mode.manage")}>
             {navigation[mode].map(([path, label, icon]) => <NavLink key={path} end={!path || path === "home"}
               to={scopedLink("/" + mode + (path ? "/" + path : ""), scope)}>
@@ -102,6 +104,43 @@ function CampaignShell({ mode }: { mode: ShellMode }) {
       </ToastProvider>
     </div>
   </CampaignScope.Provider>;
+}
+
+/** Header overflow menu in Table mode: leaving the table asks first. */
+function TableMenu({ onPrepare }: { onPrepare: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [dialog, confirm] = useConfirm();
+  const root = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function outside(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      toggle.current?.focus();
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  return <div className="shell-menu" ref={root}>
+    {dialog}
+    <IconButton ref={toggle} icon="more" label={t("shell.more")} aria-haspopup="true" aria-expanded={open}
+      aria-controls="shell-menu-panel" onClick={() => setOpen(!open)} />
+    {open && <div id="shell-menu-panel" className="shell-menu-panel anim-pop">
+      <Button variant="ghost" icon="prepare" onClick={async () => {
+        setOpen(false);
+        if (await confirm({ title: t("shell.leaveTable"), message: t("shell.leaveTableMessage"), confirmLabel: t("shell.leave") })) onPrepare();
+        else toggle.current?.focus();
+      }}>{t("mode.manage")}</Button>
+    </div>}
+  </div>;
 }
 
 export function ManageLayout() {

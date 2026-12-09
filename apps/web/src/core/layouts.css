@@ -95,6 +95,21 @@
   border-radius: var(--radius-sm);
 }
 .table .shell-search-button kbd { display: none; }
+.shell-menu { position: relative; }
+.shell-menu-panel {
+  position: absolute;
+  z-index: 5;
+  inset-inline-end: 0;
+  top: calc(100% + var(--gap-xs));
+  display: grid;
+  min-width: 12rem;
+  padding: var(--gap-xs);
+  background: var(--texture-raised), var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+.shell-menu-panel .ui-button { justify-content: flex-start; }
 
 /* Rail: modes + navigation. */
 .shell-rail {
