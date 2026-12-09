@@ -55,10 +55,10 @@ export function NumberPad({ value, setValue, signed = false, max = 999999, label
   </div>;
 }
 
-export function CombatActions({ selected, targetNames, amount, setAmount, half, setHalf, changeHp, clear, update }: {
-  selected: Combatant; targetNames: string[]; amount: string; setAmount: (value: string) => void;
+export function CombatActions({ selected, targetNames, hasHpTargets, amount, setAmount, half, setHalf, changeHp, clear, update }: {
+  selected: Combatant; targetNames: string[]; hasHpTargets: boolean; amount: string; setAmount: (value: string) => void;
   half: boolean; setHalf: (value: boolean) => void; changeHp: (delta: number) => void; clear: () => void;
-  update: (change: RowChange, message?: string) => void;
+  update: (change: RowChange, message?: string, hpOnly?: boolean) => void;
 }) {
   const [sheet, setSheet] = useState<"conditions">();
   const [duration, setDuration] = useState<ConditionDuration>("round");
@@ -82,16 +82,18 @@ export function CombatActions({ selected, targetNames, amount, setAmount, half, 
       {!!targetCount && <small>{targetNames.join(", ")}</small>}
       {!!targetCount && <Button variant="ghost" onClick={clear}>{t("combat.clear")}</Button>}
     </header>
-    <NumberPad key={pad} value={amount} setValue={setAmount} />
-    <div className="combat-actions-main">
+    {hasHpTargets && <NumberPad key={pad} value={amount} setValue={setAmount} />}
+    {hasHpTargets && <div className="combat-actions-main">
       <Button variant="danger" disabled={invalid} onClick={() => { changeHp(-(half ? Math.floor(points / 2) : points)); done(); }}>
         {t("combat.damage")}</Button>
       <Button disabled={invalid} onClick={() => { changeHp(points); done(); }}>{t("combat.heal")}</Button>
       <Chip selected={half} onClick={() => setHalf(!half)}>{t("combat.half")}</Chip>
-    </div>
+    </div>}
     <div className="combat-actions-more">
-      <Button disabled={invalid} onClick={() => { update(row => setHp(row, points), t("combat.setHp") + " " + points); done(); }}>{t("combat.setHp")}</Button>
-      <Button disabled={invalid} onClick={() => { update(row => ({ ...row, tempHp: points }), t("combat.tempHp") + " " + points); done(); }}>{t("combat.tempHp")}</Button>
+      {hasHpTargets && <>
+        <Button disabled={invalid} onClick={() => { update(row => setHp(row, points), t("combat.setHp") + " " + points, true); done(); }}>{t("combat.setHp")}</Button>
+        <Button disabled={invalid} onClick={() => { update(row => ({ ...row, tempHp: points }), t("combat.tempHp") + " " + points, true); done(); }}>{t("combat.tempHp")}</Button>
+      </>}
       <Button icon="warning" onClick={() => setSheet("conditions")}>{t("combat.conditions")}</Button>
     </div>
     {sheet === "conditions" && <CombatSheet title={t("combat.conditions")} close={() => setSheet(undefined)}>

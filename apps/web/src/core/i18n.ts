@@ -715,6 +715,28 @@ const en = {
   "map.imageVersions": "Image versions",
   "map.maps": "Maps",
   "map.newMap": "New map",
+
+  // Table play and offline reference
+  "reference.offlineAvailable": "Available offline",
+  "reference.offlineCounts": "Records ({records}) · Creatures ({creatures}) · Conditions ({conditions}) · Quick rules ({rules})",
+  "reference.offlineEmpty": "No book records are saved on this device.",
+  "reference.offlineOmitted": "{count} requested records could not be saved.",
+  "reference.offlineMissing": "This record is unavailable offline.",
+  "tableOffline.data.savedNotes": "Notes are saved on this device. Reference shows the book records available offline.",
+  "combat.isPc": "Is a PC",
+  "combat.existingPc": "Campaign PC",
+  "combat.summaryRound.one": "{rounds} round",
+  "combat.summaryRound.other": "{rounds} rounds",
+  "combat.summaryXp": "{xp} XP total",
+  "combat.summaryPerPc": "{each} XP per PC",
+  "combat.summaryNoActivePcs": "There are no active PCs in the campaign. The XP split is pending.",
+  "map.moveParty": "Move party",
+  "map.splitParty": "Split party",
+  "map.regroup": "Regroup",
+  "map.regroupConfirm": "Bring the visible groups together at {name}?",
+  "map.placeParty": "Tap the map to place the group.",
+  "map.partyName": "Group name (optional)",
+  "combat.partyMissingAc": "Use the PC picker to enter AC for party members with no AC recorded.",
 } as const;
 
 export type MessageKey = keyof typeof en;

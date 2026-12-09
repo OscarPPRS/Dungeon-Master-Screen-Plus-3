@@ -93,7 +93,8 @@ it("applies group damage, absorbs temporary HP, and calculates concentration and
   expect(damaged.combatants.map(item => item.hp)).toEqual([0, 0, 10, 3]);
   expect(damaged.combatants[2]).toMatchObject({ concentration: { dc: 11 }, tempHp: 0 });
   expect(concentrationDc(7)).toBe(10);
-  expect(combatSummary(damaged)).toMatchObject({ xp: 250, perPc: 125 });
+  expect(combatSummary(damaged, 4)).toMatchObject({ xp: 250, perPc: 62 });
+  expect(combatSummary(damaged, 0)).toMatchObject({ xp: 250, perPc: undefined });
 });
 
 const prone = { id: "prone", name: "Prone", kind: "prone", turns: null };

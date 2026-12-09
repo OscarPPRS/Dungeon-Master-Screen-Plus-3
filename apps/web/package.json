@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@dmsp/data-5e": "*",
     "@dmsp/generators": "*",
     "@dmsp/render-5e": "*",
     "@dmsp/shared": "*",

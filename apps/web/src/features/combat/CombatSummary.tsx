@@ -15,8 +15,17 @@ export function formatLogTime(at: string) {
   return new Intl.DateTimeFormat(getLanguage(), { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(at));
 }
 
-export function CombatSummary({ encounter }: { encounter: Encounter }) {
-  const { defeated, xp, perPc, rounds } = combatSummary(encounter);
+export function summaryText({ xp, perPc, rounds }: ReturnType<typeof combatSummary>) {
+  const count = t(rounds === 1 ? "combat.summaryRound.one" : "combat.summaryRound.other").replace("{rounds}", String(rounds));
+  const award = t("combat.summaryXp").replace("{xp}", String(xp));
+  const split = perPc === undefined ? t("combat.summaryNoActivePcs")
+    : t("combat.summaryPerPc").replace("{each}", String(perPc));
+  return [count, award, split].join(" · ");
+}
+
+export function CombatSummary({ encounter, activePcCount }: { encounter: Encounter; activePcCount: number }) {
+  const summary = combatSummary(encounter, activePcCount);
+  const { defeated } = summary;
   const [query] = useSearchParams();
   const path = ROUTES.sessions.replace(":campaignId", encounter.campaignId);
   const online = useRequest<Session[]>(path, 0, true);
@@ -27,7 +36,7 @@ export function CombatSummary({ encounter }: { encounter: Encounter }) {
   const sessions = useMemo(() => online?.data ?? Object.values(cached?.records ?? {}).filter(item =>
     item.table === "sessions" && item.record.deletedAt === null).map(item => item.record as unknown as Session), [online, cached]);
   const sessionId = selected || sessions.find(row => row.status === "ready")?.id || sessions[0]?.id || "";
-  const totals = t("combat.summaryTotals").replace("{rounds}", String(rounds)).replace("{xp}", String(xp)).replace("{each}", String(perPc));
+  const totals = summaryText(summary);
 
   async function logToSession() {
     setBusy(true);

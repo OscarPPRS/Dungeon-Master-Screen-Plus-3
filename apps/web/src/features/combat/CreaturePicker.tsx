@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { ROUTES, type BookRecord } from "@dmsp/shared";
-import { api, ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
-import { useRequest } from "../world/requests.js";
+import { bookError, requestBook, useBookRequest } from "../reference/useBookRequest.js";
 import { referenceHp, referenceStats } from "./model.js";
 
-type Result = Pick<BookRecord, "ref" | "source" | "name">;
+type Result = Pick<BookRecord, "ref" | "source" | "name"> & { alias?: string };
 
 export function CreaturePicker({ select, disabled }: {
   select: (creature: { name: string; ref: string; hp: number | undefined; stats: ReturnType<typeof referenceStats> }) => void;
@@ -16,7 +15,7 @@ export function CreaturePicker({ select, disabled }: {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const params = new URLSearchParams({ q: query.trim(), kind: "creature" });
-  const search = useRequest<{ items: Result[] }>(query.trim() ? ROUTES.book + "/search?" + params : null, 0, false, 180);
+  const search = useBookRequest<{ items: Result[] }>(query.trim() ? ROUTES.book + "/search?" + params : null, 180);
   const items = search?.data?.items ?? [];
   const selected = items.find(row => row.ref === ref);
 
@@ -24,11 +23,10 @@ export function CreaturePicker({ select, disabled }: {
     setLoading(true);
     setError("");
     try {
-      const record = await api<BookRecord>(ROUTES.book + "/record?" + new URLSearchParams({ ref: creature.ref }));
+      const { data: record } = await requestBook<BookRecord>(ROUTES.book + "/record?" + new URLSearchParams({ ref: creature.ref }));
       select({ name: record.name, ref: record.ref, hp: referenceHp(record.raw), stats: referenceStats(record.raw) });
     } catch (reason) {
-      setError(t(reason instanceof ApiRequestError && reason.code === "book_data_missing"
-        ? "reference.missing" : "reference.failed"));
+      setError(bookError(reason));
     } finally {
       setLoading(false);
     }
@@ -45,7 +43,7 @@ export function CreaturePicker({ select, disabled }: {
         <label>{t("combat.selectResult")}
           <select value={selected?.ref ?? ""} disabled={disabled || loading} onChange={event => setRef(event.target.value)}>
             <option value="">{t("combat.selectResult")}</option>
-            {items.map(row => <option key={row.ref} value={row.ref}>{row.name} ({row.source})</option>)}
+            {items.map(row => <option key={row.ref} value={row.ref}>{row.name}{row.alias && ` - ${row.alias}`} ({row.source})</option>)}
           </select>
         </label>
         <button type="button" disabled={!selected || disabled || loading}
@@ -54,6 +52,6 @@ export function CreaturePicker({ select, disabled }: {
     </div>
     {(loading || (query.trim() && !search)) && <p role="status">{t("combat.referenceLoading")}</p>}
     {search?.data && !items.length && <p role="status">{t("combat.noResults")}</p>}
-    {(error || search?.error) && <p role="alert">{error || t("reference.failed")}</p>}
+    {(error || search?.error) && <p role="alert">{error || search?.error}</p>}
   </details>;
 }

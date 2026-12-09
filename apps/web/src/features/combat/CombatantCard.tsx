@@ -3,7 +3,7 @@ import { t } from "../../core/i18n.js";
 import { Button, Card, Chip, Icon, entityIcon } from "../../core/ui/index.js";
 import { CombatReference } from "./CombatReference.js";
 import { CombatSheet, NumberPad, conditionLabel } from "./CombatActions.js";
-import { isDefeated, type Combatant } from "./model.js";
+import { isDefeated, tracksHp, type Combatant } from "./model.js";
 
 export function CombatPortrait({ row }: { row: Combatant }) {
   return <span className="combat-portrait" data-kind={row.kind ?? "monster"} aria-hidden="true">
@@ -24,12 +24,12 @@ export function CombatHp({ row }: { row: Combatant }) {
   }, [row.hp]);
   const percentage = row.maxHp > 0 ? 100 * row.hp / row.maxHp : 0;
   return <span className="combat-hp">
-    <span className="combat-hp-value">{t("combat.hp")} {row.hp} / {row.maxHp}{row.tempHp ? " +" + row.tempHp : ""}</span>
+    <span className="combat-hp-value">{t("combat.hp")} {tracksHp(row) ? `${row.hp} / ${row.maxHp}${row.tempHp ? " +" + row.tempHp : ""}` : "—"}</span>
     {row.ac !== undefined && <span className="combat-ac">{t("combat.ac")} {row.ac}</span>}
-    <span className="combat-hp-track" aria-hidden="true">
+    {tracksHp(row) && <span className="combat-hp-track" aria-hidden="true">
       <span className={percentage <= 25 ? "combat-hp-low" : undefined} style={{ width: percentage + "%" }} />
       <span ref={flash} className="combat-hp-flash" />
-    </span>
+    </span>}
   </span>;
 }
 
@@ -58,8 +58,8 @@ export function CombatantCard({ row, active, editable, update, remove }: {
       {editable && row.kind !== "lair" && <>
         <Chip selected={row.reactionUsed ?? false} onClick={() =>
           void update(current => ({ ...current, reactionUsed: !current.reactionUsed }))}>{t("combat.reactionUsed")}</Chip>
-        {row.kind === "pc" && row.maxHp > 0 && row.hp === 0 && !isDefeated(row) && <div>
-          <strong>{t("combat.deathSaves")}</strong>
+        {row.kind === "pc" && !isDefeated(row) && <details>
+          <summary>{t("combat.deathSaves")}</summary>
           {(["successes", "failures"] as const).map(key => <div className="combat-row" key={key}>
             {t(`combat.death.${key}`)}
             {[1, 2, 3].map(count => <Chip key={count} selected={(row.deathSaves?.[key] ?? 0) >= count}
@@ -68,7 +68,7 @@ export function CombatantCard({ row, active, editable, update, remove }: {
                   [key]: current.deathSaves?.[key] === count ? count - 1 : count },
               }))}>{count}</Chip>)}
           </div>)}
-        </div>}
+        </details>}
         {row.kind !== "pc" && row.legendary && <div className="combat-row">
           {t("combat.legendary")}
           {Array.from({ length: row.legendary.max }, (_, index) => <Chip key={index} selected={row.legendary!.used > index}
@@ -117,8 +117,8 @@ export function CombatantCard({ row, active, editable, update, remove }: {
             }));
             setStats(false);
           }}>
-            <label>{t("combat.maxHp")}<input type="number" name="maxHp" min={0} max={999999} required defaultValue={row.maxHp} /></label>
-            <label>{t("combat.ac")}<input type="number" name="ac" min={0} max={999999} defaultValue={row.ac} /></label>
+            <label>{t("combat.maxHp")}<input type="number" name="maxHp" min={0} max={999999} required={row.kind !== "pc"} defaultValue={tracksHp(row) ? row.maxHp : undefined} /></label>
+            <label>{t("combat.ac")}<input type="number" name="ac" min={0} max={999999} required={row.kind === "pc"} defaultValue={row.ac} /></label>
             <Button type="submit" variant="primary">{t("combat.setHp")}</Button>
           </form>
         </CombatSheet>}

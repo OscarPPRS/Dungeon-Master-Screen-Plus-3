@@ -10,7 +10,7 @@ import { chapterHeadings } from "./contents.js";
 import "./reference.css";
 
 type Summary = Pick<BookRecord, "ref" | "kind" | "name" | "source" | "facets">;
-type SearchItem = Summary & { alternatives?: Summary[] };
+type SearchItem = Summary & { alternatives?: Summary[]; alias?: string; heading?: string };
 type QuickLink = { ref: string; name: string; heading?: string };
 type Quick = { conditions: QuickLink[]; rules: QuickLink[] };
 
@@ -89,6 +89,8 @@ function ReferencePage({ table }: { table: boolean }) {
   const quick = useBookRequest<Quick>(browse ? null : ROUTES.book + "/quick");
   const detail = useBookRequest<BookRecord>(ref
     ? `${ROUTES.book}/record?${new URLSearchParams({ ref })}` : null);
+  const available = useBookRequest<{ records: number; creatures: number; conditions: number; rules: number; omitted: number }>(
+    table ? ROUTES.book + "/availability" : null)?.data;
   const record = detail?.data;
   const contents = record?.kind === "section"
     ? chapterHeadings((record.raw as Record<string, unknown>)?.entries) : [];
@@ -188,6 +190,13 @@ function ReferencePage({ table }: { table: boolean }) {
                 {t(`reference.${choice.label}`)}</Chip>)}
             </div>
           </div>
+          {table && available && <p className="reference-meta">
+            {available.records > 0 ? <Badge>{t("reference.offlineAvailable")}</Badge> : t("reference.offlineEmpty")}{" "}
+            {available.records > 0 && t("reference.offlineCounts").replace("{records}", String(available.records))
+              .replace("{creatures}", String(available.creatures)).replace("{conditions}", String(available.conditions))
+              .replace("{rules}", String(available.rules))}
+            {available.omitted > 0 && " " + t("reference.offlineOmitted").replace("{count}", String(available.omitted))}
+          </p>}
           {browse && (!table || !ref) && <section aria-label={t("reference.results")} aria-busy={!search || search.stale}
             className={search?.stale ? "reference-stale" : undefined}>
             {search?.error ? <EmptyState compact title={search.error} icon="warning" />
@@ -199,15 +208,16 @@ function ReferencePage({ table }: { table: boolean }) {
                   const icon: IconName = ({ creature: "skull", spell: "flame", condition: "shield", item: "gem" } as const)
                     [item.kind as "creature" | "spell" | "condition" | "item"] ?? "book";
                   return <li key={item.ref}>
-                    <Button aria-current={ref === item.ref && !heading ? "true" : undefined} onClick={() => showRecord(item.ref)}>
-                      <strong>{item.name}</strong>
+                    <Button aria-current={ref === item.ref && !heading ? "true" : undefined} onClick={() => showRecord(item.ref, item.heading)}>
+                      <strong>{item.heading ?? item.name}</strong>
+                      {item.alias && <span className="reference-meta">{item.alias}</span>}
                       <Badge icon={icon} className={`reference-kind is-${item.kind}`}>{t(`reference.kind.${item.kind}`)}</Badge>
                       <span className="reference-meta">{item.source}{keyFacet && ` · ${keyFacet}`}</span>
                     </Button>
                     {!!item.alternatives?.length && <details className="reference-sources">
                       <summary>{t("reference.sources").replace("{count}", String(new Set(item.alternatives.map(other => other.source)).size))}</summary>
                       {item.alternatives.map(other => <Chip key={other.ref} selected={ref === other.ref}
-                        onClick={() => showRecord(other.ref)}>{other.source} · {t(`reference.kind.${other.kind}`)}</Chip>)}
+                        onClick={() => showRecord(other.ref, item.heading)}>{other.source} · {t(`reference.kind.${other.kind}`)}</Chip>)}
                     </details>}
                   </li>;
                 })}
@@ -247,6 +257,7 @@ function ReferencePage({ table }: { table: boolean }) {
           {ref && <h2 className="sr-only" ref={recordHeading} tabIndex={-1}>{t("reference.detail")}</h2>}
           {ref && <div className="reference-filters reference-record-tools">
             <IconButton icon="back" label={t("reference.back")} onClick={back} />
+            {detail?.offline && <Badge>{t("reference.offlineAvailable")}</Badge>}
             {view && <strong className="reference-record-title" aria-hidden="true">{view.name}</strong>}
             {!!contents.length && <select aria-label={t("reference.contents")} value={heading ?? ""}
               onChange={event => showRecord(ref, event.target.value || undefined, true)}>

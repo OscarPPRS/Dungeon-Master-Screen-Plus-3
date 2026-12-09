@@ -7,8 +7,14 @@ const combat = "section/combat|phb";
 const adventuring = "section/adventuring|phb";
 const topics = [
   { name: "Cover", chapter: combat },
+  { name: "Grappling", chapter: combat },
+  { name: "Shoving a Creature", chapter: combat },
+  { name: "Advantage and Disadvantage", chapter: "section/using-ability-scores|phb" },
+  { name: "Concentration", chapter: "section/spellcasting|phb" },
   { name: "Actions in Combat", chapter: combat },
   { name: "Resting", chapter: adventuring },
+  { name: "Short Rest", chapter: adventuring },
+  { name: "Long Rest", chapter: adventuring },
   { name: "Travel Pace", chapter: adventuring },
   { name: "Jumping", chapter: adventuring },
   { name: "Falling", chapter: adventuring, fallback: "rule/falling|xge" },
