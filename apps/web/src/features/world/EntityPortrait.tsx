@@ -13,6 +13,6 @@ function Portrait({ src, entity, thumbnail }: { src?: string; entity: Entity; th
   return <span className={thumbnail ? "world-portrait world-thumb" : "world-portrait world-cover"} data-type={entity.type}>
     {src && !failed
       ? <img src={src} alt={thumbnail ? "" : entity.name} loading={thumbnail ? "lazy" : undefined} onError={() => setFailed(true)} />
-      : <Icon name={entityIcon(entity.type)} style={{ color: `var(--entity-${entity.type})` }} />}
+      : <span aria-hidden="true"><Icon name={entityIcon(entity.type)} style={{ color: `var(--entity-${entity.type})` }} /></span>}
   </span>;
 }

@@ -1,5 +1,6 @@
 import { extractMentions, formatMention, type Entity } from "@dmsp/shared";
-import type { Link, Root } from "mdast";
+import { tagToBookRef } from "@dmsp/render-5e";
+import type { Link, Root, Text } from "mdast";
 import type { Parent } from "unist";
 import { worldUrl } from "./requests.js";
 
@@ -46,5 +47,31 @@ export function remarkMentions(campaignId: string, table = false) {
       }
     }
     visit(tree);
+
+    function renderBookTags(parent: Parent) {
+      parent.children = parent.children.flatMap(node => {
+        if (node.type !== "text") {
+          if ("children" in node && node.type !== "link" && node.type !== "linkReference") renderBookTags(node as Parent);
+          return [node];
+        }
+        const { value } = node as Text;
+        const parts: (Text | Link)[] = [];
+        let offset = 0;
+        for (const match of value.matchAll(/\{@([a-z]+) ([^{}]+)\}/gi)) {
+          const [, tag, payload] = match;
+          const ref = tagToBookRef(tag!, payload!);
+          if (!ref) continue;
+          if (match.index > offset) parts.push({ type: "text", value: value.slice(offset, match.index) });
+          const [name, , display] = payload!.split("|");
+          parts.push({ type: "link", url: (table ? "/table" : "/manage") + "/reference?ref=" + encodeURIComponent(ref),
+            children: [{ type: "text", value: display || name! }], data: { hProperties: { className: ["world-chip"] } } });
+          offset = match.index + match[0].length;
+        }
+        if (!offset) return [node];
+        if (offset < value.length) parts.push({ type: "text", value: value.slice(offset) });
+        return parts;
+      });
+    }
+    renderBookTags(tree);
   };
 }

@@ -1,4 +1,5 @@
 ﻿import { useState } from "react";
+import { Badge, Button, EmptyState, IconButton, useConfirm } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { save, useRequest } from "../world/requests.js";
@@ -11,13 +12,15 @@ export function ClocksPanel({ campaignId, entityId }: { campaignId: string; enti
   const base = worldClockPath(campaignId) + "/entities/" + encodeURIComponent(entityId);
   const path = base + "/clocks";
   const [revision, setRevision] = useState(0);
+  const [showCreate, setShowCreate] = useState(false);
+  const [dialog, confirm] = useConfirm();
   const [name, setName] = useState("");
   const [segments, setSegments] = useState(4);
   const result = useRequest<Clock[]>(path, revision, true);
   const mutation = useMutation();
   const refresh = () => setRevision(value => value + 1);
 
-  function act(clock: Clock, action: { action: "adjust"; delta: -1 | 1 } | { action: "archive" }) {
+  function act(clock: Clock, action: { action: "adjust"; delta: -1 | 1 } | { action: "set"; filled: number } | { action: "archive" }) {
     void mutation.run(async () => {
       await save(path + "/" + clock.id + "/actions", { ...action, version: clock.version });
       refresh();
@@ -25,32 +28,38 @@ export function ClocksPanel({ campaignId, entityId }: { campaignId: string; enti
   }
 
   return <section className="world-panel world-stack">
-    <h3>{t("clock.title")}</h3>
-    <RequestStatus result={result} empty={!result?.data?.length} />
+    {dialog}
+    <div className="world-heading">
+      <h3>{t("clock.title")}</h3>
+      <Button icon="plus" onClick={() => setShowCreate(!showCreate)}>{t("clock.create")}</Button>
+    </div>
+    <RequestStatus result={result} />
+    {result?.data?.length === 0 && <EmptyState icon="sessions" title={t("clock.noClocks")} />}
     <MutationError error={mutation.error} reload={refresh} />
     {!!result?.data?.length && <ul>
       {result.data.map(clock => <li key={clock.id} className="world-stack">
         <div className="world-row">
           <strong>{clock.name}</strong>
-          <progress aria-label={clock.name} value={clock.filled} max={clock.segments} />
+          <ClockFace clock={clock} busy={mutation.busy} setFilled={filled => act(clock, { action: "set", filled })} />
           <span>{clock.filled}/{clock.segments}</span>
-          {clock.filled === clock.segments && <span>{t("clock.complete")}</span>}
+          {clock.filled === clock.segments && <Badge tone="ok" icon="check" className="anim-pop">{t("clock.complete")}</Badge>}
         </div>
         <div className="world-row">
-          <button type="button" disabled={mutation.busy || clock.filled === 0}
-            onClick={() => act(clock, { action: "adjust", delta: -1 })}>{t("clock.minus")}</button>
-          <button type="button" disabled={mutation.busy || clock.filled === clock.segments}
-            onClick={() => act(clock, { action: "adjust", delta: 1 })}>{t("clock.plus")}</button>
-          <button type="button" disabled={mutation.busy} onClick={() => {
-            if (window.confirm(t("clock.confirmArchive"))) act(clock, { action: "archive" });
-          }}>{t("clock.archive")}</button>
+          <IconButton icon="back" label={t("clock.minus")} disabled={mutation.busy || clock.filled === 0}
+            onClick={() => act(clock, { action: "adjust", delta: -1 })} />
+          <IconButton icon="plus" label={t("clock.plus")} disabled={mutation.busy || clock.filled === clock.segments}
+            onClick={() => act(clock, { action: "adjust", delta: 1 })} />
+          <IconButton icon="delete" label={t("clock.archive")} disabled={mutation.busy} onClick={async () => {
+            if (await confirm({ title: t("clock.confirmArchive"), message: clock.name, tone: "danger" })) act(clock, { action: "archive" });
+          }} />
         </div>
       </li>)}
     </ul>}
-    <form className="world-row" onSubmit={submitForm(() => {
+    {showCreate && <form className="world-row" onSubmit={submitForm(() => {
       void mutation.run(async () => {
         await save(path, { id: crypto.randomUUID(), name: name.trim(), segments });
         setName("");
+        setShowCreate(false);
         refresh();
       });
     })}>
@@ -58,7 +67,28 @@ export function ClocksPanel({ campaignId, entityId }: { campaignId: string; enti
         onChange={event => setName(event.target.value)} /></Label>
       <NumberField label={t("clock.segments")} min={2} max={24} value={segments} change={setSegments} />
       <button disabled={mutation.busy || !name.trim()}>{t("clock.create")}</button>
-    </form>
+    </form>}
     <History path={base} revision={revision} />
   </section>;
+}
+
+
+function ClockFace({ clock, busy, setFilled }: { clock: Clock; busy: boolean; setFilled: (value: number) => void }) {
+  function edge(index: number) {
+    const angle = 2 * Math.PI * index / clock.segments;
+    return `${50 + 47 * Math.sin(angle)},${50 - 47 * Math.cos(angle)}`;
+  }
+
+  return <svg className="world-clock-face" viewBox="0 0 100 100" role="group" aria-label={clock.name}>
+    {Array.from({ length: clock.segments }, (_, index) => {
+      const filled = index + 1;
+      const change = () => { if (!busy && filled !== clock.filled) setFilled(filled); };
+      return <path key={index} d={`M50,50 L${edge(index)} A47,47 0 0,1 ${edge(filled)} Z`}
+        className={index < clock.filled ? "is-filled" : undefined} role="button"
+        aria-label={t("clock.fillTo").replace("{number}", String(filled))} aria-disabled={busy} tabIndex={busy ? -1 : 0}
+        onClick={change} onKeyDown={event => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); change(); }
+        }} />;
+    })}
+  </svg>;
 }

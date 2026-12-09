@@ -119,6 +119,35 @@ describe("world API", () => {
     expect(foreign.statusCode).toBe(400);
   });
 
+  it("lists nested entries and field references independently of note backlinks", async () => {
+    const district = await createEntity({ type: "location", data: { kind: "region" } });
+    const inn = await createEntity({ type: "location", parentId: district.id, data: { kind: "building" } });
+    const faction = await createEntity({ type: "faction", data: {} });
+    const npc = await createEntity({ type: "npc", parentId: inn.id, data: { factionId: faction.id, homeLocationId: district.id } });
+    const shop = await createEntity({ type: "shop", parentId: inn.id, data: { businessType: "Inn", ownerId: npc.id } });
+    const item = await createEntity({ type: "item", data: { holderId: npc.id } });
+    const removed = await createEntity({ parentId: inn.id });
+    await app.inject({ method: "DELETE", url: entities + "/" + removed.id });
+
+    const all = (await app.inject(entities + "/" + district.id + "/children?depth=all")).json<Entity[]>();
+    expect(all.map(entry => entry.id).sort()).toEqual([inn.id, npc.id, shop.id].sort());
+    expect((await app.inject(entities + "/" + faction.id + "/relations")).json().members).toEqual([npc]);
+    expect((await app.inject(entities + "/" + district.id + "/relations")).json().residents).toEqual([npc]);
+    expect((await app.inject(entities + "/" + npc.id + "/relations")).json()).toMatchObject({ owners: [shop], carried: [item] });
+    expect((await app.inject(entities + "/" + npc.id + "/backlinks")).json()).toEqual([]);
+  });
+
+  it("records only the chosen available name and rejects a repeated claim", async () => {
+    const culture = (await app.inject({
+      method: "POST", url: cultures, payload: { name: "Hillfolk", lists: { scouts: ["Ari", "Rin", "Fen"] } },
+    })).json<NameCulture>();
+    const url = cultures + "/" + culture.id;
+    const claim = () => app.inject({ method: "POST", url: url + "/draw", payload: { list: "scouts", name: "Rin" } });
+    expect((await claim()).json()).toMatchObject({ name: "Rin", culture: { used: ["Rin"] } });
+    expect((await claim()).statusCode).toBe(409);
+    expect((await app.inject(url)).json()).toMatchObject({ used: ["Rin"], version: 1 });
+  });
+
   it("updates cultures and logs draws, releases, and deletion", async () => {
     const created = await app.inject({
       method: "POST", url: cultures, payload: { name: "Islander", lists: { sailors: ["Ellin"] } },

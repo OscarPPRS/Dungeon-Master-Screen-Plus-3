@@ -16,6 +16,7 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
   entity: Entity; table?: boolean; revision?: number; action?: ReactNode; onAddHere?: () => void; cultures?: NameCulture[];
 }) {
   const { campaignId, id, type } = entity;
+  const splitNpc = table && type === "npc";
   const context = { campaignId, table, revision };
   const path = entitiesPath(campaignId) + "/" + encodeURIComponent(id);
   const ancestors = useRequest<Entity[]>(entity.parentId ? path + "/ancestors" : null, revision);
@@ -44,11 +45,12 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
       </div>
       {action && <div className="world-entry-action">{action}</div>}
     </header>
-    <EntryDetails entity={entity} context={context} cultures={cultures} />
+    <EntryDetails entity={entity} context={context} cultures={cultures} npcPart={splitNpc ? "facts" : undefined} />
     {!!entity.body.trim() && <section className="world-panel world-stack">
       <h3>{t("world.reader.notes")}</h3>
       <MarkdownPreview campaignId={campaignId} body={entity.body} table={table} />
     </section>}
+    {splitNpc && <EntryDetails entity={entity} context={context} cultures={cultures} npcPart="relations" />}
     {type === "location" && <section className="world-panel world-stack">
       <h3>{t("world.reader.effectiveZone")}</h3>
       <RequestStatus result={zone} />

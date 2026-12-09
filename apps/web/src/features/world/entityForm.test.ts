@@ -1,6 +1,6 @@
 import { ENTITY_DATA, ENTITY_TYPES } from "@dmsp/shared";
 import { describe, expect, it } from "vitest";
-import { dataFields, defaultData, fromForm, toForm } from "./entityForm.js";
+import { dataFields, defaultData, fromForm, isDraftDirty, newEntity, priceParts, toForm } from "./entityForm.js";
 
 describe("entity form mapping", () => {
   it.each(ENTITY_TYPES)("round-trips the default %s data", type => {
@@ -35,5 +35,26 @@ describe("entity form mapping", () => {
     const data = ENTITY_DATA.monster.parse({ statblock: { name: "Goblin", ac: [15], hp: { average: 7 } } });
     expect(fromForm(dataFields.monster, toForm(dataFields.monster, data))).toEqual(data);
     expect(() => fromForm(dataFields.monster, { statblock: "{" })).toThrow(SyntaxError);
+  });
+});
+
+describe("entry draft changes", () => {
+  it("detects shared, type-specific and image changes while ignoring defaults", () => {
+    const initial = newEntity("campaign", "location");
+    const parented = { ...initial, parentId: "place" };
+    const draft = { ...parented, name: "Old bridge" };
+    expect(isDraftDirty(parented, parented, "location", "", { npc: toForm(dataFields.npc, defaultData("npc")) }, false)).toBe(false);
+    expect(isDraftDirty(parented, draft, "location", "", {}, false)).toBe(true);
+    expect(isDraftDirty(parented, parented, "npc", "", {}, false)).toBe(true);
+    expect(isDraftDirty(parented, parented, "location", "", {}, true)).toBe(true);
+    expect(isDraftDirty(parented, parented, "location", "", { npc: { profession: "Smith" } }, false)).toBe(true);
+  });
+});
+
+describe("stock pricing", () => {
+  it.each([
+    [null, null, "cp"], [0, 0, "cp"], [23, 23, "cp"], [250, 25, "sp"], [2500, 25, "gp"],
+  ])("formats %s copper in the largest whole unit", (copper, amount, unit) => {
+    expect(priceParts(copper)).toEqual({ amount, unit });
   });
 });

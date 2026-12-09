@@ -183,6 +183,13 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
   }
 
   crud(ROUTES.campaigns, Campaign, repo.campaigns, false);
+  app.get(ROUTES.entities + "/overview", request => {
+    const campaignId = campaignScope(request.params);
+    const count = db.prepare("SELECT COUNT(*) FROM entities WHERE campaign_id = ? AND deleted_at IS NULL").pluck().get(campaignId);
+    const ids = db.prepare(`SELECT id FROM entities WHERE campaign_id = ? AND deleted_at IS NULL
+      ORDER BY updated_at DESC, id LIMIT 6`).pluck().all(campaignId) as string[];
+    return { count, recent: ids.map(id => repo.entities.get(id)!) };
+  });
   crud(ROUTES.entities, Entity, repo.entities, true, saveEntity);
   crud(ROUTES.nameCultures, NameCulture, repo.cultures, true);
 

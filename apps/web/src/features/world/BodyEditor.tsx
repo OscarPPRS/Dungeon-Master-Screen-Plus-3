@@ -18,6 +18,7 @@ export function BodyEditor({ campaignId, body, onChange }: { campaignId: string;
   const [active, setActive] = useState(0);
   const params = new URLSearchParams({ q: range?.query ?? "", limit: "8" });
   const matches = useRequest<Page<Entity>>(range ? entitiesPath(campaignId) + "?" + params : null, 0, false, 120);
+  const places = useRequest<Entity[]>(range ? entitiesPath(campaignId) + "?type=location" : null, 0, true);
   const options = sortedByName(matches?.data?.items ?? []);
 
   function updateRange(textarea: HTMLTextAreaElement) {
@@ -83,7 +84,7 @@ export function BodyEditor({ campaignId, body, onChange }: { campaignId: string;
           <ul className="world-links">{options.map((entity, index) => <li key={entity.id}>
             <button type="button" className={index === active ? "world-highlight" : ""}
               onMouseDown={event => event.preventDefault()} onClick={() => choose(entity)}>
-              <Icon name={entityIcon(entity.type)} /> {entity.name} <small>{typeLabel(entity.type)}</small>
+              <Icon name={entityIcon(entity.type)} /> {entity.name} <small>{typeLabel(entity.type)} {places?.data?.find(place => place.id === entity.parentId)?.name}</small>
             </button>
           </li>)}</ul>
         </div>}

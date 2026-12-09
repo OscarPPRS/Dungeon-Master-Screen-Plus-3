@@ -1,3 +1,4 @@
+import { priceParts } from "./entityForm.js";
 import type { Entity, EntityOf, NameCulture } from "@dmsp/shared";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -11,8 +12,8 @@ export interface EntryContext {
   revision?: number;
 }
 
-export function EntryDetails({ entity, context, cultures }: {
-  entity: Entity; context: EntryContext; cultures?: NameCulture[];
+export function EntryDetails({ entity, context, cultures, npcPart }: {
+  entity: Entity; context: EntryContext; cultures?: NameCulture[]; npcPart?: "facts" | "relations";
 }) {
   const related = (id: string | null) => id && <RelatedLink {...context} id={id} />;
   switch (entity.type) {
@@ -28,10 +29,10 @@ export function EntryDetails({ entity, context, cultures }: {
       </>;
     case "npc": {
       const { race, profession, motivation, quirk, voice, statsRef, factionId, homeLocationId } = entity.data;
-      return <DetailPanel values={{
-        race, profession, factionId: related(factionId), homeLocationId: related(homeLocationId),
-        motivation, quirk, voice, statsRef: statsRef && <Reference {...context} reference={statsRef} />,
-      }} />;
+      const facts = { race, profession, voice, quirk, motivation };
+      const relations = { factionId: related(factionId), homeLocationId: related(homeLocationId),
+        statsRef: statsRef && <Reference {...context} reference={statsRef} /> };
+      return <DetailPanel values={npcPart === "facts" ? facts : npcPart === "relations" ? relations : { ...facts, ...relations }} />;
     }
     case "location":
       return <DetailPanel values={{ status: entity.data.status }} />;
@@ -127,6 +128,7 @@ function Stock({ title, items, context }: { title: string; items: EntityOf<"shop
   return <section className="world-panel world-stock world-stack">
     <h3>{title}</h3>
     {items.length ? <table aria-label={title}>
+      <colgroup><col /><col className="world-stock-number" /><col className="world-stock-number" /></colgroup>
       <thead><tr>
         <th scope="col">{fieldLabel("name")}</th>
         <th scope="col">{t("world.stockPrice")}</th>
@@ -138,9 +140,15 @@ function Stock({ title, items, context }: { title: string; items: EntityOf<"shop
           {item.notes && <div className="world-stock-notes">{item.notes}</div>}
           {item.hiddenDc != null && <small className="world-chip">{t("world.stockHidden")} {item.hiddenDc}</small>}
         </td>
-        <td>{item.priceCp == null ? "—" : `${item.priceCp} ${t("generate.world.coin")}`}</td>
+        <td>{formatStockPrice(item.priceCp)}</td>
         <td>{item.quantity ?? t("world.stockUnlimited")}</td>
       </tr>)}</tbody>
     </table> : <p className="world-muted">{t("world.stockEmpty")}</p>}
   </section>;
+}
+
+
+function formatStockPrice(copper: number | null) {
+  const { amount, unit } = priceParts(copper);
+  return amount == null ? "?" : `${amount} ${t(`world.priceUnit.${unit}`)}`;
 }

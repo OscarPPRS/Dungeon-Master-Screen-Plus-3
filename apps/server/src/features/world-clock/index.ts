@@ -17,6 +17,7 @@ const CalendarAction = z.discriminatedUnion("action", [
 ]).and(z.object({ version: Version }));
 const ClockAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("adjust"), delta: z.union([z.literal(-1), z.literal(1)]) }),
+  z.object({ action: z.literal("set"), filled: z.number().int().min(0).max(24) }),
   z.object({ action: z.literal("archive") }),
 ]).and(z.object({ version: Version }));
 const NewClock = ClockState.omit({ filled: true }).extend({ id: Id });
@@ -186,7 +187,7 @@ export default (async (app, { db }) => {
       checkVersion(clock, input.version);
       const fields = nextVersion(clock);
       const archive = input.action === "archive";
-      const filled = archive ? clock.filled : clock.filled + input.delta;
+      const filled = input.action === "set" ? input.filled : input.action === "adjust" ? clock.filled + input.delta : clock.filled;
       if (filled < 0 || filled > clock.segments) invalid("Clock progress is outside its segment range");
       const saved = clocks.save({ ...clock, ...fields, filled, deletedAt: archive ? fields.updatedAt : null }, false);
       events.save({

@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { Entity, EntityType } from "@dmsp/shared";
+import { api } from "../../core/api.js";
 import { Icon, IconButton, entityIcon } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { RequestStatus, typeLabel } from "./controls.js";
@@ -28,6 +29,7 @@ export function EntityPicker({ campaignId, value, onChange, types, label = t("wo
   if (types?.length === 1) params.set("type", types[0]!);
   const results = useRequest<Entity[]>(open ? path + "?" + params : null, 0, true, 150);
   const selected = useRequest<Entity>(value ? path + "/" + encodeURIComponent(value) : null);
+  const places = useRequest<Entity[]>(open ? path + "?type=location" : null, 0, true);
   const options = results?.data?.filter(entity => entity.id !== excludeId && (!types || types.includes(entity.type))).sort(byName);
 
   function choose(entity: Entity) {
@@ -36,7 +38,16 @@ export function EntityPicker({ campaignId, value, onChange, types, label = t("wo
     setOpen(false);
   }
 
-  return <div className="world-picker" onBlur={event => {
+  return <div className="world-picker" onDragOver={event => {
+    if (event.dataTransfer.types.includes("application/x-dmsp-world-entry")) event.preventDefault();
+  }} onDrop={event => {
+    event.preventDefault();
+    const id = event.dataTransfer.getData("application/x-dmsp-world-entry");
+    if (!id || id === excludeId) return;
+    void api<Entity>(path + "/" + encodeURIComponent(id)).then(entity => {
+      if (!types || types.includes(entity.type)) choose(entity);
+    }).catch(() => undefined);
+  }} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }}>
     <div className="world-picker-input">
@@ -74,7 +85,7 @@ export function EntityPicker({ campaignId, value, onChange, types, label = t("wo
         {options?.map((entity, index) => <li id={id + "-" + index} role="option" aria-selected={index === active} key={entity.id}
           className={index === active ? "world-highlight" : undefined}
           onMouseDown={event => event.preventDefault()} onClick={() => choose(entity)}>
-          <Icon name={entityIcon(entity.type)} /> {entity.name} <small>{typeLabel(entity.type)}</small>
+          <Icon name={entityIcon(entity.type)} /> {entity.name} <small>{typeLabel(entity.type)} {places?.data?.find(place => place.id === entity.parentId)?.name}</small>
         </li>)}
       </ul>
     </div>}

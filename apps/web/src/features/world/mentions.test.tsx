@@ -42,3 +42,10 @@ describe("Markdown mentions", () => {
     expect(html).toContain('<a href="https://example.com">regular link</a>');
   });
 });
+
+it("links 5e reference tags without interpreting tags inside code", () => {
+  const notes = "Meet a {@creature goblin|MM|lookout}. Keep `{@creature goblin}` verbatim.";
+  const html = renderToStaticMarkup(<Markdown remarkPlugins={[[remarkMentions, "campaign", true]]}>{notes}</Markdown>);
+  expect(html).toContain('<a href="/table/reference?ref=creature%2Fgoblin%7Cmm" class="world-chip">lookout</a>');
+  expect(html).toContain("<code>{@creature goblin}</code>");
+});

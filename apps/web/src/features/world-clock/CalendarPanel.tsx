@@ -1,5 +1,5 @@
 ﻿import { useState, type FormEvent, type ReactNode } from "react";
-import { Badge, Button, useConfirm } from "../../core/ui/index.js";
+import { Badge, Button, DragHandle, Sortable, arrayMove, useConfirm } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { save, useRequest } from "../world/requests.js";
@@ -34,7 +34,7 @@ export function CalendarPanel({ campaignId, compact }: { campaignId: string; com
   }
 
   return <details className={compact ? "world-calendar-compact" : "world-panel"}>
-    <summary><Badge icon="sessions">{calendar?.currentDate ?? t("clock.noDate")}</Badge></summary>
+    <summary><Badge key={calendar?.currentDate} className="anim-pop" icon="sessions">{calendar?.currentDate ?? t("clock.noDate")}</Badge></summary>
     <div className={compact ? "world-stack world-panel world-calendar-popover" : "world-stack"}>
       {calendar?.months && <div className="world-row">
         {[1, 7].map(days => <Button key={days} disabled={mutation.busy}
@@ -92,13 +92,22 @@ function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar 
   initialMonths: Month[] | null; initialDate: WorldDate; busy: boolean;
   cancel: () => void; saveCalendar: (months: Month[], date: WorldDate) => void;
 }) {
-  const [months, setMonths] = useState(initialMonths ?? [{ name: "", days: 30 }]);
+  const [months, setMonths] = useState(() => (initialMonths ?? [{ name: "", days: 30 }])
+    .map(month => ({ ...month, key: crypto.randomUUID() })));
   const [date, setDate] = useState(initialDate);
   function editMonth(index: number, patch: Partial<Month>) {
     setMonths(months.map((month, position) => position === index ? { ...month, ...patch } : month));
   }
-  return <form className="world-stack" onSubmit={submitForm(() => saveCalendar(months, date))}>
-    {months.map((month, index) => <div className="world-row" key={index}>
+  return <form className="world-stack" onSubmit={submitForm(() => saveCalendar(months.map(({ name, days }) => ({ name, days })), date))}>
+    <Sortable items={months} getKey={month => month.key} getLabel={month => month.name || t("clock.month")}
+      disabled={busy} onReorder={(from, to) => {
+        const selected = months[date.month - 1];
+        const next = arrayMove(months, from, to);
+        setMonths(next);
+        if (selected) setDate({ ...date, month: next.indexOf(selected) + 1 });
+      }}
+      renderItem={(month, { index, handle }) => <div className="world-row">
+      <DragHandle {...handle} />
       <Label label={t("clock.monthName")}><input required maxLength={80} value={month.name}
         onChange={event => editMonth(index, { name: event.target.value })} /></Label>
       <NumberField label={t("clock.monthDays")} max={1000} value={month.days} change={days => editMonth(index, { days })} />
@@ -108,8 +117,8 @@ function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar 
         setMonths(next);
         setDate({ ...date, month: selected, day: Math.min(date.day, next[selected - 1]!.days || 1) });
       }}>{t("world.remove")}</button>
-    </div>)}
-    <button type="button" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30 }])}>
+    </div>} />
+    <button type="button" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30, key: crypto.randomUUID() }])}>
       {t("clock.addMonth")}
     </button>
     <div className="world-row">

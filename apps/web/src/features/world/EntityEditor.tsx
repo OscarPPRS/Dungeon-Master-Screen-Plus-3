@@ -5,16 +5,17 @@ import {
 } from "@dmsp/shared";
 import { Link, useBlocker } from "react-router-dom";
 import { api } from "../../core/api.js";
-import { Button, IconButton, useConfirm, useToast } from "../../core/ui/index.js";
+import { Button, Chip, IconButton, useConfirm, useToast } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { errorText as assetErrorText, paths, uploadAsset } from "../map/requests.js";
 import { BodyEditor } from "./BodyEditor.js";
 import { DataFields } from "./DataFields.js";
+import { EntityPortrait } from "./EntityPortrait.js";
 import { EntityPicker } from "./EntityPicker.js";
 import { DrawName } from "./NameCultures.js";
-import { dataFields, fromForm, newEntity, splitLines, toForm } from "./entityForm.js";
+import { dataFields, defaultData, fromForm, isDraftDirty, newEntity, splitLines, toForm } from "./entityForm.js";
 import { Field, MutationError, RequestStatus, fieldLabel, typeLabel, useMutation } from "./controls.js";
-import { conflict, entitiesPath, entityImageUrl, remove, save, useRequest, worldUrl } from "./requests.js";
+import { conflict, entitiesPath, remove, save, useRequest, worldUrl } from "./requests.js";
 
 interface EditorProps {
   campaignId: string;
@@ -35,7 +36,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
   const [tags, setTags] = useState(initial.tags.join("\n"));
   const baseline = toForm(dataFields[initial.type], initial.data);
   const [forms, setForms] = useState(() => ({ [initial.type]: baseline }));
-  const data = forms[type] ?? toForm(dataFields[type], newEntity(campaignId, type).data);
+  const data = forms[type] ?? toForm(dataFields[type], defaultData(type));
   const setData = (fields: Record<string, unknown>) => setForms(previous => ({ ...previous, [type]: fields }));
   const [validation, setValidation] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -49,8 +50,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
   const overwrite = useRef(false);
   const [dialog, confirm] = useConfirm();
   const toast = useToast();
-  const dirty = type !== initial.type || JSON.stringify(draft) !== JSON.stringify(initial)
-    || tags !== initial.tags.join("\n") || JSON.stringify(data) !== JSON.stringify(baseline) || !!imageFile;
+  const dirty = isDraftDirty(initial, draft, type, tags, forms, !!imageFile);
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     !finished.current && (dirty || mutation.busy) &&
     (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
@@ -116,13 +116,38 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
 
   return <article className="world-stack">
     {dialog}
-    <header>
-      {ancestors?.data?.length ? <div className="world-row world-breadcrumb" aria-label={t("world.breadcrumb")}>
-        {[...ancestors.data].reverse().map(place => <Link key={place.id} to={worldUrl(campaignId, place.id)}>{place.name}</Link>)}
-      </div> : null}
-      <h2>{record?.name ?? t("world.newEntity")}</h2>
-      <p className="world-muted">{typeLabel(type)}</p>
-      {typePicker}
+    <header className="world-panel world-entry-header world-editor-header">
+      <div className="world-stack">
+        <input hidden ref={portraitInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif"
+          onChange={event => {
+            if (event.target.files?.[0]) setImageFile(event.target.files[0]);
+            event.target.value = "";
+          }} />
+        <Button className="world-upload" aria-label={t("world.portrait")} disabled={mutation.busy}
+          onClick={() => portraitInput.current?.click()} onDragOver={event => event.preventDefault()} onDrop={event => {
+            event.preventDefault();
+            const file = event.dataTransfer.files[0];
+            if (!mutation.busy && file?.type.startsWith("image/")) setImageFile(file);
+          }}>
+          {imagePreview ? <img className="world-image" alt={t("world.portrait")} src={imagePreview} /> :
+            <EntityPortrait entity={{ ...draft, type } as Entity} />}
+        </Button>
+        {(imageFile || draft.imageAssetId) && <IconButton icon="close" label={t("world.removePortrait")}
+          disabled={mutation.busy} onClick={() => {
+            setImageFile(null);
+            setDraft(previous => ({ ...previous, imageAssetId: null }));
+          }} />}
+      </div>
+      <div className="world-entry-title">
+        {ancestors?.data?.length ? <nav className="world-ancestry" aria-label={t("world.breadcrumb")}>
+          <ol>{[...ancestors.data].reverse().map(place => <li key={place.id}>
+            <Link to={worldUrl(campaignId, place.id)}>{place.name}</Link>
+          </li>)}</ol>
+        </nav> : null}
+        <h2>{record?.name ?? t("world.newEntity")}</h2>
+        <Chip entity={type}>{typeLabel(type)}</Chip>
+        {typePicker}
+      </div>
     </header>
     <form ref={form} className="world-stack" onKeyDown={event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
@@ -176,7 +201,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
       });
     }}>
       <div ref={feedback} className={(mutation.error || validation) ? "world-editor-feedback world-panel" : undefined}>
-        {validation && <p className="world-validation" role="alert">{validation}</p>}
+        {validation && <p id="world-entry-validation" className="world-validation" role="alert">{validation}</p>}
         <MutationError error={mutation.error} reload={reload} />
         {conflict(mutation.error) && detailPath && <Button onClick={() => {
           overwrite.current = true;
@@ -187,7 +212,12 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
       <fieldset disabled={mutation.busy} className="world-stack world-plain">
         <section className="world-panel world-stack">
           <div className="world-fields">
-            <Field name="name"><input autoFocus required value={draft.name} onChange={event => setDraft(previous => ({ ...previous, name: event.target.value }))} /></Field>
+            <div className="world-name-edit">
+              <Field name="name"><input autoFocus required value={draft.name} onChange={event => setDraft(previous => ({ ...previous, name: event.target.value }))} /></Field>
+              {type === "npc" && <DrawName compact campaignId={campaignId} cultures={cultures} refresh={refreshCultures}
+                defaultCultureId={parentZone?.data?.nameCultureId}
+                onDraw={name => setDraft(previous => ({ ...previous, name }))} />}
+            </div>
             <div className="world-field">
               <span>{t(type === "location" ? "world.field.parentId" : "world.currentLocation")}</span>
               <EntityPicker campaignId={campaignId} label={t(type === "location" ? "world.field.parentId" : "world.currentLocation")} value={draft.parentId}
@@ -195,33 +225,9 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
             </div>
             <Field name="summary"><textarea rows={3} value={draft.summary} onChange={event => setDraft(previous => ({ ...previous, summary: event.target.value }))} /></Field>
             <Field name="tags"><textarea rows={3} value={tags} onChange={event => setTags(event.target.value)} /></Field>
-            <div className="world-field">
-              <input hidden ref={portraitInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif"
-                onChange={event => {
-                  if (event.target.files?.[0]) setImageFile(event.target.files[0]);
-                  event.target.value = "";
-                }} />
-              <Button icon="user" onClick={() => portraitInput.current?.click()} onDragOver={event => event.preventDefault()}
-                onDrop={event => {
-                  event.preventDefault();
-                  const file = event.dataTransfer.files[0];
-                  if (file?.type.startsWith("image/")) setImageFile(file);
-                }}>{t("world.portrait")}</Button>
-            </div>
           </div>
-          {(imageFile || draft.imageAssetId) && <div className="world-stack">
-            {(imagePreview || draft.imageAssetId) && <img className="world-image" alt={draft.name || t("world.portrait")}
-              src={imagePreview ?? entityImageUrl(campaignId, draft.imageAssetId!)} />}
-            <button type="button" onClick={() => {
-              setImageFile(null);
-              setDraft(previous => ({ ...previous, imageAssetId: null }));
-            }}>{t("world.removePortrait")}</button>
-          </div>}
-          {type === "npc" && <DrawName campaignId={campaignId} cultures={cultures} refresh={refreshCultures}
-            defaultCultureId={parentZone?.data?.nameCultureId}
-            onDraw={name => setDraft(previous => ({ ...previous, name }))} />}
         </section>
-        <section className="world-panel world-stack">
+        <section className="world-panel world-stack" aria-describedby={validation ? "world-entry-validation" : undefined}>
           <h3>{t("world.details")}</h3>
           {type === "location" && (savedZone?.error || parentZone?.error) &&
             <p role="alert">{savedZone?.error ?? parentZone?.error}</p>}
@@ -232,7 +238,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
         <div className="world-row world-editor-actions">
           <Button type="submit" variant="primary" disabled={!draft.name.trim()}>{t("world.save")}</Button>
           {onCancel && <Button onClick={() => void cancel()}>{t("world.cancel")}</Button>}
-          {record && detailPath && onDelete && <IconButton icon="delete" label={t("world.deleteEntity")} onClick={async () => {
+          {record && detailPath && onDelete && <IconButton className="world-delete-entry" icon="delete" label={t("world.deleteEntity")} onClick={async () => {
             if (!await confirm({ title: t("world.confirmDelete"), message: record.name, tone: "danger",
               confirmLabel: t("world.deleteEntity") })) return;
             void mutation.run(async () => {

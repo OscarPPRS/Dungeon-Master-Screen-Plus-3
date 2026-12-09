@@ -1,6 +1,7 @@
 ﻿import { useState } from "react";
 import { ROUTES, type Page } from "@dmsp/shared";
-import { t } from "../../core/i18n.js";
+import { Icon } from "../../core/ui/index.js";
+import { getLanguage, t } from "../../core/i18n.js";
 import { RequestStatus } from "../world/controls.js";
 import { useRequest } from "../world/requests.js";
 
@@ -33,7 +34,7 @@ function HistoryPage({ path, cursor }: { path: string; cursor?: string }) {
   const page = result?.data;
   return <>
     <RequestStatus result={result} />
-    {page && (page.items.length ? <ul>
+    {page && (page.items.length ? <ul className="world-timeline">
       {page.items.map(event => <li key={event.id}>
         <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString()}</time>
         {" · "}{t(`clock.${event.kind}`)}{" · "}
@@ -44,4 +45,13 @@ function HistoryPage({ path, cursor }: { path: string; cursor?: string }) {
     {page?.nextCursor && (older ? <HistoryPage path={path} cursor={page.nextCursor} />
       : <button type="button" onClick={() => setOlder(true)}>{t("clock.more")}</button>)}
   </>;
+}
+
+
+function relativeTime(timestamp: string) {
+  const seconds = (Date.parse(timestamp) - Date.now()) / 1000;
+  const formatter = new Intl.RelativeTimeFormat(getLanguage(), { numeric: "auto" });
+  if (Math.abs(seconds) >= 86400) return formatter.format(Math.round(seconds / 86400), "day");
+  if (Math.abs(seconds) >= 3600) return formatter.format(Math.round(seconds / 3600), "hour");
+  return formatter.format(Math.round(seconds / 60), "minute");
 }

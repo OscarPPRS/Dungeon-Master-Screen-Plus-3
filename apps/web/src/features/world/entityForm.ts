@@ -107,3 +107,20 @@ export function newEntity(campaignId: string, type: EntityType): Entity {
   return { ...newSyncFields(), campaignId, type, name: "", body: "", summary: "", tags: [], parentId: null,
     imageAssetId: null, data: defaultData(type) } as Entity;
 }
+
+export const coinUnits = { cp: 1, sp: 10, gp: 100 } as const;
+
+export function priceParts(copper: number | null) {
+  const unit: keyof typeof coinUnits = copper && copper % coinUnits.gp === 0 ? "gp"
+    : copper && copper % coinUnits.sp === 0 ? "sp" : "cp";
+  return { unit, amount: copper == null ? null : copper / coinUnits[unit] };
+}
+
+export function isDraftDirty(initial: Entity, draft: Entity, type: EntityType, tags: string,
+  forms: Partial<Record<EntityType, FormData>>, hasImage: boolean) {
+  return hasImage || type !== initial.type || JSON.stringify(draft) !== JSON.stringify(initial)
+    || tags !== initial.tags.join("\n") || (Object.keys(forms) as EntityType[]).some(formType => {
+      const expected = toForm(dataFields[formType], formType === initial.type ? initial.data : defaultData(formType));
+      return JSON.stringify(forms[formType]) !== JSON.stringify(expected);
+    });
+}
