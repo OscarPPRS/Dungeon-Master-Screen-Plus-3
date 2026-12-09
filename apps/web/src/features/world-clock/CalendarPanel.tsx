@@ -1,4 +1,5 @@
 ﻿import { useState, type FormEvent, type ReactNode } from "react";
+import { Badge, Button, DragHandle, Sortable, arrayMove, useConfirm } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { save, useRequest } from "../world/requests.js";
@@ -15,7 +16,7 @@ type CalendarAction =
 
 const firstDay = { year: 1, month: 1, day: 1 };
 
-export function CalendarPanel({ campaignId }: { campaignId: string }) {
+export function CalendarPanel({ campaignId, compact }: { campaignId: string; compact?: boolean }) {
   const base = worldClockPath(campaignId);
   const path = base + "/calendar";
   const [revision, setRevision] = useState(0);
@@ -32,9 +33,14 @@ export function CalendarPanel({ campaignId }: { campaignId: string }) {
     });
   }
 
-  return <details className="world-panel">
-    <summary>{t("clock.calendar")}{" · "}{calendar?.currentDate ?? t("clock.noDate")}</summary>
-    <div className="world-stack">
+  return <details className={compact ? "world-calendar-compact" : "world-panel"}>
+    <summary><Badge key={calendar?.currentDate} className="anim-pop" icon="sessions">{calendar?.currentDate ?? t("clock.noDate")}</Badge></summary>
+    <div className={compact ? "world-stack world-panel world-calendar-popover" : "world-stack"}>
+      {calendar?.months && <div className="world-row">
+        {[1, 7].map(days => <Button key={days} disabled={mutation.busy}
+          aria-label={t("clock.advance") + " " + days + " " + t("clock.days")}
+          onClick={() => submit({ action: "advance", days })}>+{days}</Button>)}
+      </div>}
       <RequestStatus result={result} />
       <MutationError error={mutation.error} reload={refresh} />
       {calendar && <CalendarForms key={calendar.version + ":" + revision} calendar={calendar} busy={mutation.busy} submit={submit} />}
@@ -46,6 +52,7 @@ export function CalendarPanel({ campaignId }: { campaignId: string }) {
 function CalendarForms({ calendar, busy, submit }: {
   calendar: Calendar; busy: boolean; submit: (action: CalendarAction) => void;
 }) {
+  const [dialog, confirm] = useConfirm();
   const [configure, setConfigure] = useState(false);
   const [freeDate, setFreeDate] = useState(calendar.currentDate ?? "");
   const [days, setDays] = useState(1);
@@ -55,27 +62,28 @@ function CalendarForms({ calendar, busy, submit }: {
     cancel={() => setConfigure(false)} saveCalendar={(months, date) => submit({ action: "configure", months, date })} />;
 
   return <>
+    {dialog}
     {calendar.months ? <>
       <form className="world-row" onSubmit={submitForm(() => submit({ action: "advance", days }))}>
         <NumberField label={t("clock.days")} value={days} change={setDays} max={1000000} />
-        <button disabled={busy}>{t("clock.advance")}</button>
+        <Button type="submit" variant="primary" disabled={busy}>{t("clock.advance")}</Button>
       </form>
       <form className="world-row" onSubmit={submitForm(() => submit({ action: "set_date", date }))}>
         <DateFields months={calendar.months} date={date} change={setDate} />
-        <button disabled={busy}>{t("clock.setDate")}</button>
+        <Button type="submit" variant="primary" disabled={busy}>{t("clock.setDate")}</Button>
       </form>
     </> : <form className="world-row" onSubmit={submitForm(() => submit({ action: "free_date", date: freeDate }))}>
       <Label label={t("clock.freeDate")}><input maxLength={240} value={freeDate}
         onChange={event => setFreeDate(event.target.value)} /></Label>
-      <button disabled={busy}>{t("clock.setDate")}</button>
+      <Button type="submit" variant="primary" disabled={busy}>{t("clock.setDate")}</Button>
     </form>}
     <div className="world-row">
-      <button type="button" disabled={busy} onClick={() => setConfigure(true)}>
+      <Button disabled={busy} onClick={() => setConfigure(true)}>
         {t(calendar.months ? "clock.editCalendar" : "clock.useCalendar")}
-      </button>
-      {calendar.months && <button type="button" disabled={busy} onClick={() => {
-        if (window.confirm(t("clock.switchFree"))) submit({ action: "free_date", date: calendar.currentDate ?? "" });
-      }}>{t("clock.useFree")}</button>}
+      </Button>
+      {calendar.months && <Button disabled={busy} onClick={async () => {
+        if (await confirm({ title: t("clock.switchFree"), tone: "danger" })) submit({ action: "free_date", date: calendar.currentDate ?? "" });
+      }}>{t("clock.useFree")}</Button>}
     </div>
   </>;
 }
@@ -84,30 +92,39 @@ function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar 
   initialMonths: Month[] | null; initialDate: WorldDate; busy: boolean;
   cancel: () => void; saveCalendar: (months: Month[], date: WorldDate) => void;
 }) {
-  const [months, setMonths] = useState(initialMonths ?? [{ name: "", days: 30 }]);
+  const [months, setMonths] = useState(() => (initialMonths ?? [{ name: "", days: 30 }])
+    .map(month => ({ ...month, key: crypto.randomUUID() })));
   const [date, setDate] = useState(initialDate);
   function editMonth(index: number, patch: Partial<Month>) {
     setMonths(months.map((month, position) => position === index ? { ...month, ...patch } : month));
   }
-  return <form className="world-stack" onSubmit={submitForm(() => saveCalendar(months, date))}>
-    {months.map((month, index) => <div className="world-row" key={index}>
+  return <form className="world-stack" onSubmit={submitForm(() => saveCalendar(months.map(({ name, days }) => ({ name, days })), date))}>
+    <Sortable items={months} getKey={month => month.key} getLabel={month => month.name || t("clock.month")}
+      disabled={busy} onReorder={(from, to) => {
+        const selected = months[date.month - 1];
+        const next = arrayMove(months, from, to);
+        setMonths(next);
+        if (selected) setDate({ ...date, month: next.indexOf(selected) + 1 });
+      }}
+      renderItem={(month, { index, handle }) => <div className="world-row">
+      <DragHandle {...handle} />
       <Label label={t("clock.monthName")}><input required maxLength={80} value={month.name}
         onChange={event => editMonth(index, { name: event.target.value })} /></Label>
       <NumberField label={t("clock.monthDays")} max={1000} value={month.days} change={days => editMonth(index, { days })} />
-      <button type="button" disabled={busy || months.length === 1} onClick={() => {
+      <Button disabled={busy || months.length === 1} onClick={() => {
         const next = months.filter((_, position) => position !== index);
         const selected = Math.min(next.length, date.month - Number(index + 1 < date.month));
         setMonths(next);
         setDate({ ...date, month: selected, day: Math.min(date.day, next[selected - 1]!.days || 1) });
-      }}>{t("world.remove")}</button>
-    </div>)}
-    <button type="button" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30 }])}>
+      }}>{t("world.remove")}</Button>
+    </div>} />
+    <Button icon="plus" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30, key: crypto.randomUUID() }])}>
       {t("clock.addMonth")}
-    </button>
+    </Button>
     <div className="world-row">
       <DateFields months={months} date={date} change={setDate} />
-      <button disabled={busy}>{t("world.save")}</button>
-      <button type="button" disabled={busy} onClick={cancel}>{t("world.cancel")}</button>
+      <Button type="submit" variant="primary" disabled={busy}>{t("world.save")}</Button>
+      <Button disabled={busy} onClick={cancel}>{t("world.cancel")}</Button>
     </div>
   </form>;
 }

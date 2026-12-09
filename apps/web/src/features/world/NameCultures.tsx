@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { newSyncFields, type NameCulture } from "@dmsp/shared";
+import { Badge, Button, Card, CardGrid, Chip, IconButton, useConfirm } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { Field, MutationError, useMutation } from "./controls.js";
 import { CultureSelect } from "./DataFields.js";
-import { splitLines } from "./entityForm.js";
+import { nameCandidates, splitLines } from "./entityForm.js";
 import { culturesPath, remove, save } from "./requests.js";
 
 interface CultureProps {
@@ -16,17 +17,34 @@ export function NameCultures({ campaignId, cultures, refresh }: CultureProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [drawn, setDrawn] = useState("");
   const record = cultures.find(culture => culture.id === selected);
-  return <section className="world-panel">
+  function select(id: string | null) {
+    setSelected(id);
+    setDrawn("");
+  }
+
+  return <section className="world-panel world-stack">
     <h2>{t("world.cultures")}</h2>
-    <p>{t("world.cultureHelp")}</p>
-    <CultureSelect value={selected} cultures={cultures} emptyLabel={t("world.newCulture")}
-      onChange={id => { setSelected(id); setDrawn(""); }} />
-    <CultureEditor key={record ? record.id + ":" + record.version : "new"} {...{ campaignId, record, refresh }}
-      onSaved={culture => setSelected(culture.id)} onDeleted={() => { setSelected(null); setDrawn(""); }} />
-    {record && <div key={record.id} className="world-stack">
-      <DrawName campaignId={campaignId} cultures={cultures} refresh={refresh} defaultCultureId={record.id} onDraw={setDrawn} />
-      {drawn && <output>{drawn}</output>}
-    </div>}
+    <div className="world-columns">
+      <div className="world-stack">
+        <Button icon="plus" onClick={() => select(null)}>{t("world.newCulture")}</Button>
+        <CardGrid as="ul" view="list">{cultures.map(culture => {
+          const lists = Object.values(culture.lists);
+          return <Card as="li" key={culture.id} icon="users" selected={selected === culture.id}
+            title={<Button onClick={() => select(culture.id)}>{culture.name}</Button>}
+            meta={<><Badge>{t("world.listCount").replace("{number}", String(lists.length))}</Badge>
+              <Badge>{t("world.usedCount").replace("{used}", String(culture.used.length))
+                .replace("{total}", String(new Set(lists.flat()).size))}</Badge></>} />;
+        })}</CardGrid>
+      </div>
+      <div className="world-stack">
+        <CultureEditor key={record ? record.id + ":" + record.version : "new"} {...{ campaignId, record, refresh }}
+          onSaved={culture => select(culture.id)} onDeleted={() => select(null)} />
+        {record && <div key={record.id} className="world-stack">
+          <DrawName campaignId={campaignId} cultures={cultures} refresh={refresh} defaultCultureId={record.id} onDraw={setDrawn} />
+          {drawn && <output>{drawn}</output>}
+        </div>}
+      </div>
+    </div>
   </section>;
 }
 
@@ -34,6 +52,7 @@ function CultureEditor({ campaignId, record, refresh, onSaved, onDeleted }: {
   campaignId: string; record?: NameCulture | undefined; refresh: () => void; onSaved: (culture: NameCulture) => void; onDeleted: () => void;
 }) {
   const [name, setName] = useState(record?.name ?? "");
+  const [dialog, confirm] = useConfirm();
   const [lists, setLists] = useState(() => Object.entries(record?.lists ?? {}).map(([title, names]) => ({
     title, names: names.join("\n"),
   })));
@@ -53,6 +72,7 @@ function CultureEditor({ campaignId, record, refresh, onSaved, onDeleted }: {
       refresh();
     });
   }}>
+    {dialog}
     <h3>{t(record ? "world.editCulture" : "world.newCulture")}</h3>
     <fieldset disabled={mutation.busy} className="world-stack world-plain">
       <Field name="name"><input required value={name} onChange={event => setName(event.target.value)} /></Field>
@@ -67,42 +87,47 @@ function CultureEditor({ campaignId, record, refresh, onSaved, onDeleted }: {
         }} /></Field>
         <ul className="world-name-preview">
           {splitLines(list.names).map((value, i) => <li key={i}>
-            {record?.used.includes(value) ? <s>{value}</s> : value}
+            <Chip>{record?.used.includes(value) ? <s>{value}</s> : value}</Chip>
           </li>)}
         </ul>
-        <button type="button" onClick={() => setLists(lists.filter((_, i) => i !== index))}>{t("world.remove")}</button>
+        <Button variant="ghost" icon="delete" onClick={() => setLists(lists.filter((_, i) => i !== index))}>{t("world.remove")}</Button>
       </fieldset>)}
       {!!lists.length && new Set(lists.map(list => list.title.trim())).size !== lists.length &&
         <p role="alert">{t("world.uniqueLists")}</p>}
       <div className="world-row">
-        <button type="button" onClick={() => setLists([...lists, { title: "", names: "" }])}>{t("world.addList")}</button>
-        <button disabled={!valid}>{t("world.save")}</button>
-        {record && <button type="button" onClick={() => {
-          if (!window.confirm(t("world.confirmDeleteCulture") + "\n\n" + record.name)) return;
+        <Button icon="plus" onClick={() => setLists([...lists, { title: "", names: "" }])}>{t("world.addList")}</Button>
+        <Button type="submit" variant="primary" disabled={!valid}>{t("world.save")}</Button>
+        {record && <Button variant="danger" icon="delete" onClick={async () => {
+          if (!await confirm({ title: t("world.confirmDeleteCulture"), message: record.name, tone: "danger", confirmLabel: t("world.deleteCulture") })) return;
           void mutation.run(async () => {
             await remove(culturesPath(campaignId) + "/" + record.id, record.version);
             onDeleted();
             refresh();
           });
-        }}>{t("world.deleteCulture")}</button>}
+        }}>{t("world.deleteCulture")}</Button>}
       </div>
     </fieldset>
     <MutationError error={mutation.error} reload={refresh} />
   </form>;
 }
 
-export function DrawName({ campaignId, cultures, refresh, onDraw, defaultCultureId }: CultureProps & {
+export function DrawName({ campaignId, cultures, refresh, onDraw, defaultCultureId, compact }: CultureProps & {
+  compact?: boolean;
   onDraw: (name: string) => void; defaultCultureId?: string | null | undefined;
 }) {
   const [choice, setCultureId] = useState<string | null>();
   const cultureId = choice === undefined ? defaultCultureId ?? null : choice;
   const [list, setList] = useState("");
+  const [open, setOpen] = useState(!compact);
+  const [candidates, setCandidates] = useState<{ cultureId: string; list: string; names: string[] }>();
   const culture = cultures.find(entry => entry.id === cultureId);
   const lists = Object.keys(culture?.lists ?? {});
   const selected = lists.includes(list) ? list : lists[0];
   const mutation = useMutation();
 
-  return <fieldset className="world-line" disabled={mutation.busy}>
+  return <>
+    {compact && <IconButton icon="dice" label={t("world.drawName")} pressed={open} onClick={() => setOpen(!open)} />}
+    {open && <fieldset className="world-line" disabled={mutation.busy}>
     <legend>{t("world.drawName")}</legend>
     {cultures.length ? <div className="world-row">
       <CultureSelect cultures={cultures} value={cultureId} onChange={id => { setCultureId(id); setList(""); }} />
@@ -110,16 +135,21 @@ export function DrawName({ campaignId, cultures, refresh, onDraw, defaultCulture
         {!lists.length && <option value="">{t("world.none")}</option>}
         {lists.map(title => <option key={title} value={title}>{title}</option>)}
       </select></Field>
-      <button type="button" disabled={!selected || !culture} onClick={() => {
+      <Button disabled={!selected || !culture} onClick={() => {
         if (!selected || !culture) return;
-        void mutation.run(async () => {
-          const result = await save<{ name: string }>(culturesPath(campaignId) + "/" + culture.id + "/draw", { list: selected });
-          onDraw(result.name);
-          refresh();
-        });
-      }}>{t("world.drawName")}</button>
+        setCandidates({ cultureId: culture.id, list: selected, names: nameCandidates(culture, selected) });
+      }}>{t("world.drawName")}</Button>
     </div> : <p>{t("world.noCultures")}</p>}
-    <small>{t("world.drawHint")}</small>
+    {candidates?.cultureId === cultureId && candidates.list === selected &&
+      <div className="world-row">{candidates.names.length ? candidates.names.map(name =>
+        <Button key={name} onClick={() => void mutation.run(async () => {
+          await save(culturesPath(campaignId) + "/" + candidates.cultureId + "/draw", { list: candidates.list, name });
+          onDraw(name);
+          setCandidates(undefined);
+          if (compact) setOpen(false);
+          refresh();
+        })}>{name}</Button>) : <p>{t("world.exhausted")}</p>}</div>}
     <MutationError error={mutation.error} />
-  </fieldset>;
+    </fieldset>}
+  </>;
 }

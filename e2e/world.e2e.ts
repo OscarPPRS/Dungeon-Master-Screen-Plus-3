@@ -144,7 +144,7 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 768, height: 1024
     await expect(page.getByRole("heading", { name: shop.name })).toBeVisible();
     await expect(page.getByText("copper key", { exact: true })).toBeVisible();
     const stock = page.getByRole("row").filter({ hasText: "Longsword" });
-    await expect(stock.getByRole("cell", { name: "1500 cp" })).toBeVisible();
+    await expect(stock.getByRole("cell", { name: "15 gp" })).toBeVisible();
     await expect(stock.getByRole("cell", { name: "2", exact: true })).toBeVisible();
     const item = stock.getByRole("link", { name: "Longsword" });
     if (viewport.width > viewport.height) await item.tap();
@@ -247,6 +247,7 @@ test("World shares the directory and shop reader while PC requires explicit edit
   await reader.getByRole("button", { name: "Edit entry" }).click();
   await reader.getByRole("textbox", { name: "Name", exact: true }).first().fill("Changed draft");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
   await expect(reader.getByRole("heading", { name: shop.name })).toBeVisible();
   await reader.getByRole("button", { name: "Edit entry" }).click();
   await reader.getByRole("textbox", { name: "Name", exact: true }).first().fill("Firefly Tavern");
@@ -265,17 +266,21 @@ test("World shares the directory and shop reader while PC requires explicit edit
   await expect(reader.getByRole("button", { name: "Edit entry" })).toHaveCount(0);
   await reader.getByRole("link", { name: "the innkeeper" }).click();
   await expect(reader.getByRole("heading", { name: owner.name })).toBeVisible();
-  await expect(reader.getByRole("link", { name: /Firefly Tavern/ })).toBeVisible();
+  await expect(reader.getByRole("link", { name: "Firefly Tavern", exact: true })).toBeVisible();
+  await expect(reader.getByRole("link", { name: /^Firefly Tavern Shop/ })).toBeVisible();
 
   await page.goto(`/manage/world/${shop.id}?campaign=${campaign.id}`);
   await reader.getByRole("button", { name: "Edit entry" }).click();
+  await reader.getByLabel("Actions").click();
   const deleteEntry = reader.getByRole("button", { name: "Delete entry" });
-  page.once("dialog", dialog => dialog.dismiss());
   await deleteEntry.click();
-  await expect(deleteEntry).toBeVisible();
+  const confirm = page.getByRole("dialog");
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toHaveCount(0);
   expect((await send<Entity>(scope + "/entities/" + shop.id)).name).toBe("Firefly Tavern");
-  page.once("dialog", dialog => dialog.accept());
+  await reader.getByLabel("Actions").click();
   await deleteEntry.click();
+  await confirm.getByRole("button", { name: "Delete entry" }).click();
   await expect(page.getByText("Firefly Tavern", { exact: true })).toHaveCount(0);
   await send(scope + "/entities/" + shop.id, "GET", undefined, 404);
 });

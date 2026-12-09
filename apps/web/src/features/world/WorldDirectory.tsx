@@ -1,10 +1,12 @@
 import { useState } from "react";
 import type { Entity, EntityType } from "@dmsp/shared";
 import { Link } from "react-router-dom";
+import { readStored, writeStored } from "../../core/ui/theme.js";
 import { t } from "../../core/i18n.js";
+import { Button, Card, CardGrid, Chip, Icon, ViewToggle, entityIcon, useToast, useViewMode } from "../../core/ui/index.js";
 import { RequestStatus, typeGroup, typeLabel, typeOrder } from "./controls.js";
 import { EntityPortrait } from "./EntityPortrait.js";
-import { entitiesPath, sortedByName, useRequest, worldUrl } from "./requests.js";
+import { entitiesPath, errorText, save, sortedByName, useRequest, worldUrl } from "./requests.js";
 
 interface DirectoryProps {
   campaignId: string;
@@ -12,81 +14,153 @@ interface DirectoryProps {
   revision?: number;
   table?: boolean;
   onCreate?: (type: EntityType) => void;
-  onNavigate?: () => void;
+  onMove?: () => void;
 }
 
-export function WorldDirectory({ campaignId, current, revision, table, onCreate, onNavigate }: DirectoryProps) {
-  const [type, setType] = useState<EntityType | "">("");
-  const [search, setSearch] = useState("");
+export const worldDragType = "application/x-dmsp-world-entry";
+
+export function WorldDirectory({ campaignId, current, revision, table, onCreate, onMove }: DirectoryProps) {
+  const storage = "dmsp.world.filter." + campaignId;
+  const [type, setType] = useState<EntityType | "">(() =>
+    typeOrder.find(option => option === readStored(storage)) ?? "");
+  const [search, setSearch] = useState(() => readStored(storage + ".search") ?? "");
+  const [view, setView] = useViewMode(table ? "world.tableDirectory" : "world.directory", "list");
+  const [grouped, setGrouped] = useState(() => readStored(storage + ".grouped") === "yes");
+  const [dropTarget, setDropTarget] = useState<string>();
+  const toast = useToast();
   const path = entitiesPath(campaignId);
-  const term = search.trim();
-  const params = new URLSearchParams();
-  if (type) params.set("type", type);
-  if (term) params.set("q", term);
-  const locationPath = path + "?type=location";
-  const listPath = params.size ? path + "?" + params : path;
-  const locations = useRequest<Entity[]>(locationPath, revision, true);
-  const filtered = useRequest<Entity[]>(listPath === locationPath ? null : listPath, revision, true, term ? 180 : 0);
-  const list = listPath === locationPath ? locations : filtered;
-  const places = new Map(locations?.data?.map(place => [place.id, place.name]));
+  const list = useRequest<Entity[]>(path, revision, true, 0, true);
+  const params = new URLSearchParams({ q: search.trim() });
+  const result = useRequest<Entity[]>(search.trim() ? path + "?" + params : null, revision, true, 150);
+  const items = (search.trim() ? result : list)?.data;
+  const entries = sortedByName(items?.filter(entity => !type || entity.type === type) ?? []);
+  const all = sortedByName(list?.data ?? []);
+  const byId = new Map(all.map(entry => [entry.id, entry]));
+  const visible = new Set(entries.map(entry => entry.id));
+  const groups = new Map<string | null, Entity[]>();
+
+  for (const entity of entries) {
+    for (let parent = entity.parentId; parent && !visible.has(parent); parent = byId.get(parent)?.parentId ?? null) {
+      visible.add(parent);
+    }
+  }
+  for (const entity of all) {
+    if (!visible.has(entity.id)) continue;
+    const parent = entity.parentId && byId.has(entity.parentId) ? entity.parentId : null;
+    const siblings = groups.get(parent) ?? [];
+    siblings.push(entity);
+    groups.set(parent, siblings);
+  }
+
+  function link(entity: Entity, card = false) {
+    return <Link to={worldUrl(campaignId, entity.id, table)} className={card ? "ui-card-link" : undefined}
+      aria-current={entity.id === current ? "page" : undefined} draggable={!table}
+      onDragEnd={() => setDropTarget(undefined)} onDragStart={table ? undefined : event => {
+        event.dataTransfer.setData(worldDragType, entity.id);
+        event.dataTransfer.effectAllowed = "copyMove";
+      }}>{entity.name}</Link>;
+  }
+
+  async function move(entry: Entity, target: Entity) {
+    if (entry.id === target.id || entry.parentId === target.id) return;
+    try {
+      const entryPath = path + "/" + entry.id;
+      const updated = await save<Entity>(entryPath, { ...entry, parentId: target.id }, true);
+      onMove?.();
+      toast.success(t("world.moved").replace("{entry}", entry.name).replace("{place}", target.name), {
+        action: { label: t("world.undoMove"), onClick: async () => {
+          try {
+            await save(entryPath, { ...updated, parentId: entry.parentId }, true);
+            onMove?.();
+          } catch (error) {
+            toast.error(errorText(error));
+          }
+        } },
+      });
+    } catch (error) {
+      toast.error(errorText(error));
+    }
+  }
+
+  function branch(parent: string | null) {
+    return <ul className="world-tree">{groups.get(parent)?.map(entity => {
+      const children = groups.get(entity.id);
+      const content = <><Icon name={entityIcon(entity.type)} />{link(entity)}
+        {entity.type === "location" && <small>{children?.length ?? 0}</small>}</>;
+      return <li key={entity.id} className={dropTarget === entity.id ? "world-drop-target" : undefined}
+        onDragOver={onMove && entity.type === "location" ? event => {
+          if (!event.dataTransfer.types.includes(worldDragType)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setDropTarget(entity.id);
+        } : undefined}
+        onDragLeave={event => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(undefined);
+        }}
+        onDrop={onMove && entity.type === "location" ? event => {
+          event.preventDefault();
+          event.stopPropagation();
+          setDropTarget(undefined);
+          const entry = byId.get(event.dataTransfer.getData(worldDragType));
+          if (entry) void move(entry, entity);
+        } : undefined}>
+        {children ? <details open><summary>{content}</summary>{branch(entity.id)}</details>
+          : <div className="world-tree-row">{content}</div>}
+      </li>;
+    })}</ul>;
+  }
+
+  function cards(entries: Entity[]) {
+    return <CardGrid as="ul" view={view} min="10rem" className="world-directory-cards">{entries.map(entity => <Card
+      key={entity.id} as="li" entity={entity.type} interactive selected={current === entity.id}
+      icon={entityIcon(entity.type)} media={entity.imageAssetId && <EntityPortrait entity={entity} thumbnail />}
+      title={link(entity, true)} meta={entity.parentId ? byId.get(entity.parentId)?.name : typeLabel(entity.type)}
+    />)}</CardGrid>;
+  }
+
+  function chooseType(value: EntityType | "") {
+    setType(value);
+    writeStored(storage, value);
+  }
 
   return <section className="world-panel world-browser" aria-label={t("world.reader.directory")}>
     <header className="world-directory-heading">
       <h2>{t("world.reader.directory")}</h2>
-      {onCreate && <button className="world-primary" type="button" onClick={() => onCreate(type || "location")}>
-        {t("world.newEntity")}
-      </button>}
+      {onCreate && <div className="world-row world-new-entry">
+        <Button type="button" variant="primary" icon="plus" onClick={() => onCreate(type || "location")}>{t("world.newEntity")}</Button>
+        <details className="world-overflow">
+          <summary aria-label={t("world.type")}><Icon name="chevron-down" /></summary>
+          <div className="world-panel world-stack world-type-menu">
+            {typeOrder.map(option => <Button key={option} icon={entityIcon(option)} onClick={() => onCreate(option)}>{typeLabel(option)}</Button>)}
+          </div>
+        </details>
+      </div>}
     </header>
     <input aria-label={t("world.search")} placeholder={t("world.search")} type="search" value={search}
-      onChange={event => setSearch(event.target.value)} />
-    <div className="world-row world-tabs" role="group" aria-label={t("world.filter")}>
-      <button aria-pressed={type === ""} onClick={() => setType("")}>{t("world.all")}</button>
-      {typeOrder.map(option => <button key={option} aria-pressed={type === option} onClick={() => setType(option)}>
-        {typeGroup(option)}
-      </button>)}
+      onChange={event => { setSearch(event.target.value); writeStored(storage + ".search", event.target.value); }} />
+    <div className="world-type-strip" role="group" aria-label={t("world.filter")}>
+      <Chip selected={type === ""} onClick={() => chooseType("")}>{t("world.all")}</Chip>
+      {typeOrder.map(option => <Chip key={option} entity={option} selected={type === option} onClick={() => chooseType(option)}>
+        <span aria-label={typeGroup(option)}><span className="world-filter-label">{typeGroup(option)}</span><span aria-hidden="true"> {all.filter(entry => entry.type === option).length}</span></span>
+      </Chip>)}
     </div>
-    <RequestStatus result={list} empty={!list?.data?.length} />
-    {!!list?.data?.length && <ul className="world-links world-entity-list">{sortedByName(list.data).map(entity => {
-      const location = entity.parentId ? places.get(entity.parentId) : undefined;
-      return <li key={entity.id}>
-        <Link to={worldUrl(campaignId, entity.id, table)} aria-current={entity.id === current ? "page" : undefined}
-          onClick={onNavigate}>
-          <EntityPortrait entity={entity} thumbnail />
-          <span className="world-directory-label">
-            <strong>{entity.name}</strong>
-            <small>{typeLabel(entity.type)}{location && " · " + location}</small>
-          </span>
-        </Link>
-      </li>;
-    })}</ul>}
-    <details className="world-place-tree">
-      <summary>{t("world.placeTree")}</summary>
-      <RequestStatus result={locations} empty={!locations?.data?.length} />
-      {!!locations?.data?.length && <PlaceTree campaignId={campaignId} places={locations.data} current={current}
-        table={table} onNavigate={onNavigate} />}
-    </details>
-  </section>;
-}
+    <div className="world-row">
+      <ViewToggle value={view} onChange={setView} options={["list", "cards"]} />
+      <Button icon="tree" aria-pressed={view === "grid"} onClick={() => setView("grid")}>{t("world.tree")}</Button>
+      {view !== "grid" && !type && <Chip selected={grouped} onClick={() => {
+        setGrouped(!grouped);
+        writeStored(storage + ".grouped", grouped ? "no" : "yes");
+      }}>{t("world.groupByType")}</Chip>}
+    </div>
+    <RequestStatus result={search.trim() ? result : list} empty={!entries.length} />
+    {entries.length > 0 && (view === "grid" ? branch(null) :
+      grouped && !type ? typeOrder.map(category => {
+        const members = entries.filter(entry => entry.type === category);
+        return members.length > 0 && <section className="world-directory-group" key={category}>
+          <h3>{typeGroup(category)}</h3>
+          {cards(members)}
+        </section>;
+      }) : cards(entries))}
 
-function PlaceTree({ campaignId, places, current, table, onNavigate }: {
-  campaignId: string; places: Entity[]; current?: string; table?: boolean; onNavigate?: () => void;
-}) {
-  const ids = new Set(places.map(place => place.id));
-  const groups = new Map<string | null, Entity[]>();
-  for (const place of sortedByName(places)) {
-    const parent = place.parentId && ids.has(place.parentId) ? place.parentId : null;
-    const siblings = groups.get(parent) ?? [];
-    siblings.push(place);
-    groups.set(parent, siblings);
-  }
-  function branch(parent: string | null) {
-    return <ul className="world-tree">{groups.get(parent)?.map(place => {
-      const link = <Link to={worldUrl(campaignId, place.id, table)} aria-current={current === place.id ? "page" : undefined}
-        onClick={onNavigate}>{place.name}</Link>;
-      return <li key={place.id}>{groups.has(place.id) ? <details open>
-        <summary>{link}</summary>{branch(place.id)}
-      </details> : link}</li>;
-    })}</ul>;
-  }
-  return branch(null);
+  </section>;
 }

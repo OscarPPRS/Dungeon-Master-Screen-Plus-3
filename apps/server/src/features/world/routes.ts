@@ -183,6 +183,13 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
   }
 
   crud(ROUTES.campaigns, Campaign, repo.campaigns, false);
+  app.get(ROUTES.entities + "/overview", request => {
+    const campaignId = campaignScope(request.params);
+    const count = db.prepare("SELECT COUNT(*) FROM entities WHERE campaign_id = ? AND deleted_at IS NULL").pluck().get(campaignId);
+    const ids = db.prepare(`SELECT id FROM entities WHERE campaign_id = ? AND deleted_at IS NULL
+      ORDER BY updated_at DESC, id LIMIT 6`).pluck().all(campaignId) as string[];
+    return { count, recent: ids.map(id => repo.entities.get(id)!) };
+  });
   crud(ROUTES.entities, Entity, repo.entities, true, saveEntity);
   crud(ROUTES.nameCultures, NameCulture, repo.cultures, true);
 
@@ -198,8 +205,33 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
 
   app.get(ROUTES.entities + "/:id/children", (request) => {
     const { id, campaignId } = requestedEntity(request.params);
-    return repo.entities.list(["campaign_id = ?", "parent_id = ?", "deleted_at IS NULL"], [campaignId, id]);
+    const { depth } = input(z.object({ depth: z.literal("all").optional() }), request.query);
+    const scope = ["campaign_id = ?", "deleted_at IS NULL"];
+    if (depth !== "all") return repo.entities.list([...scope, "parent_id = ?"], [campaignId, id]);
+    return repo.entities.list([...scope, `id IN (
+      WITH RECURSIVE descendants(id) AS (
+        SELECT id FROM entities WHERE campaign_id = ? AND parent_id = ? AND deleted_at IS NULL
+        UNION
+        SELECT e.id FROM entities e JOIN descendants d ON e.parent_id = d.id
+          WHERE e.campaign_id = ? AND e.deleted_at IS NULL
+      ) SELECT id FROM descendants
+    )`, "id != ?"], [campaignId, campaignId, id, campaignId, id]);
   });
+
+  app.get(ROUTES.entities + "/:id/relations", (request) => {
+    const { id, campaignId, type } = requestedEntity(request.params);
+    const find = (entityType: string, field: string) => repo.entities.list(
+      ["campaign_id = ?", "deleted_at IS NULL", "type = ?", "json_extract(data, ?) = ?"],
+      [campaignId, entityType, "$." + field, id],
+    );
+    return {
+      members: type === "faction" ? find("npc", "factionId") : [],
+      owners: type === "npc" ? find("shop", "ownerId") : [],
+      carried: type === "npc" ? find("item", "holderId") : [],
+      residents: type === "location" ? find("npc", "homeLocationId") : [],
+    };
+  });
+
 
   app.get(ROUTES.entities + "/:id/ancestors", (request) => ancestry(requestedEntity(request.params), repo.entities.get));
 
@@ -207,14 +239,17 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
 
   app.post(ROUTES.nameCultures + "/:id/draw", (request) => {
     const { id } = input(Params, request.params);
-    const { list } = input(z.object({ list: z.string() }), request.body);
+    const { list, name: chosen } = input(z.object({ list: z.string(), name: z.string().optional() }), request.body);
     return write(() => {
       const culture = active(repo.cultures, id, campaignScope(request.params));
       const names = Object.hasOwn(culture.lists, list) ? culture.lists[list]! : [];
       const used = new Set(culture.used);
       const available = [...new Set(names)].filter((name) => !used.has(name));
       if (!available.length) throw new WorldError(409, "exhausted", "No unused names in this list");
-      const name = available[randomInt(available.length)]!;
+      if (chosen !== undefined && !available.includes(chosen)) {
+        throw new WorldError(409, "exhausted", "The chosen name is no longer available");
+      }
+      const name = chosen ?? available[randomInt(available.length)]!;
       const updated = repo.cultures.save({ ...culture, ...nextVersion(culture), used: [...culture.used, name] }, false);
       return { name, culture: updated };
     });
