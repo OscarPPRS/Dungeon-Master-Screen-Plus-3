@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { getResolvedCreature, listByFacet, openBookDb, searchBook } from "@dmsp/data-5e";
-import { encounterInput, lootInput, rollWeighted, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
+import { encounterInput, isEncounterCreature, lootInput, rollWeighted, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
 import { API_BASE, ROUTES, SyncFields, resolveZoneProfile } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
@@ -56,7 +56,7 @@ const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config })
     const candidates = book && (input.anyBiome || profile.biome.trim()) ? listByFacet(book, {
       environment: input.anyBiome ? undefined : profile.biome,
       minCr: 0, maxCr: targetCr,
-    }) : [];
+    }).filter(row => isEncounterCreature(row.name) && row.ref !== input.excludeRef) : [];
     const nearest = candidates.reduce((highest, row) => Math.max(highest, Number(row.facets.cr)), -1);
     const best = candidates.filter(row => row.facets.cr === nearest);
     const chosen = best.length ? best[draw(best.length) - 1] : undefined;

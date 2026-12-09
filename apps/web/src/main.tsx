@@ -53,6 +53,7 @@ const router = createBrowserRouter([
       { path: "campaigns", lazy: async () => ({ Component: (await import("./features/world/CampaignsPage.js")).default }) },
       { path: "world/:entityId?", lazy: async () => ({ Component: (await import("./features/world/WorldPage.js")).default }) },
       { path: "map/*", element: <Suspense fallback={<Loading map />}><MapPage /></Suspense> },
+      { path: "combat/*", lazy: async () => ({ Component: (await import("./features/combat/CombatPage.js")).default }) },
       { path: "generators/*", lazy: () => import("./features/encounters/GeneratorPages.js").then(({ ManageGenerators }) => ({ Component: ManageGenerators })) },
       { path: "generators/world", lazy: async () => ({ Component: (await import("./features/generate/WorldGeneratorPage.js")).default }) },
       { path: "sessions/*", lazy: () => import("./features/sessions/SessionsPage.js").then(({ ManageSessions }) => ({ Component: ManageSessions })) },

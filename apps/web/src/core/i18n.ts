@@ -421,6 +421,23 @@ const en = {
   "tables.delete": "Delete table",
   "tables.deletePrompt": "Delete this table?",
   "tables.addToZone": "Add table to this zone",
+  "encounters.party": "Party",
+  "encounters.where": "Where",
+  "encounters.advanced": "Advanced",
+  "encounters.decrease": "Decrease",
+  "encounters.increase": "Increase",
+  "encounters.includeParty": "Include party",
+  "encounters.rerollCreature": "Re-roll creature",
+  "encounters.noAlternate": "No other creature matches these settings.",
+  "encounters.sent": "Sent",
+  "encounters.sentToCombat": "Sent to combat",
+  "encounters.hpFromStatBlock": "From stat block",
+  "encounters.adjustedXp": "adjusted XP",
+  "encounters.difficulty.trivial": "Trivial",
+  "encounters.difficulty.easy": "Easy",
+  "encounters.difficulty.medium": "Medium",
+  "encounters.difficulty.hard": "Hard",
+  "encounters.difficulty.deadly": "Deadly",
 } as const;
 
 export type MessageKey = keyof typeof en;

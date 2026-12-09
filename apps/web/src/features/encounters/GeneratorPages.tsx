@@ -1,15 +1,16 @@
 import { useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { encounterCombat, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
-import { Danger, ROUTES, type Campaign, type ZoneProfile } from "@dmsp/shared";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { encounterCombat, encounterDifficulty, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
+import { Danger, ROUTES, type Campaign, type EntityOf, type ZoneProfile } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
+import { Badge, Button, Card, Chip, IconButton, PageHeader, Skeleton, useToast } from "../../core/ui/index.js";
 import type { Encounter } from "../combat/model.js";
 import { freshRecord } from "../map/requests.js";
 import { ManageTables, TableTables } from "../tables/TablesPage.js";
 import { tablesPath } from "../tables/requests.js";
 import { EntityPicker } from "../world/EntityPicker.js";
-import { campaignKey, save, sortedByName, useRequest } from "../world/requests.js";
+import { campaignKey, entitiesPath, save, useRequest } from "../world/requests.js";
 import "./encounters.css";
 
 export function GeneratorPages({ manage = false }: { manage?: boolean }) {
@@ -17,9 +18,11 @@ export function GeneratorPages({ manage = false }: { manage?: boolean }) {
   const base = manage ? "/manage/generators" : "/table/generators";
   const encounters = pathname.replace(/\/$/, "") === base + "/encounters";
   return <>
+    <PageHeader title={t("nav.generators")} />
     <nav className="encounter-links" aria-label={t("nav.generators")}>
       <Link to={base + search} aria-current={encounters ? undefined : "page"}>{t("tables.title")}</Link>
       <Link to={base + "/encounters" + search} aria-current={encounters ? "page" : undefined}>{t("encounters.title")}</Link>
+      <Link to={base + "/world" + search}>{t("generate.world.title")}</Link>
     </nav>
     {encounters ? <EncounterPage manage={manage} /> : manage ? <ManageTables /> : <TableTables />}
   </>;
@@ -29,36 +32,37 @@ export const ManageGenerators = () => <GeneratorPages manage />;
 export const TableGenerators = () => <GeneratorPages />;
 
 function EncounterPage({ manage }: { manage: boolean }) {
-  const [query, setQuery] = useSearchParams();
+  const [query] = useSearchParams();
   const result = useRequest<Campaign[]>(ROUTES.campaigns, 0, true);
-  const campaigns = sortedByName(result?.data ?? []);
   const scope = query.get("campaign") ?? localStorage.getItem(campaignKey);
-  const selected = campaigns.find(row => row.id === scope);
+  const selected = result?.data?.find(row => row.id === scope) ?? (!scope ? result?.data?.[0] : undefined);
   return <section className="encounter-page">
-    <h1>{t("encounters.title")}</h1>
-    {!result && <p role="status">{t("world.loading")}</p>}
+    <h2>{t("encounters.title")}</h2>
+    {!result && <Skeleton />}
     {result?.error && <p role="alert">{result.error}</p>}
-    {result?.data && <label>{t("encounters.campaign")}
-      <select value={selected?.id ?? ""} onChange={event => {
-        const id = event.target.value;
-        setQuery({ campaign: id });
-      }}>
-        <option value="">{t("campaigns.choose")}</option>
-        {campaigns.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-      </select>
-    </label>}
+    {result?.data && !selected && <p>{t("campaigns.choose")}</p>}
     {selected && <Workspace key={selected.id} campaignId={selected.id} manage={manage} />}
   </section>;
 }
 
-type Preview = { kind: "encounter"; data: GeneratedEncounter; id: string } | { kind: "loot"; data: GeneratedLoot };
+type Preview = { kind: "encounter"; data: GeneratedEncounter; id: string; levels: number[] } | { kind: "loot"; data: GeneratedLoot };
 type ZoneTables = { profile: ZoneProfile; tables: { id: string; name: string }[] };
 
 function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean }) {
   const [zoneId, setZone] = useState<string | null>(null);
   const [tableId, setTable] = useState("");
-  const [partySize, setPartySize] = useState(4);
-  const [partyLevel, setPartyLevel] = useState(3);
+  const pcs = useRequest<EntityOf<"pc">[]>(entitiesPath(campaignId) + "?type=pc", 0, true);
+  const party = (pcs?.data ?? []).filter(pc => pc.type === "pc" && pc.data.active);
+  const [sizeOverride, setPartySize] = useState<number>();
+  const [levelOverride, setPartyLevel] = useState<number>();
+  const partySize = sizeOverride ?? (party.length || 4);
+  const partyLevel = levelOverride ?? (party.length
+    ? Math.round(party.reduce((sum, pc) => sum + pc.data.level, 0) / party.length)
+    : 3);
+  const [includeParty, setIncludeParty] = useState(true);
+  const [kind, setKind] = useState<Preview["kind"]>("encounter");
+  const toast = useToast();
+  const navigate = useNavigate();
   const [count, setCount] = useState(3);
   const [danger, setDanger] = useState<ZoneProfile["danger"] | "">("");
   const [anyBiome, setAnyBiome] = useState(false);
@@ -72,6 +76,9 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
   const zone = useRequest<ZoneTables>(zoneId ? tablesPath(campaignId) + "/zone/" + zoneId : null);
   const combatPath = ROUTES.combats.replace(":campaignId", campaignId);
   const reference = manage ? "/manage/reference" : "/table/reference";
+
+  const combatUrl = (id: string) => (manage ? "/manage/combat?" : "/table/combat?")
+    + new URLSearchParams({ campaign: campaignId, encounter: id });
 
   async function perform(action: () => Promise<void>, errorKey: "encounters.rollFailed" | "encounters.sendingFailed") {
     if (pending.current) return;
@@ -88,19 +95,30 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
     }
   }
 
-  function generate(kind: Preview["kind"]) {
+  function generate(kind: Preview["kind"], reroll = false) {
     void perform(async () => {
-      setPreview(undefined);
-      setSaved(undefined);
+
       const path = ROUTES.generate.replace(":campaignId", campaignId) + "/" + kind;
       const context = { zoneId: zoneId ?? undefined, tableId: tableId || undefined, partySize, partyLevel };
       if (kind === "loot") {
         setPreview({ kind, data: await save<GeneratedLoot>(path, { ...context, includeItem }) });
+        setSaved(undefined);
         return;
       }
-      const data = await save<GeneratedEncounter>(path, { ...context, count, danger: danger || undefined, anyBiome });
+      const previous = reroll && preview?.kind === "encounter" ? preview : undefined;
+      const data = await save<GeneratedEncounter>(path, {
+        ...context, count: previous?.data.count ?? count, danger: danger || undefined, anyBiome,
+        excludeRef: previous?.data.creature?.ref,
+      });
+      if (previous && !data.creature) {
+        setError(t("encounters.noAlternate"));
+        return;
+      }
+      const levels = previous?.levels ?? (party.length && sizeOverride === undefined && levelOverride === undefined
+        ? party.map(pc => pc.data.level) : Array.from({ length: partySize }, () => partyLevel));
+      setSaved(undefined);
       setHp(data.creature?.hp ?? NaN);
-      setPreview({ kind, data, id: freshRecord().id });
+      setPreview({ kind, data, id: freshRecord().id, levels });
     }, "encounters.rollFailed");
   }
 
@@ -109,14 +127,20 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
     const { id, data: { count, creature } } = preview;
     void perform(async () => {
       const payload = encounterCombat(id, creature, count, hp, () => freshRecord().id);
+      const allies = includeParty ? party.map(pc => {
+        const { maxHp = null, ac = null } = pc.data as typeof pc.data & { maxHp?: number | null; ac?: number | null };
+        return { id: freshRecord().id, name: pc.name.trim().slice(0, 120), initiative: 0,
+          hp: maxHp ?? 0, maxHp: maxHp ?? 0, ac, pcId: pc.id };
+      }) : [];
       try {
-        await save<Encounter>(combatPath, payload);
+        await save<Encounter>(combatPath, { ...payload, combatants: [...payload.combatants, ...allies] });
       } catch (reason) {
         if (!(reason instanceof ApiRequestError && reason.code === "version_conflict")) throw reason;
         // A previous attempt can have committed before the response reached the tablet.
         await api<Encounter>(combatPath + "/" + id);
       }
       setSaved(id);
+      toast.success(t("encounters.sentToCombat"), { action: { label: t("encounters.open"), onClick: () => navigate(combatUrl(id)) } });
     }, "encounters.sendingFailed");
   }
 
@@ -125,17 +149,33 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
     label: "encounters.partySize" | "encounters.partyLevel" | "encounters.count" | "encounters.hp",
     value: number, set: (value: number) => void, min: number, max: number,
   ) => <label>{t(label)}
+    {label !== "encounters.hp" && <IconButton icon="chevron-left" label={t("encounters.decrease") + " " + t(label)}
+      disabled={value <= min} onClick={() => set(Number.isNaN(value) ? min : value - 1)} />}
     <input required type="number" min={min} max={max} value={Number.isNaN(value) ? "" : value}
       onChange={event => set(event.target.valueAsNumber)} />
+    {label !== "encounters.hp" && <IconButton icon="plus" label={t("encounters.increase") + " " + t(label)}
+      disabled={value >= max} onClick={() => set(Number.isNaN(value) ? min : value + 1)} />}
   </label>;
 
+  const difficulty = preview?.kind === "encounter" && preview.data.creature
+    ? encounterDifficulty([{ cr: preview.data.creature.cr, count: preview.data.count }], preview.levels) : undefined;
+
   return <>
+    <div className="encounter-links">
+      <Chip selected={kind === "encounter"} onClick={() => setKind("encounter")}>{t("encounters.encounterResult")}</Chip>
+      <Chip selected={kind === "loot"} onClick={() => setKind("loot")}>{t("encounters.lootResult")}</Chip>
+    </div>
     <form onSubmit={event => {
       event.preventDefault();
-      const submitter = (event.nativeEvent as SubmitEvent).submitter;
-      generate(submitter?.getAttribute("value") === "loot" ? "loot" : "encounter");
+      generate(kind);
     }}>
+      <fieldset disabled={busy || !pcs?.data}>
+        <legend>{t("encounters.party")}</legend>
+        {numberField("encounters.partySize", partySize, setPartySize, 1, 12)}
+        {numberField("encounters.partyLevel", partyLevel, setPartyLevel, 1, 20)}
+      </fieldset>
       <fieldset disabled={busy}>
+        <legend>{t("encounters.where")}</legend>
         <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]} label={t("tables.zone")}
           onChange={id => { setZone(id); setTable(""); setPreview(undefined); setSaved(undefined); }} />
         {!zoneId && <p>{t("encounters.defaultZone")}</p>}
@@ -150,9 +190,11 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
             </select>
           </label>
         </>}
-        {numberField("encounters.partySize", partySize, setPartySize, 1, 12)}
-        {numberField("encounters.partyLevel", partyLevel, setPartyLevel, 1, 20)}
+      </fieldset>
+      <fieldset disabled={busy}>
+        {kind === "encounter" ? <>
         {numberField("encounters.count", count, setCount, 1, 20)}
+        <details><summary>{t("encounters.advanced")}</summary>
         <label>{t("encounters.danger")}
           <select value={danger} onChange={event => setDanger(Danger.safeParse(event.target.value).data ?? "")}>
             <option value="">{t("encounters.inherit")}</option>
@@ -160,36 +202,49 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
           </select>
         </label>
         <label><input type="checkbox" checked={anyBiome} onChange={event => setAnyBiome(event.target.checked)} />{t("encounters.anyBiome")}</label>
-        <label><input type="checkbox" checked={includeItem} onChange={event => setIncludeItem(event.target.checked)} />{t("encounters.includeItem")}</label>
-        <div className="encounter-links">
-          <button type="submit" value="encounter" disabled={Boolean(zoneId && !zone?.data)}>{t("encounters.generate")}</button>
-          <button type="submit" value="loot" disabled={Boolean(zoneId && !zone?.data)}>{t("encounters.loot")}</button>
-        </div>
+        </details>
+        </> : <label><input type="checkbox" checked={includeItem} onChange={event => setIncludeItem(event.target.checked)} />{t("encounters.includeItem")}</label>}
+        <Button type="submit" variant="primary" icon="dice" disabled={!pcs?.data || Boolean(zoneId && !zone?.data)}>
+          {t(kind === "encounter" ? "encounters.generate" : "encounters.loot")}
+        </Button>
       </fieldset>
     </form>
-    {busy && <p role="status">{t("world.loading")}</p>}
+    {busy && <Skeleton />}
+    {pcs?.error && <p role="alert">{pcs.error}</p>}
     {error && <p role="alert">{error}</p>}
-    {preview && <section aria-live="polite">
-      <h2>{t(preview.kind === "encounter" ? "encounters.encounterResult" : "encounters.lootResult")}</h2>
+    {preview?.kind === kind && <Card headingLevel={2} className="anim-pop" aria-live="polite" icon="dice"
+      title={t(preview.kind === "encounter" ? "encounters.encounterResult" : "encounters.lootResult")}>
       {!preview.data.bookAvailable && <p>{t("encounters.noBook")}</p>}
       {preview.kind === "encounter" ? <>
         <p>{t("encounters.approxCr")} {Number(preview.data.targetCr.toFixed(2))}</p>
         {preview.data.creature ? <>
           <p>{preview.data.count} × {itemLink(preview.data.creature.ref, preview.data.creature.name)} · {t("reference.cr")} {preview.data.creature.cr}</p>
+          {difficulty && <Badge tone={difficulty.difficulty === "deadly" ? "danger" : difficulty.difficulty === "hard" ? "warning" : "neutral"}>
+            {t(`encounters.difficulty.${difficulty.difficulty}`)} ? {difficulty.adjustedXp} {t("encounters.adjustedXp")}
+          </Badge>}
           {!saved && <form onSubmit={event => { event.preventDefault(); send(); }}>
             <fieldset disabled={busy}>
+              {numberField("encounters.count", preview.data.count, value => {
+                if (Number.isInteger(value) && value >= 1 && value <= 20) {
+                  setPreview({ ...preview, data: { ...preview.data, count: value } });
+                }
+              }, 1, 20)}
+              <Button icon="dice" onClick={() => generate("encounter", true)}>{t("encounters.rerollCreature")}</Button>
               {preview.data.creature.hp === null && <p>{t("encounters.hpMissing")}</p>}
               {numberField("encounters.hp", hp, setHp, 0, 999999)}
-              <button type="submit">{t("encounters.send")}</button>
+              {preview.data.creature.hp !== null && <small>{t("encounters.hpFromStatBlock")}</small>}
+              {party.length > 0 && <label><input type="checkbox" checked={includeParty}
+                onChange={event => setIncludeParty(event.target.checked)} />{t("encounters.includeParty")}</label>}
+              <Button type="submit" variant="primary">{t("encounters.send")}</Button>
             </fieldset>
           </form>}
-          {saved && <Link to={"/table/combat?" + new URLSearchParams({ campaign: campaignId, encounter: saved })}>{t("encounters.open")}</Link>}
+          {saved && <p><Badge tone="ok">{t("encounters.sent")}</Badge> <Link to={combatUrl(saved)}>{t("encounters.open")}</Link></p>}
         </> : preview.data.bookAvailable && <p>{t("encounters.noCreature")}</p>}
       </> : <>
         <p>{t("encounters.coins")} {preview.data.gold}</p>
         {preview.data.item && <p>{itemLink(preview.data.item.ref, preview.data.item.name)}</p>}
       </>}
       {preview.data.table && <p><strong>{preview.data.table.name}</strong> · {preview.data.table.entry.text}</p>}
-    </section>}
+    </Card>}
   </>;
 }
