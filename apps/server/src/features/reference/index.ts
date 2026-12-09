@@ -9,6 +9,7 @@ import { quickReference } from "./quick.js";
 import { referenceSearch } from "./search.js";
 
 const SearchQuery = z.object({
+  group: z.enum(["name"]).optional(),
   q: z.string().trim().max(256).default(""),
   kind: z.union([z.string(), z.array(z.string())]).optional().transform(value => {
     const values = typeof value === "string" ? [value] : value ?? [];
@@ -49,8 +50,8 @@ const referenceRoutes: FastifyPluginAsync<AppDeps> = async (app, { config }) => 
     link.heading ? [[link.heading.toLowerCase(), link.ref] as const] : []));
 
   app.get(path + "/search", async request => {
-    const { q, kind, limit, offset } = parse(SearchQuery, request.query);
-    const items = search(q, kind, limit + 1, quickHeadings.get(q.toLowerCase()) ?? null, offset);
+    const { q, kind, limit, offset, group } = parse(SearchQuery, request.query);
+    const items = search(q, kind, limit + 1, quickHeadings.get(q.toLowerCase()) ?? null, offset, group === "name");
     return { items: items.slice(0, limit), hasMore: items.length > limit };
   });
   app.get(path + "/record", async request => {

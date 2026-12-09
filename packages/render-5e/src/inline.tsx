@@ -6,8 +6,12 @@ import { signed } from "./values.js";
 
 export interface RenderOptions {
   onRef?: (ref: string, label: string) => void;
-  onRoll?: (expression: string, label?: string) => void;
+  onRoll?: (expression: string, label?: string, context?: RollContext) => void;
+  rollEntry?: string;
+  attackDamage?: string;
 }
+
+type RollContext = { entry?: string; kind?: "attack" | "damage"; damage?: string };
 
 const references: Record<string, [BookKind, string]> = {
   creature: ["creature", "MM"], item: ["item", "DMG"], spell: ["spell", "PHB"],
@@ -65,11 +69,11 @@ export function Reference({ refId, label, onRef }: {
     : <span className={refId ? "r5e-ref" : undefined} data-book-ref={refId ?? undefined}>{label}</span>;
 }
 
-function Roll({ expression, label, rollLabel, onRoll }: {
-  expression: string; label: string; rollLabel?: string; onRoll?: RenderOptions["onRoll"];
+function Roll({ expression, label, rollLabel, onRoll, context }: {
+  expression: string; label: string; rollLabel?: string; onRoll?: RenderOptions["onRoll"]; context?: RollContext;
 }): JSX.Element {
   return <button type="button" className="r5e-roll" data-roll={expression} disabled={!onRoll}
-    onClick={() => onRoll?.(expression, rollLabel || label)}>{label}</button>;
+    onClick={() => context ? onRoll?.(expression, rollLabel || label, context) : onRoll?.(expression, rollLabel || label)}>{label}</button>;
 }
 
 function attack(value: string, isRoll: boolean): string {
@@ -89,6 +93,9 @@ function attack(value: string, isRoll: boolean): string {
 
 function renderTag(tag: string, value: string, options: RenderOptions): ReactNode {
   const [first = "", second = "", third = "", , fifth = ""] = splitParts(value);
+  const context = (kind?: RollContext["kind"]): RollContext | undefined => options.rollEntry
+    ? { entry: options.rollEntry, kind, damage: kind === "attack" ? options.attackDamage : undefined }
+    : undefined;
   const inline = (part = value) => <Inline value={part} {...options} />;
   switch (tag) {
     case "b": case "bold": return <strong>{inline()}</strong>;
@@ -107,10 +114,10 @@ function renderTag(tag: string, value: string, options: RenderOptions): ReactNod
     case "hit": case "d20": {
       const modifier = /^[+-]?\d+$/.test(first.trim()) ? signed(Number(first)) : first;
       const expression = "1d20" + (modifier.startsWith("-") || modifier.startsWith("+") ? "" : "+") + modifier;
-      return <Roll expression={expression} label={second || modifier} rollLabel={third} onRoll={options.onRoll} />;
+      return <Roll expression={expression} label={second || modifier} rollLabel={third} context={context("attack")} onRoll={options.onRoll} />;
     }
     case "dice": case "damage":
-      return <Roll expression={first} label={second || first.replaceAll(";", "/")} rollLabel={third} onRoll={options.onRoll} />;
+      return <Roll expression={first} label={second || first.replaceAll(";", "/")} rollLabel={third} context={context(tag === "damage" ? "damage" : undefined)} onRoll={options.onRoll} />;
     case "scaledice": case "scaledamage":
       return <Roll expression={first} label={fifth || third || first} onRoll={options.onRoll} />;
     case "chance": return <Roll expression="1d100" label={second || first + "%"} rollLabel={third} onRoll={options.onRoll} />;

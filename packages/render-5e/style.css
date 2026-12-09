@@ -91,7 +91,7 @@
 .r5e-stats dt { font-weight: 700; }
 .r5e-abilities {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(3em, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.25em;
   margin: 0.6em 0;
   padding: 0.45em 0;

@@ -137,7 +137,10 @@ function Spellcasting({ value, options }: { value: unknown; options: RenderOptio
 
 function NamedEntries({ value, options }: { value: unknown; options: RenderOptions }) {
   const entry = object(value);
-  return <Entries entries={Object.keys(entry).length ? { ...entry, type: "item" } : value} {...options} />;
+  const content = entry.entries ?? entry.entry;
+  const attackDamage = JSON.stringify(content ?? "").match(/\{@(?:hit|d20) [^}]*\}.*?\{@damage ([^}|]+)[^}]*\}/)?.[1];
+  return <Entries entries={Object.keys(entry).length ? { ...entry, type: "item" } : value}
+    {...options} rollEntry={text(entry.name)} attackDamage={attackDamage} />;
 }
 
 function Section({ title, value, intro, options }: {

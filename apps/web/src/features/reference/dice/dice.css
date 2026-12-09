@@ -1,0 +1,7 @@
+.dice-tray { position: fixed; inset-inline-end: var(--gap); inset-block-end: var(--gap); z-index: 1100; display: grid; justify-items: end; gap: var(--gap-xs); }
+:where(.shell-main:has(.reference-table)) .dice-tray { inset-block-end: calc(var(--touch) + 2 * var(--gap)); }
+.dice-tray-body { grid-row: 1; width: min(25rem, calc(100vw - 2 * var(--gap))); max-height: 50dvh; overflow: auto; padding: var(--gap); border: 1px solid var(--border); border-radius: var(--radius); background: var(--texture-raised), var(--surface-2); box-shadow: var(--shadow-lg); }
+.dice-tray-header, .dice-result { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
+.dice-tray-header strong { flex: 1; }
+.dice-result { padding-block: var(--gap-xs); border-block-start: 1px solid var(--border); }
+.dice-total { display: inline-block; font-variant-numeric: tabular-nums; }

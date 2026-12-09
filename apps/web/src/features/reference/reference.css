@@ -108,7 +108,6 @@
   }
 }
 
-.reference-roll { position: sticky; top: 0; z-index: 2; margin: 0 0 12px; padding: 10px 14px; background: var(--surface-2); border: 1px solid var(--accent); border-radius: var(--radius); cursor: pointer; }
 
 .reference h1, .reference h2 {
   color: var(--text);
@@ -144,3 +143,26 @@
   color: var(--text-muted);
   font: var(--font-small)/1.4 var(--font);
 }
+
+.reference-browser, .reference-detail { background: var(--texture-surface), var(--surface); }
+.reference-search-bar { position: sticky; inset-block-start: 0; z-index: 3; background: var(--texture-surface), var(--surface); }
+.reference-query { display: flex; align-items: center; gap: var(--gap-sm); }
+.reference-query input { margin: 0; min-height: var(--hit); }
+.reference-query input::-webkit-search-cancel-button { display: none; }
+.reference-filter-strip { flex-wrap: nowrap; overflow-x: auto; padding: var(--gap-xs); }
+.reference-filter-strip > * { flex: 0 0 auto; }
+.reference-stale { opacity: .65; }
+.reference-results li > button { display: flex; flex-wrap: wrap; justify-content: start; gap: var(--gap-sm); }
+.reference-results li > button strong { margin-inline-end: auto; }
+.reference-sources summary { cursor: pointer; min-height: var(--hit); display: flex; align-items: center; color: var(--text-muted); }
+.reference-kind.is-creature { color: var(--entity-monster); }
+.reference-kind.is-spell { color: var(--entity-faction); }
+.reference-kind.is-condition { color: var(--entity-threat); }
+.reference-kind.is-item { color: var(--entity-item); }
+.reference-table .r5e button:is(.r5e-roll, .r5e-ref) { min-height: var(--control); position: relative; }
+.reference-table .r5e button:is(.r5e-roll, .r5e-ref)::after { content: ""; position: absolute; inset: 50% auto auto 50%; min-width: max(100%, var(--hit)); min-height: var(--hit); transform: translate(-50%, -50%); }
+
+.reference-layout[data-reading="true"] { display: flex; flex-direction: column; }
+.reference-layout[data-reading="true"] .reference-browser { flex: 0 0 auto; padding: var(--gap-xs); }
+.reference-layout[data-reading="true"] .reference-filter-strip { display: none; }
+.reference-layout[data-reading="true"] .reference-detail { flex: 1; min-height: 0; }
