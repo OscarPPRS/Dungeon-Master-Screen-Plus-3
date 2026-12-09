@@ -1,3 +1,4 @@
+import { discoveries } from "./discoveries.js";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { type Entity } from "@dmsp/shared";
@@ -79,18 +80,6 @@ export function TableSession({ session }: { session: Session }) {
     }).catch(() => {});
   }
 
-  const discoveryOccurrences = new Map<number, number>();
-  const discoveries = step === "discoveries" ? current.prep.discoveries.split("\n")
-    .map(line => line.trim().replace(/^[-*+]\s+(?:\[[ xX]\]\s*)?/, ""))
-    .filter(Boolean)
-    .map(text => {
-      let hash = 2166136261;
-      for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
-      const occurrence = (discoveryOccurrences.get(hash) ?? 0) + 1;
-      discoveryOccurrences.set(hash, occurrence);
-      return { text, id: "discovery-" + (hash >>> 0).toString(16) + "-" + occurrence };
-    }) : [];
-
   return <article className="world-stack session-live" onClickCapture={showEntity}>
     <header className="world-heading">
       <h1>{current.name}</h1>
@@ -108,21 +97,12 @@ export function TableSession({ session }: { session: Session }) {
         </nav>
         {!populated.length && <p>{t("sessions.noNotes")}</p>}
         <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-          {step === "discoveries" ? <ul className="session-discoveries">{discoveries.map(item => {
-            const revealed = current.revealed?.find(entry => entry.id === item.id);
-            return <li key={item.id} data-revealed={revealed ? true : undefined}>
-              <Chip icon={revealed ? "check" : "eye"} selected={!!revealed} onClick={() => toggleReveal(item.id)}>
-                {t(revealed ? "session.revealed" : "session.reveal")}
-              </Chip>
-              <MarkdownPreview campaignId={campaignId} body={item.text} table />
-              {revealed && <time dateTime={revealed.at}>{formatLogTime(revealed.at)}</time>}
-            </li>;
-          })}</ul> : <MarkdownPreview campaignId={campaignId} body={current.prep[step]} table />}
+          {step === "discoveries" ? <SessionDiscoveries session={current} table onReveal={toggleReveal} /> : <MarkdownPreview campaignId={campaignId} body={current.prep[step]} table />}
         </Suspense>
       </Card>
       <Card>
         <h3>{t("session.log")}</h3>
-        <form className="world-stack" onSubmit={event => {
+        {current.status !== "played" && <form className="world-stack" onSubmit={event => {
           event.preventDefault();
           if (!note.trim()) return;
           const text = note.trim();
@@ -146,13 +126,8 @@ export function TableSession({ session }: { session: Session }) {
             requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(updated.caret, updated.caret); });
           }}>{entity.name}</Button>)}</div>}
           <Button type="submit" variant="primary" disabled={!note.trim()}>{t("session.addNote")}</Button>
-        </form>
-        <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-          <ol className="session-log">{[...current.log ?? []].reverse().map(entry => <li key={entry.id}>
-            <time dateTime={entry.at}>{formatLogTime(entry.at)}</time>
-            <MarkdownPreview campaignId={campaignId} body={entry.text} table />
-          </li>)}</ol>
-        </Suspense>
+        </form>}
+        <SessionLog session={current} table />
       </Card>
     </div>
     <Link to={"/manage/sessions?" + sessionQuery(campaignId, session.id)}>{t("sessions.openManage")}</Link>
@@ -177,4 +152,32 @@ function EntitySheet({ campaignId, id, cached, close }: { campaignId: string; id
     </Suspense>}
     <Link to={worldUrl(campaignId, id, true)}>{t("session.openEntity")}</Link>
   </dialog>;
+}
+
+export function SessionDiscoveries({ session, table, onReveal }: {
+  session: Session; table?: boolean; onReveal?: (id: string) => void;
+}) {
+  return <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
+    <ul className="session-discoveries">{discoveries(session.prep.discoveries).map(item => {
+      const revealed = session.revealed?.find(entry => entry.id === item.id);
+      return <li key={item.id} data-revealed={revealed ? true : undefined}>
+        {onReveal && session.status !== "played"
+          ? <Chip icon={revealed ? "check" : "eye"} selected={!!revealed} onClick={() => onReveal(item.id)}>
+            {t(revealed ? "session.revealed" : "session.reveal")}
+          </Chip>
+          : <Badge>{t(revealed ? "session.revealed" : "sessions.unrevealed")}</Badge>}
+        <MarkdownPreview campaignId={session.campaignId} body={item.text} table={table} />
+        {revealed && <time dateTime={revealed.at}>{formatLogTime(revealed.at)}</time>}
+      </li>;
+    })}</ul>
+  </Suspense>;
+}
+
+export function SessionLog({ session, table }: { session: Session; table?: boolean }) {
+  return <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
+    <ol className="session-log">{[...session.log ?? []].reverse().map(entry => <li key={entry.id}>
+      <time dateTime={entry.at}>{formatLogTime(entry.at)}</time>
+      <MarkdownPreview campaignId={session.campaignId} body={entry.text} table={table} />
+    </li>)}</ol>
+  </Suspense>;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign, type SyncFields } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
@@ -8,14 +8,17 @@ import { freshRecord } from "../map/requests.js";
 import { BodyEditor } from "../world/BodyEditor.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { campaignKey, remove, save, sortedByName, useRequest } from "../world/requests.js";
-import { TableSession } from "./TableSession.js";
+import { SessionDiscoveries, SessionLog, TableSession } from "./TableSession.js";
 import { Button, Chip, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
 import { steps, type Step } from "./steps.js";
 import "../world/world.css";
 import "./sessions.css";
 
-type SessionSummary = SyncFields & { campaignId: string; name: string; status: "draft" | "ready" };
-export type Session = SessionSummary & SessionData;
+const SessionClosure = lazy(() => import("./SessionClosure.js"));
+export type Outcome = { summary: string; xp: number; xpNote: string; treasure: string; consequences: string };
+
+export type SessionSummary = SyncFields & { campaignId: string; name: string; status: "draft" | "ready" | "played" };
+export type Session = SessionSummary & Omit<SessionData, "status"> & { outcome?: Outcome };
 
 export function sessionQuery(campaignId: string, sessionId: string) {
   return new URLSearchParams({ campaign: campaignId, session: sessionId });
@@ -169,7 +172,13 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
     return () => window.clearTimeout(timer);
   }, [draft, dirty, mutation.busy, mutation.error]);
 
-  return <form className="world-stack" onSubmit={event => { event.preventDefault(); saveDraft(); }}>
+  function changed(updated: Session) {
+    setDraft(updated);
+    onSave();
+  }
+
+  return <div className="world-stack">
+    {draft.status !== "played" && <form className="world-stack" onSubmit={event => { event.preventDefault(); saveDraft(); }}>
     {confirmDialog}
     <fieldset className="world-plain world-stack" disabled={mutation.busy}>
       <div className="world-fields">
@@ -205,7 +214,19 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
     <MutationError error={mutation.error} reload={() => {
       void confirm({ title: t("sessions.confirmReload") }).then(ok => { if (ok) reload(); });
     }} />
-  </form>;
+  </form>}
+    <section className="world-panel world-stack">
+      <div className="world-heading">
+        <h3>{t("session.log")}</h3>
+        <Button disabled={dirty || mutation.busy} onClick={reload}>{t("sessions.refreshJournal")}</Button>
+      </div>
+      <SessionLog session={draft} />
+      <h3>{t("sessions.discoveries")}</h3>
+      <SessionDiscoveries session={draft} />
+    </section>
+    <Suspense fallback={null}><SessionClosure session={draft} path={path}
+      disabled={dirty || mutation.busy} changed={changed} reload={reload} /></Suspense>
+  </div>;
 }
 
 export function ManageSessions() { return <SessionsPage table={false} />; }
