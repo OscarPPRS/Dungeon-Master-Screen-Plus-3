@@ -4,18 +4,21 @@ import { campaignKey } from "../features/world/requests.js";
 import { CampaignScope, scopedLink, useCampaignScope, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
 import { LanguagePicker } from "./LanguagePicker.js";
+import { EmptyState, Icon, PageHeader, ThemeToggle, ToastProvider, type IconName } from "./ui/index.js";
 import "./layouts.css";
 
 const CommonSearch = lazy(() => import("./CommonSearch.js"));
 
-const navigation: Record<ShellMode, Array<[string, MessageKey]>> = {
+const navigation: Record<ShellMode, Array<[string, MessageKey, IconName]>> = {
   manage: [
-    ["", "nav.home"], ["campaigns", "nav.campaigns"], ["world", "nav.world"], ["map", "nav.map"],
-    ["sessions", "nav.sessions"], ["generators", "nav.generators"], ["reference", "nav.reference"], ["ai", "nav.ai"],
+    ["", "nav.home", "home"], ["campaigns", "nav.campaigns", "campaigns"], ["world", "nav.world", "world"],
+    ["map", "nav.map", "map"], ["sessions", "nav.sessions", "sessions"], ["generators", "nav.generators", "generators"],
+    ["reference", "nav.reference", "reference"], ["ai", "nav.ai", "ai"],
   ],
   table: [
-    ["home", "nav.home"], ["map", "nav.map"], ["combat", "nav.combat"], ["notes", "nav.notes"],
-    ["world", "nav.world"], ["reference", "nav.reference"], ["generators", "nav.generators"],
+    ["home", "nav.home", "home"], ["map", "nav.map", "map"], ["combat", "nav.combat", "combat"],
+    ["notes", "nav.notes", "notes"], ["world", "nav.world", "world"], ["reference", "nav.reference", "reference"],
+    ["generators", "nav.generators", "generators"],
   ],
 };
 
@@ -43,46 +46,59 @@ function CampaignShell({ mode }: { mode: ShellMode }) {
 
   return <CampaignScope.Provider value={scope}>
     <div className={`campaign-shell ${table ? "table" : "manage"}`}>
-      <header className="shell-header">
-        <Link to={scopedLink(home, scope)} className="shell-brand">{t("app.title")}</Link>
-        <div className="shell-controls">
-          <label className="shell-picker">
-            <span>{t("campaigns.current")}</span>
-            <select value={campaignId ?? ""} onChange={event => {
-              const id = event.target.value;
-              localStorage.setItem(campaignKey, id);
-              navigate(scopedLink(home, { campaignId: id, sessionId: null }));
-            }}>
-              {!campaignId && <option value="" disabled>{t(loading ? "world.loading" : "campaigns.choose")}</option>}
-              {campaignId && !scope.campaign && <option value={campaignId} disabled>
-                {t(loading ? "world.loading" : "shell.campaignUnavailable")}
-              </option>}
-              {campaigns.map(entry => <option value={entry.id} key={entry.id}>{entry.name}</option>)}
-            </select>
-          </label>
-          <button ref={searchButton} type="button" aria-haspopup="dialog" onClick={() => setSearchOpen(true)}>{t("shell.search")}</button>
-          <LanguagePicker />
+      <ToastProvider>
+        <header className="shell-header">
+          <Link to={scopedLink(home, scope)} className="shell-brand">
+            <span className="shell-seal" aria-hidden="true"><Icon name="dice" /></span>
+            <span>{t("app.title")}</span>
+          </Link>
+          <div className="shell-controls">
+            <label className="shell-picker shell-campaign">
+              <Icon name="campaigns" />
+              <span className="shell-picker-label">{t("campaigns.current")}</span>
+              <select value={campaignId ?? ""} onChange={event => {
+                const id = event.target.value;
+                localStorage.setItem(campaignKey, id);
+                navigate(scopedLink(home, { campaignId: id, sessionId: null }));
+              }}>
+                {!campaignId && <option value="" disabled>{t(loading ? "world.loading" : "campaigns.choose")}</option>}
+                {campaignId && !scope.campaign && <option value={campaignId} disabled>
+                  {t(loading ? "world.loading" : "shell.campaignUnavailable")}
+                </option>}
+                {campaigns.map(entry => <option value={entry.id} key={entry.id}>{entry.name}</option>)}
+              </select>
+            </label>
+            <button ref={searchButton} type="button" className="ui-button ui-secondary shell-search-button"
+              aria-haspopup="dialog" onClick={() => setSearchOpen(true)}>
+              <Icon name="search" /><span>{t("shell.search")}</span><kbd aria-hidden="true">/</kbd>
+            </button>
+            <ThemeToggle />
+            <LanguagePicker />
+          </div>
+        </header>
+        <div className="shell-rail">
+          <nav className="shell-modes" aria-label={t("mode.choose")}>
+            {(["manage", "table"] as const).map(target => <Link key={target}
+              aria-current={target === mode ? "true" : undefined} to={scopedLink(target === "table" ? "/table/home" : "/manage", scope)}>
+              <Icon name={target === "manage" ? "prepare" : "run"} />
+              <span>{t(target === "manage" ? "mode.manage" : "mode.table")}</span>
+            </Link>)}
+          </nav>
+          <nav className={table ? "tabbar shell-nav" : "shell-nav"} aria-label={t(table ? "mode.table" : "mode.manage")}>
+            {navigation[mode].map(([path, label, icon]) => <NavLink key={path} end={!path || path === "home"}
+              to={scopedLink("/" + mode + (path ? "/" + path : ""), scope)}>
+              <Icon name={icon} /><span>{t(label)}</span>
+            </NavLink>)}
+          </nav>
+          {!table && failed && <span className="shell-status" role="status">
+            <Icon name="warning" /> {t("shell.campaignListUnavailable")}
+          </span>}
         </div>
-      </header>
-      <div className="shell-rail">
-        <nav className="shell-modes" aria-label={t("mode.choose")}>
-          {(["manage", "table"] as const).map(target => <Link key={target}
-            aria-current={target === mode ? "true" : undefined} to={scopedLink(target === "table" ? "/table/home" : "/manage", scope)}>
-            {t(target === "manage" ? "mode.manage" : "mode.table")}
-          </Link>)}
-        </nav>
-        <nav className={table ? "tabbar shell-nav" : "shell-nav"} aria-label={t(table ? "mode.table" : "mode.manage")}>
-          {navigation[mode].map(([path, label]) => <NavLink key={path} end={!path || path === "home"}
-            to={scopedLink("/" + mode + (path ? "/" + path : ""), scope)}>{t(label)}</NavLink>)}
-        </nav>
-        {!table && failed && <span className="shell-status" role="status">
-          {t("shell.campaignListUnavailable")}
-        </span>}
-      </div>
-      <main className="shell-main"><Outlet /></main>
-      {searchOpen && <Suspense fallback={<span className="shell-search-loading" role="status">{t("world.loading")}</span>}>
-        <CommonSearch mode={mode} onClose={() => { setSearchOpen(false); requestAnimationFrame(() => searchButton.current?.focus()); }} />
-      </Suspense>}
+        <main className="shell-main"><Outlet /></main>
+        {searchOpen && <Suspense fallback={<span className="shell-search-loading" role="status">{t("world.loading")}</span>}>
+          <CommonSearch mode={mode} onClose={() => { setSearchOpen(false); requestAnimationFrame(() => searchButton.current?.focus()); }} />
+        </Suspense>}
+      </ToastProvider>
     </div>
   </CampaignScope.Provider>;
 }
@@ -96,5 +112,8 @@ export function TableLayout() {
 }
 
 export function Placeholder({ title }: { title: MessageKey }) {
-  return <section className="placeholder"><h1>{t(title)}</h1><p>{t("placeholder.soon")}</p></section>;
+  return <section className="placeholder">
+    <PageHeader title={t(title)} />
+    <EmptyState icon="compass" title={t("placeholder.soon")} />
+  </section>;
 }
