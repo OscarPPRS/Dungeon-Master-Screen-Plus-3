@@ -14,7 +14,7 @@ import { EntityPortrait } from "./EntityPortrait.js";
 import { EntityPicker } from "./EntityPicker.js";
 import { DrawName } from "./NameCultures.js";
 import { dataFields, defaultData, fromForm, isDraftDirty, newEntity, splitLines, toForm } from "./entityForm.js";
-import { Field, MutationError, RequestStatus, fieldLabel, typeLabel, useMutation } from "./controls.js";
+import { Field, FieldErrors, MutationError, RequestStatus, fieldLabel, typeLabel, useMutation } from "./controls.js";
 import { conflict, entitiesPath, remove, save, useRequest, worldUrl } from "./requests.js";
 
 interface EditorProps {
@@ -39,6 +39,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
   const data = forms[type] ?? toForm(dataFields[type], defaultData(type));
   const setData = (fields: Record<string, unknown>) => setForms(previous => ({ ...previous, [type]: fields }));
   const [validation, setValidation] = useState("");
+  const [fieldErrors, setFieldErrors] = useState(new Map<string, string>());
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string>();
   const mutation = useMutation();
@@ -100,7 +101,12 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
   }, [imageFile]);
   const path = entitiesPath(campaignId);
   const detailPath = record ? path + "/" + record.id : null;
-  const ancestors = useRequest<Entity[]>(detailPath && detailPath + "/ancestors");
+  const parentPath = draft.parentId ? path + "/" + encodeURIComponent(draft.parentId) : null;
+  const parent = useRequest<Entity>(parentPath);
+  const ancestors = useRequest<Entity[]>(parentPath && parentPath + "/ancestors");
+  const places = [...(parent?.data ? [parent.data] : []), ...(ancestors?.data ?? [])];
+  const inheritedFrom = type === "location" ? Object.fromEntries(Object.keys(dataFields.location.zone.fields).map(key =>
+    [key, places.find(place => place.type === "location" && Object.hasOwn(place.data.zone, key))?.name])) : undefined;
   const savedZone = useRequest<ZoneProfile>(record?.type === "location" ? detailPath + "/zone" : null);
   const parentZone = useRequest<ZoneProfile>((type === "location" || type === "npc") && draft.parentId ? path + "/" + draft.parentId + "/zone" : null);
   const zone = type === "location" ? PartialZoneProfile.safeParse(fromForm(dataFields.location.zone.fields, data.zone as Record<string, unknown>)) : null;
@@ -139,11 +145,11 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
           }} />}
       </div>
       <div className="world-entry-title">
-        {ancestors?.data?.length ? <nav className="world-ancestry" aria-label={t("world.breadcrumb")}>
-          <ol>{[...ancestors.data].reverse().map(place => <li key={place.id}>
+        {places.length > 0 && <nav className="world-ancestry" aria-label={t("world.breadcrumb")}>
+          <ol>{[...places].reverse().map(place => <li key={place.id}>
             <Link to={worldUrl(campaignId, place.id)}>{place.name}</Link>
           </li>)}</ol>
-        </nav> : null}
+        </nav>}
         <h2>{record?.name ?? t("world.newEntity")}</h2>
         <Chip entity={type}>{typeLabel(type)}</Chip>
         {typePicker}
@@ -161,21 +167,26 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
     }} onSubmit={event => {
       event.preventDefault();
       setValidation("");
+      setFieldErrors(new Map());
       const keepMine = overwrite.current;
       overwrite.current = false;
       let fields;
       try {
         fields = fromForm(dataFields[type], data);
       } catch {
+        setFieldErrors(new Map([["statblock", t("world.invalidJson")]]));
         setValidation(t("world.invalidJson"));
         return;
       }
       const result = Entity.safeParse({ ...draft, type, name: draft.name.trim(), tags: splitLines(tags), data: fields });
       if (!result.success) {
+        const errors = new Map<string, string>();
         setValidation(result.error.issues.map(issue => {
           const key = [...issue.path].reverse().find(part => typeof part === "string");
+          if (typeof key === "string") errors.set(key, issue.message);
           return (typeof key === "string" ? fieldLabel(key) ?? key : t("world.invalidData")) + " · " + issue.message;
         }).join("\n"));
+        setFieldErrors(errors);
         return;
       }
       void mutation.run(async () => {
@@ -209,6 +220,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
           overwrite.current = false;
         }}>{t("world.overwrite")}</Button>}
       </div>
+      <FieldErrors.Provider value={fieldErrors}>
       <fieldset disabled={mutation.busy} className="world-stack world-plain">
         <section className="world-panel world-stack">
           <div className="world-fields">
@@ -232,7 +244,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
           {type === "location" && (savedZone?.error || parentZone?.error) &&
             <p role="alert">{savedZone?.error ?? parentZone?.error}</p>}
           <DataFields campaignId={campaignId} cultures={cultures} fields={dataFields[type]} form={data}
-            onChange={setData} effective={effective} />
+            onChange={setData} effective={effective} inheritedFrom={inheritedFrom} />
         </section>
         <BodyEditor campaignId={campaignId} body={draft.body} onChange={body => setDraft(previous => ({ ...previous, body }))} />
         <div className="world-row world-editor-actions">
@@ -249,6 +261,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
           }} />}
         </div>
       </fieldset>
+      </FieldErrors.Provider>
     </form>
   </article>;
 }

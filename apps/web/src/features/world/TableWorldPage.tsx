@@ -1,7 +1,8 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign } from "@dmsp/shared";
-import { EmptyState, PageHeader } from "../../core/ui/index.js";
+import { PageHeader } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
+import { RecentEntries } from "./RecentEntries.js";
 import { WorldDirectory } from "./WorldDirectory.js";
 import { TableWorldEntry } from "./TableWorldEntry.js";
 import { CalendarPanel } from "../world-clock/CalendarPanel.js";
@@ -26,7 +27,7 @@ export default function TableWorldPage() {
       <WorldDirectory key={campaignId} campaignId={campaignId} current={entityId} table />
       <div className="world-detail">
         {entityId ? <TableWorldEntry campaignId={campaignId} entityId={entityId} />
-          : <EmptyState icon="compass" title={t("world.selectEntity")} />}
+          : <RecentEntries campaignId={campaignId} table />}
       </div>
     </div>}
   </section>;

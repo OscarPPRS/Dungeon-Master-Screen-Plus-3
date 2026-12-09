@@ -113,7 +113,7 @@ function Here({ campaignId, id, table, revision, onAddHere }: {
   const parents = new Map(items.map(item => [item.id, item.name]));
   const filtered = sortedByName(filter ? items.filter(item => item.type === filter) : items);
 
-  return <section className="world-panel world-stack">
+  return <section className="world-panel world-stack world-here">
     <div className="world-heading">
       <h3>{t("world.here")}</h3>
       {onAddHere && <IconButton icon="plus" onClick={onAddHere} label={t("world.addHere")} />}

@@ -25,6 +25,7 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate,
     typeOrder.find(option => option === readStored(storage)) ?? "");
   const [search, setSearch] = useState(() => readStored(storage + ".search") ?? "");
   const [view, setView] = useViewMode(table ? "world.tableDirectory" : "world.directory", "list");
+  const [grouped, setGrouped] = useState(() => readStored(storage + ".grouped") === "yes");
   const [dropTarget, setDropTarget] = useState<string>();
   const toast = useToast();
   const path = entitiesPath(campaignId);
@@ -109,6 +110,14 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate,
     })}</ul>;
   }
 
+  function cards(entries: Entity[]) {
+    return <CardGrid as="ul" view={view} min="10rem" className="world-directory-cards">{entries.map(entity => <Card
+      key={entity.id} as="li" entity={entity.type} interactive selected={current === entity.id}
+      icon={entityIcon(entity.type)} media={entity.imageAssetId && <EntityPortrait entity={entity} thumbnail />}
+      title={link(entity, true)} meta={entity.parentId ? byId.get(entity.parentId)?.name : typeLabel(entity.type)}
+    />)}</CardGrid>;
+  }
+
   function chooseType(value: EntityType | "") {
     setType(value);
     writeStored(storage, value);
@@ -132,19 +141,26 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate,
     <div className="world-type-strip" role="group" aria-label={t("world.filter")}>
       <Chip selected={type === ""} onClick={() => chooseType("")}>{t("world.all")}</Chip>
       {typeOrder.map(option => <Chip key={option} entity={option} selected={type === option} onClick={() => chooseType(option)}>
-        <span aria-label={typeGroup(option)}>{typeGroup(option)}<span aria-hidden="true"> {all.filter(entry => entry.type === option).length}</span></span>
+        <span aria-label={typeGroup(option)}><span className="world-filter-label">{typeGroup(option)}</span><span aria-hidden="true"> {all.filter(entry => entry.type === option).length}</span></span>
       </Chip>)}
     </div>
     <div className="world-row">
       <ViewToggle value={view} onChange={setView} options={["list", "cards"]} />
       <Button icon="tree" aria-pressed={view === "grid"} onClick={() => setView("grid")}>{t("world.tree")}</Button>
+      {view !== "grid" && !type && <Chip selected={grouped} onClick={() => {
+        setGrouped(!grouped);
+        writeStored(storage + ".grouped", grouped ? "no" : "yes");
+      }}>{t("world.groupByType")}</Chip>}
     </div>
     <RequestStatus result={search.trim() ? result : list} empty={!entries.length} />
     {entries.length > 0 && (view === "grid" ? branch(null) :
-      <CardGrid as="ul" view={view} min="10rem" className="world-directory-cards">{entries.map(entity => <Card
-        key={entity.id} as="li" entity={entity.type} interactive selected={current === entity.id}
-        icon={entityIcon(entity.type)} media={entity.imageAssetId && <EntityPortrait entity={entity} thumbnail />}
-        title={link(entity, true)} meta={entity.parentId ? byId.get(entity.parentId)?.name : typeLabel(entity.type)}
-      />)}</CardGrid>)}
+      grouped && !type ? typeOrder.map(category => {
+        const members = entries.filter(entry => entry.type === category);
+        return members.length > 0 && <section className="world-directory-group" key={category}>
+          <h3>{typeGroup(category)}</h3>
+          {cards(members)}
+        </section>;
+      }) : cards(entries))}
+
   </section>;
 }

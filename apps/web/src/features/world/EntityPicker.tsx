@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { Entity, EntityType } from "@dmsp/shared";
 import { api } from "../../core/api.js";
 import { Icon, IconButton, entityIcon } from "../../core/ui/index.js";
@@ -16,11 +16,11 @@ export interface EntityPickerProps {
   label?: string;
   excludeId?: string;
   onSelect?: (entity: Entity) => void;
+  autoFocus?: boolean;
 }
 
-export function EntityPicker({ campaignId, value, onChange, types, label = t("world.entity"), excludeId, onSelect }: EntityPickerProps) {
+export function EntityPicker({ campaignId, value, onChange, types, label = t("world.entity"), excludeId, onSelect, autoFocus }: EntityPickerProps) {
   const id = useId();
-  const input = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState(0);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -53,7 +53,7 @@ export function EntityPicker({ campaignId, value, onChange, types, label = t("wo
     <div className="world-picker-input">
       {selected?.data && <Icon name={entityIcon(selected.data.type)} />}
       <label className="world-visually-hidden" htmlFor={id}>{label}</label>
-      <input id={id} ref={input} role="combobox" aria-expanded={open} aria-autocomplete="list"
+      <input id={id} autoFocus={autoFocus} role="combobox" aria-expanded={open} aria-autocomplete="list"
         aria-controls={open ? id + "-options" : undefined}
         aria-activedescendant={open && options?.[active] ? id + "-" + active : undefined}
         placeholder={value ? t(selected?.error ? "world.unavailable" : "world.loading") : t("world.choose")}

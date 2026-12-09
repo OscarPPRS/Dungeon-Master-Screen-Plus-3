@@ -28,9 +28,10 @@ interface DataFieldsProps {
   form: FormData;
   onChange: (form: FormData) => void;
   effective?: FormData;
+  inheritedFrom?: Record<string, string | undefined>;
 }
 
-export function DataFields({ campaignId, cultures, fields, form, onChange, effective }: DataFieldsProps) {
+export function DataFields({ campaignId, cultures, fields, form, onChange, effective, inheritedFrom }: DataFieldsProps) {
   const biomeOptions = useId();
   return <div className="world-fields">{Object.entries(fields).map(([name, spec]) => {
     const value = form[name];
@@ -66,7 +67,8 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
                 }} />
               </div>
               {enabled && nested({ [key]: field }, overrides, set)}
-              {effectiveValue !== undefined && <div className="world-effective">
+              {effectiveValue !== undefined && <div className="world-effective" title={!enabled && inheritedFrom?.[key]
+                ? t("world.inheritedFrom").replace("{place}", inheritedFrom[key]!) : undefined}>
                 <span>{t(enabled ? "world.effective" : "world.inherited")} </span>
                 {key === "tableIds" && Array.isArray(effectiveValue) && effectiveValue.length > 0
                   ? <ZoneTableNames campaignId={campaignId} ids={effectiveValue} />
@@ -90,7 +92,7 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
       case "entity":
         control = <div className="world-field">
           <span>{fieldLabel(name)}</span>
-          <EntityPicker key={String(value)} campaignId={campaignId} value={value as string | null} types={spec.types}
+          <EntityPicker campaignId={campaignId} value={value as string | null} types={spec.types}
             label={fieldLabel(name)} onChange={set} />
         </div>;
         break;

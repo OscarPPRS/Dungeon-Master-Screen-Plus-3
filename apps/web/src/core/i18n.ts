@@ -467,6 +467,8 @@ const en = {
   "world.listCount": "Lists: {number}",
   "world.usedCount": "Used: {used}/{total}",
   "world.backlinkLabel": "as ?{label}?",
+  "world.groupByType": "Group by type",
+  "world.inheritedFrom": "Inherited from {place}",
   "world.tree": "Tree",
 } as const;
 

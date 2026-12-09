@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign, type Entity, type EntityType, type NameCulture } from "@dmsp/shared";
-import { Button, Card, CardGrid, Chip, EmptyState, PageHeader, entityIcon } from "../../core/ui/index.js";
+import { Button, Chip, PageHeader } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { RequestStatus, typeLabel, typeOrder } from "./controls.js";
 import { EntityEditor } from "./EntityEditor.js";
 import { NameCultures } from "./NameCultures.js";
 import { WorldDirectory } from "./WorldDirectory.js";
+import { RecentEntries } from "./RecentEntries.js";
 import { WorldEntry } from "./WorldEntry.js";
 import { CalendarPanel } from "../world-clock/CalendarPanel.js";
 import { sortedByName, campaignKey, culturesPath, entitiesPath, useRequest, worldUrl } from "./requests.js";
@@ -108,20 +109,4 @@ function ManageEntry({ entityId, revision, readerCultures, refresh, onDelete, on
     onSave={() => { setEditing(false); refresh(); }} onCancel={() => setEditing(false)} onDelete={onDelete} reload={refresh} />;
   return <WorldEntry entity={entity} onAddHere={() => onAddHere(entity.id)} revision={revision} cultures={readerCultures}
     action={<Button icon="edit" variant="primary" onClick={() => setEditing(true)}>{t("world.reader.edit")}</Button>} />;
-}
-
-
-function RecentEntries({ campaignId, revision, onCreate }: { campaignId: string; revision: number; onCreate: () => void }) {
-  const overview = useRequest<{ recent: Entity[] }>(entitiesPath(campaignId) + "/overview", revision);
-  return <section className="world-stack">
-    <EmptyState icon="compass" title={t("world.selectEntity")}
-      action={<Button icon="plus" onClick={onCreate}>{t("world.newEntity")}</Button>} />
-    {!!overview?.data?.recent.length && <>
-      <h2>{t("world.recent")}</h2>
-      <CardGrid as="ul" min="12rem">{overview.data.recent.map(entry => <Card as="li" key={entry.id}
-        interactive entity={entry.type} icon={entityIcon(entry.type)}
-        title={<Link className="ui-card-link" to={worldUrl(campaignId, entry.id)}>{entry.name}</Link>} />)}
-      </CardGrid>
-    </>}
-  </section>;
 }

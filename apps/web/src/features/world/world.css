@@ -161,3 +161,9 @@
 .world-feature :is(input:not([type="checkbox"]), select) { min-height: var(--hit); }
 .world-feature fieldset:not(.world-plain) .world-panel { z-index: 3; }
 .world-row.world-new-entry { flex-wrap: nowrap; gap: var(--gap-xs); }
+.world-here { grid-column: 1 / -1; }
+.world-directory-group h3 { position: sticky; top: 0; z-index: 1; background: var(--surface); padding-block: var(--gap-xs); }
+@media (max-width: 700px) {
+  .world-filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.world-field .world-field-error { color: var(--danger-text); }

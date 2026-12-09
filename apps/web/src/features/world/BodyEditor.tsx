@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useRef, useState } from "react";
+import { lazy, Suspense, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Entity, Page } from "@dmsp/shared";
 import { Icon, IconButton, entityIcon } from "../../core/ui/index.js";
 import { EntityPicker } from "./EntityPicker.js";
@@ -47,7 +47,7 @@ export function BodyEditor({ campaignId, body, onChange }: { campaignId: string;
         {t(preview ? "world.editMarkdown" : "world.preview")}
       </button>
     </header>
-    {linkAt && !preview && <EntityPicker campaignId={campaignId} label={t("world.linkEntity")}
+    {linkAt && !preview && <EntityPicker autoFocus campaignId={campaignId} label={t("world.linkEntity")}
       value={null} onChange={() => {}} onSelect={entity => { choose(entity, { ...linkAt, query: "" }); setLinkAt(undefined); }} />}
     {preview
       ? <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
@@ -89,7 +89,23 @@ export function BodyEditor({ campaignId, body, onChange }: { campaignId: string;
           </li>)}</ul>
         </div>}
         </div>
-        <div className="world-live-preview"><Suspense fallback={null}><MarkdownPreview campaignId={campaignId} body={body} /></Suspense></div>
+        <LivePreview campaignId={campaignId} body={body} />
       </div>}
   </section>;
+}
+
+
+const wideEditor = "(min-width: 1400px)";
+
+function subscribeToWidth(callback: () => void) {
+  const media = window.matchMedia(wideEditor);
+  media.addEventListener("change", callback);
+  return () => media.removeEventListener("change", callback);
+}
+
+function LivePreview({ campaignId, body }: { campaignId: string; body: string }) {
+  const wide = useSyncExternalStore(subscribeToWidth, () => window.matchMedia(wideEditor).matches, () => false);
+  return wide ? <div className="world-live-preview"><Suspense fallback={null}>
+    <MarkdownPreview campaignId={campaignId} body={body} />
+  </Suspense></div> : null;
 }

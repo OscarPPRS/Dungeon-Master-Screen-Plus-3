@@ -664,5 +664,7 @@ export const es: Partial<Record<MessageKey, string>> = {
   "world.listCount": "Listas: {number}",
   "world.usedCount": "Usados: {used}/{total}",
   "world.backlinkLabel": "como ?{label}?",
+  "world.groupByType": "Agrupar por tipo",
+  "world.inheritedFrom": "Heredado de {place}",
   "world.tree": "?rbol",
 };

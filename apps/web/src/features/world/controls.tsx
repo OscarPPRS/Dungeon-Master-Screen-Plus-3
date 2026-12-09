@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import type { EntityType } from "@dmsp/shared";
 import { t, type MessageKey } from "../../core/i18n.js";
 import { EmptyState, Skeleton } from "../../core/ui/index.js";
@@ -41,6 +41,11 @@ export function MutationError({ error, reload }: { error: unknown; reload?: () =
   </div> : null;
 }
 
+export const FieldErrors = createContext<ReadonlyMap<string, string>>(new Map());
+
 export function Field({ name, children }: { name: string; children: ReactNode }) {
-  return <label className="world-field">{fieldLabel(name)}{children}</label>;
+  const error = useContext(FieldErrors).get(name);
+  return <label className="world-field">{fieldLabel(name)}{children}
+    {error && <small className="world-field-error" role="alert">{error}</small>}
+  </label>;
 }
