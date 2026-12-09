@@ -4,7 +4,7 @@ import { encounterCombat, encounterDifficulty, formatCoins, type GeneratedEncoun
 import { Danger, ROUTES, type Campaign, type EntityOf, type ZoneProfile } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
 import { getLanguage, t } from "../../core/i18n.js";
-import { Badge, Button, Card, Chip, IconButton, PageHeader, Skeleton, useToast } from "../../core/ui/index.js";
+import { Badge, Button, Card, Chip, Icon, IconButton, PageHeader, Skeleton, useToast } from "../../core/ui/index.js";
 import type { Encounter } from "../combat/model.js";
 import WorldGeneratorPage, { biomeLabel, useGeneratorZone } from "../generate/WorldGeneratorPage.js";
 import { freshRecord } from "../map/requests.js";
@@ -75,6 +75,8 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
   const partyLevel = levelOverride ?? (party.length
     ? Math.round(party.reduce((sum, pc) => sum + pc.data.level, 0) / party.length)
     : 3);
+  const partyLevels = party.length && sizeOverride === undefined && levelOverride === undefined
+    ? party.slice(0, partySize).map(pc => pc.data.level) : Array.from({ length: partySize }, () => partyLevel);
   const [includeParty, setIncludeParty] = useState(true);
   const [kind, setKind] = useState<Preview["kind"]>("encounter");
   const toast = useToast();
@@ -123,16 +125,15 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
         return;
       }
       const previous = reroll && preview?.kind === "encounter" ? preview : undefined;
+      const levels = previous?.levels ?? partyLevels;
       const data = await save<GeneratedEncounter>(path, {
         ...context, count: previous?.data.count ?? count, danger: danger || undefined, anyBiome,
-        excludeRef: previous?.data.creature?.ref,
+        excludeRef: previous?.data.creature?.ref, partyLevels: levels,
       });
       if (previous && !data.creature) {
         setError(t("encounters.noAlternate"));
         return;
       }
-      const levels = previous?.levels ?? (party.length && sizeOverride === undefined && levelOverride === undefined
-        ? party.slice(0, partySize).map(pc => pc.data.level) : Array.from({ length: partySize }, () => partyLevel));
       setSaved(undefined);
       if (!previous) setExtraGroups([]);
       setHp(data.creature?.hp ?? NaN);
@@ -152,7 +153,7 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
       const path = ROUTES.generate.replace(":campaignId", campaignId) + "/encounter";
       const size = existing?.count ?? 1;
       const data = await save<GeneratedEncounter>(path, {
-        zoneId: zoneId ?? undefined, partySize, partyLevel, count: size,
+        zoneId: zoneId ?? undefined, partySize, partyLevel, partyLevels: preview.levels, count: size,
         danger: danger || undefined, anyBiome, excludeRef: existing?.creature.ref ?? preview.data.creature?.ref,
       });
       if (!data.creature) {
@@ -182,11 +183,11 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
       const payload = encounterCombat(id, creature, count, hp, () => freshRecord().id);
       const extras = extraGroups.flatMap(group => encounterCombat(group.id, group.creature, group.count, group.hp,
         () => freshRecord().id).combatants);
-      const allies = includeParty ? party.map(pc => {
-        const { maxHp = null, ac = null } = pc.data as typeof pc.data & { maxHp?: number | null; ac?: number | null };
-        return { id: freshRecord().id, name: (pc.name.trim() || pc.name).slice(0, 120), initiative: 0,
-          hp: maxHp ?? 0, maxHp: maxHp ?? 0, ac, pcId: pc.id };
-      }) : [];
+      // Same shape as the combat tracker's "Add party": the PC id doubles as the combatant id.
+      const allies = includeParty ? party.map(pc => ({
+        id: pc.id, name: pc.name.trim().slice(0, 120) || pc.id, kind: "pc" as const, initiative: 0,
+        hp: pc.data.maxHp ?? 0, maxHp: pc.data.maxHp ?? 0, ...(pc.data.ac !== undefined && { ac: pc.data.ac }), conditions: [],
+      })) : [];
       try {
         await save<Encounter>(combatPath, { ...payload, combatants: [...payload.combatants, ...extras, ...allies] });
       } catch (reason) {
@@ -209,9 +210,9 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
         onChange={event => set(event.target.valueAsNumber)} />
     </label>
     {label !== "encounters.hp" && <>
-      <IconButton icon="chevron-left" label={t("encounters.decrease")}
+      <IconButton icon="chevron-down" label={t("encounters.decrease")}
         disabled={value <= min} onClick={() => set(Number.isNaN(value) ? min : value - 1)} />
-      <IconButton icon="plus" label={t("encounters.increase")}
+      <IconButton icon="chevron-up" label={t("encounters.increase")}
         disabled={value >= max} onClick={() => set(Number.isNaN(value) ? min : value + 1)} />
     </>}
   </div>;
@@ -286,6 +287,9 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
           {difficulty && <Badge tone={difficulty.difficulty === "deadly" ? "danger" : difficulty.difficulty === "hard" ? "warning" : "neutral"}>
             {t(`encounters.difficulty.${difficulty.difficulty}`)} · {difficulty.adjustedXp} {t("encounters.adjustedXp")}
           </Badge>}
+          {difficulty?.difficulty === "deadly" && <p role="alert" className="encounter-warning">
+            <Icon name="warning" /> {t("encounters.deadlyWarning")}
+          </p>}
           {!saved && <form onSubmit={event => { event.preventDefault(); send(); }}>
             <fieldset disabled={busy}>
               {numberField("encounters.count", preview.data.count, value => {

@@ -15,6 +15,8 @@ export const encounterInput = generationContext.extend({
   count: z.number().int().min(1).max(20),
   excludeRef: z.string().max(512).optional(),
   anyBiome: z.boolean().default(false),
+  /** Individual PC levels; when present they replace partySize × partyLevel for the difficulty budget. */
+  partyLevels: z.array(z.number().int().min(1).max(20)).min(1).max(80).optional(),
 });
 
 export const lootInput = generationContext.extend({
@@ -69,16 +71,45 @@ const thresholds = [
   [2800, 5700, 8500, 12700],
 ];
 
-export function encounterDifficulty(groups: readonly { cr: number; count: number }[], levels: readonly number[]) {
-  const count = groups.reduce((total, group) => total + group.count, 0);
-  const xp = groups.reduce((total, group) => total + (xpByCr[group.cr] ?? 0) * group.count, 0);
+const multipliers = [0.5, 1, 1.5, 2, 2.5, 3, 4];
+function multiplier(count: number, partySize: number) {
   const band = [1, 2, 6, 10, 14, Infinity].findIndex(limit => count <= limit) + 1;
-  const offset = levels.length < 3 ? 1 : levels.length >= 6 ? -1 : 0;
-  const adjustedXp = xp * [0.5, 1, 1.5, 2, 2.5, 3, 4][band + offset]!;
+  const offset = partySize < 3 ? 1 : partySize >= 6 ? -1 : 0;
+  return multipliers[band + offset]!;
+}
+
+function partyThresholds(levels: readonly number[]) {
   const party = [0, 0, 0, 0];
   for (const level of levels) {
     thresholds[level - 1]?.forEach((value, index) => { party[index] = (party[index] ?? 0) + value; });
   }
+  return party;
+}
+
+/** Danger aims at a 2014 DMG difficulty: safe → easy, frontier → medium, wild → hard, deadly → deadly. */
+const dangerBand = { safe: 0, frontier: 1, wild: 2, deadly: 3 } as const;
+
+/**
+ * The highest challenge rating that keeps `count` identical creatures below the next difficulty
+ * threshold for the zone's danger, so the encounter lands in the intended band when the pool allows.
+ */
+export function encounterTargetCr(danger: keyof typeof dangerBand, count: number, levels: readonly number[]) {
+  const party = partyThresholds(levels);
+  const band = dangerBand[danger];
+  const ceiling = band === 3 ? party[3]! * 1.5 : party[band + 1]!;
+  const perCreature = ceiling / multiplier(count, levels.length) / count;
+  let best = 0;
+  for (const [cr, xp] of Object.entries(xpByCr)) {
+    if (xp < perCreature && Number(cr) > best) best = Number(cr);
+  }
+  return best;
+}
+
+export function encounterDifficulty(groups: readonly { cr: number; count: number }[], levels: readonly number[]) {
+  const count = groups.reduce((total, group) => total + group.count, 0);
+  const xp = groups.reduce((total, group) => total + (xpByCr[group.cr] ?? 0) * group.count, 0);
+  const adjustedXp = xp * multiplier(count, levels.length);
+  const party = partyThresholds(levels);
   const rank = party.filter(value => adjustedXp >= value).length;
   return { adjustedXp, difficulty: (["trivial", "easy", "medium", "hard", "deadly"] as const)[rank]! };
 }

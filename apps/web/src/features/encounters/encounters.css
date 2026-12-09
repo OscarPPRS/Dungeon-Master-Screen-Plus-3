@@ -48,3 +48,10 @@
 .encounter-page summary { align-content: center; min-height: var(--hit); cursor: pointer; }
 .encounter-links [aria-current="page"] { color: var(--accent); border-color: var(--accent); }
 .encounter-groups { flex-basis: 100%; }
+.encounter-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  color: var(--danger-text);
+  font-weight: 600;
+}

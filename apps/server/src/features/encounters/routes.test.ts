@@ -67,7 +67,7 @@ it("generates from an inherited zone and transfers the preview through the C1 cr
   const preview = (await post(app, path + "/generate/encounter", { ...options, count: 2 })).json<GeneratedEncounter>();
   expect(preview).toMatchObject({
     profile: { biome: "forest", danger: "wild", wealth: "wealthy" },
-    targetCr: 3, count: 2, bookAvailable: true,
+    targetCr: 2, count: 2, bookAvailable: true,
     creature: { ref: "creature/hobgoblin|mm", cr: 0.5, hp: null },
     table: { entry: { text: "Fresh footprints" }, roll: 5, range: [2, 5] },
   });
@@ -98,7 +98,7 @@ it("uses wealth and party settings for loot and validates campaign, table and cr
   const quiet = (await post(app, path + "/generate/encounter", {
     ...options, partyLevel: 1, partySize: 1, count: 2, danger: "safe",
   })).json<GeneratedEncounter>();
-  expect(quiet).toMatchObject({ profile: { danger: "safe" }, targetCr: 0.0625, creature: null });
+  expect(quiet).toMatchObject({ profile: { danger: "safe" }, targetCr: 0, creature: null });
   const desert = await post(app, path + "/entities", {
     type: "location", name: "Desert", data: { kind: "region", zone: { biome: "desert" } },
   }, 201);

@@ -7,6 +7,7 @@ import {
   arrayMove, Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, IconButton, SkeletonCard,
   useConfirm, useSortable, useToast,
 } from "../../core/ui/index.js";
+import { biomeLabel } from "../generate/WorldGeneratorPage.js";
 import { EntityPicker } from "../world/EntityPicker.js";
 import { campaignKey, errorText, remove, save, sortedByName, useRequest } from "../world/requests.js";
 import { tablesPath } from "./requests.js";
@@ -100,7 +101,7 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
     {confirmDialog}
     {campaignId && !manage && <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]}
       label={t("tables.zone")} onChange={id => { setZoneId(id); setError(undefined); }} />}
-    {zone?.data && <Chip entity="location">{zone.data.profile.biome}</Chip>}
+    {zone?.data && <Chip icon="pin">{biomeLabel(zone.data.profile.biome)}</Chip>}
     {failure && <p role="alert">{failure}</p>}
     {!items && !failure && <SkeletonCard />}
     {items?.length === 0 && <EmptyState icon="dice" title={t("tables.first")}

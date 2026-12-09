@@ -102,6 +102,7 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
   const navigate = useNavigate();
   const path = ROUTES.generate.replace(":campaignId", campaignId) + "/world";
   const draft = preview?.draft;
+  const itemCount = parameters.itemCount ?? ((parameters.wealth ?? profile.wealth) === "destitute" ? 1 : 3);
   const ready = !zone.loading && (!parentId || Boolean(zoneProfile?.data));
 
   async function replaceDraft() {
@@ -254,23 +255,30 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
       {!quick && <>
         <details className="generator-adjust">
           <summary>{t("generate.adjust")}</summary>
-          <div className="generator-controls">
-            <label>{fieldLabel("wealth")}<select value={parameters.wealth ?? profile.wealth}
-              onChange={event => setParameters({ ...parameters, wealth: Wealth.parse(event.target.value) })}>
-              {Wealth.options.map(value => <option value={value} key={value}>{t(`world.option.${value}`)}</option>)}
-            </select></label>
-            <label>{fieldLabel("civilization")}<select value={parameters.civilization ?? profile.civilization}
-              onChange={event => setParameters({ ...parameters, civilization: Civilization.parse(event.target.value) })}>
-              {Civilization.options.map(value => <option value={value} key={value}>{t(`world.option.${value}`)}</option>)}
-            </select></label>
-            {kind === "shop" && <>
-              <label>{fieldLabel("businessType")}<input value={parameters.businessType ?? ""} placeholder={t("generate.randomBusiness")}
-                maxLength={120} onChange={event => setParameters({ ...parameters, businessType: event.target.value })} /></label>
-              <label>{t("generate.itemCount")}<input type="number" min={1} max={12}
-                value={parameters.itemCount ?? ((parameters.wealth ?? profile.wealth) === "destitute" ? 1 : 3)}
-                onChange={event => setParameters({ ...parameters, itemCount: Math.max(1, Math.min(12, event.target.valueAsNumber || 1)) })} /></label>
-            </>}
+          <div className="generator-chips" role="group" aria-label={fieldLabel("wealth")}>
+            <span>{fieldLabel("wealth")}</span>
+            {Wealth.options.map(value => <Chip key={value} selected={(parameters.wealth ?? profile.wealth) === value}
+              onClick={() => setParameters({ ...parameters, wealth: value })}>{t(`world.option.${value}`)}</Chip>)}
           </div>
+          <div className="generator-chips" role="group" aria-label={fieldLabel("civilization")}>
+            <span>{fieldLabel("civilization")}</span>
+            {Civilization.options.map(value => <Chip key={value} selected={(parameters.civilization ?? profile.civilization) === value}
+              onClick={() => setParameters({ ...parameters, civilization: value })}>{t(`world.option.${value}`)}</Chip>)}
+          </div>
+          {kind === "shop" && <div className="generator-controls">
+            <label>{fieldLabel("businessType")}<input value={parameters.businessType ?? ""} placeholder={t("generate.randomBusiness")}
+              maxLength={120} onChange={event => setParameters({ ...parameters, businessType: event.target.value })} /></label>
+            <div className="generator-chips" role="group" aria-label={t("generate.itemCount")}>
+              <span>{t("generate.itemCount")}</span>
+              <IconButton icon="chevron-down" label={t("encounters.decrease")} disabled={itemCount <= 1}
+                onClick={() => setParameters({ ...parameters, itemCount: itemCount - 1 })} />
+              <output>{itemCount}</output>
+              <IconButton icon="chevron-up" label={t("encounters.increase")} disabled={itemCount >= 12}
+                onClick={() => setParameters({ ...parameters, itemCount: itemCount + 1 })} />
+            </div>
+          </div>}
+          {(parameters.wealth || parameters.civilization || parameters.businessType || parameters.itemCount) &&
+            <Button icon="undo" onClick={() => setParameters({})}>{t("generate.useZone")}</Button>}
         </details>
         {!preview && <Button variant="primary" icon="dice" disabled={!ready}
           onClick={() => void generate()}>{t("generate.world.preview")}</Button>}

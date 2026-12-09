@@ -889,4 +889,6 @@ export const es: Partial<Record<MessageKey, string>> = {
   "generate.biome.wasteland": "Yermo",
   "encounters.rosterLimit": "El combate admite hasta 100 combatientes.",
   "encounters.addGroup": "Añadir otro grupo",
+  "encounters.deadlyWarning": "Mortal para este grupo: es probable que caigan personajes. Reduce el número o vuelve a tirar.",
+  "generate.useZone": "Usar el perfil de la zona",
 };

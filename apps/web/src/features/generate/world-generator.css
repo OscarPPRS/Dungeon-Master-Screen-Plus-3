@@ -55,3 +55,28 @@
   align-content: center;
   cursor: pointer;
 }
+.generator-adjust {
+  display: grid;
+  gap: var(--gap-sm);
+}
+.generator-adjust[open] {
+  padding: var(--gap-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.generator-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-xs);
+  margin-block-end: var(--gap-sm);
+}
+.generator-chips > span {
+  min-inline-size: 12ch;
+  color: var(--text-muted);
+}
+.generator-chips output {
+  min-inline-size: 3ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

@@ -691,6 +691,8 @@ const en = {
   "generate.biome.wasteland": "Wasteland",
   "encounters.rosterLimit": "Combat supports up to 100 combatants.",
   "encounters.addGroup": "Add another group",
+  "encounters.deadlyWarning": "Deadly for this party: expect PCs to drop. Reduce the count or re-roll.",
+  "generate.useZone": "Use zone profile",
 } as const;
 
 export type MessageKey = keyof typeof en;

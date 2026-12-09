@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { getResolvedCreature, listByFacet, openBookDb, searchBook } from "@dmsp/data-5e";
-import { encounterInput, isEncounterCreature, lootInput, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
+import { encounterInput, encounterTargetCr, isEncounterCreature, lootInput, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
 import { API_BASE, ROUTES, SyncFields, resolveZoneProfile } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
@@ -12,7 +12,6 @@ import { tableRepository } from "../tables/routes.js";
 
 const scope = z.object({ campaignId: SyncFields.shape.id });
 const draw = (max: number) => randomInt(1, max + 1);
-const dangerFactor = { safe: 0.125, frontier: 0.25, wild: 0.5, deadly: 0.75 };
 const wealthFactor = { destitute: 1, poor: 2, modest: 4, wealthy: 8, opulent: 16 };
 const path = API_BASE + ROUTES.generate;
 
@@ -51,8 +50,9 @@ const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config })
     const result = context(campaignId, input);
     const danger = input.danger ?? result.profile.danger;
     const profile = { ...result.profile, danger };
-    // A conservative per-creature CR target derived from the group's total levels and enemy count.
-    const targetCr = input.partyLevel * input.partySize * dangerFactor[danger] / input.count;
+    // The zone danger picks a 2014 DMG difficulty band; the target is the highest CR that stays inside it.
+    const levels = input.partyLevels ?? Array.from({ length: input.partySize }, () => input.partyLevel);
+    const targetCr = encounterTargetCr(danger, input.count, levels);
     const candidates = book && (input.anyBiome || profile.biome.trim()) ? listByFacet(book, {
       environment: input.anyBiome ? undefined : profile.biome,
       minCr: 0, maxCr: targetCr,
