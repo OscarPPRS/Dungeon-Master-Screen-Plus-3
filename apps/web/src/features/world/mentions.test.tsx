@@ -49,3 +49,9 @@ it("links 5e reference tags without interpreting tags inside code", () => {
   expect(html).toContain('<a href="/table/reference?ref=creature%2Fgoblin%7Cmm" class="world-chip">lookout</a>');
   expect(html).toContain("<code>{@creature goblin}</code>");
 });
+
+it("shows the readable text of 5e tags that have no book record", () => {
+  const notes = "Roll {@dice 2d6} vs {@dc 13}; it is {@b very} {@damage 1d8|one d8} hot.";
+  const html = renderToStaticMarkup(<Markdown remarkPlugins={[[remarkMentions, "campaign"]]}>{notes}</Markdown>);
+  expect(html).toContain("Roll 2d6 vs DC 13; it is very one d8 hot.");
+});

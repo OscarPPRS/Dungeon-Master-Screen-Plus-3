@@ -124,3 +124,12 @@ export function isDraftDirty(initial: Entity, draft: Entity, type: EntityType, t
       return JSON.stringify(forms[formType]) !== JSON.stringify(expected);
     });
 }
+
+/** Up to `count` unused names from one list, in random order. Nothing is marked used until one is claimed. */
+export function nameCandidates(culture: { lists: Record<string, string[]>; used: string[] }, list: string,
+  count = 5, random = Math.random) {
+  const used = new Set(culture.used);
+  const names = [...new Set(culture.lists[list] ?? [])].filter(name => !used.has(name));
+  return Array.from({ length: Math.min(count, names.length) }, () =>
+    names.splice(Math.floor(random() * names.length), 1)[0]!);
+}

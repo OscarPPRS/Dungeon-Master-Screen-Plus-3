@@ -60,11 +60,13 @@ export function remarkMentions(campaignId: string, table = false) {
         for (const match of value.matchAll(/\{@([a-z]+) ([^{}]+)\}/gi)) {
           const [, tag, payload] = match;
           const ref = tagToBookRef(tag!, payload!);
-          if (!ref) continue;
           if (match.index > offset) parts.push({ type: "text", value: value.slice(offset, match.index) });
-          const [name, , display] = payload!.split("|");
-          parts.push({ type: "link", url: (table ? "/table" : "/manage") + "/reference?ref=" + encodeURIComponent(ref),
-            children: [{ type: "text", value: display || name! }], data: { hProperties: { className: ["world-chip"] } } });
+          const [name = "", second, display] = payload!.split("|");
+          if (ref) parts.push({ type: "link", url: (table ? "/table" : "/manage") + "/reference?ref=" + encodeURIComponent(ref),
+            children: [{ type: "text", value: display || name }], data: { hProperties: { className: ["world-chip"] } } });
+          // Formatting and dice tags have no book record: keep their readable text.
+          else parts.push({ type: "text", value: tag!.toLowerCase() === "dc" ? "DC " + name
+            : ["dice", "damage", "hit", "d20", "chance"].includes(tag!.toLowerCase()) && second ? second : name });
           offset = match.index + match[0].length;
         }
         if (!offset) return [node];

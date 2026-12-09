@@ -1,6 +1,6 @@
 import { ENTITY_DATA, ENTITY_TYPES } from "@dmsp/shared";
 import { describe, expect, it } from "vitest";
-import { dataFields, defaultData, fromForm, isDraftDirty, newEntity, priceParts, toForm } from "./entityForm.js";
+import { dataFields, defaultData, fromForm, isDraftDirty, nameCandidates, newEntity, priceParts, toForm } from "./entityForm.js";
 
 describe("entity form mapping", () => {
   it.each(ENTITY_TYPES)("round-trips the default %s data", type => {
@@ -56,5 +56,16 @@ describe("stock pricing", () => {
     [null, null, "cp"], [0, 0, "cp"], [23, 23, "cp"], [250, 25, "sp"], [2500, 25, "gp"],
   ])("formats %s copper in the largest whole unit", (copper, amount, unit) => {
     expect(priceParts(copper)).toEqual({ amount, unit });
+  });
+});
+
+describe("name candidates", () => {
+  it("offers distinct unused names without marking any", () => {
+    const culture = { lists: { scouts: ["Ari", "Rin", "Fen", "Ari", "Lio"] }, used: ["Rin"] };
+    const names = nameCandidates(culture, "scouts", 5, () => 0);
+    expect(names).toEqual(["Ari", "Fen", "Lio"]);
+    expect(culture.used).toEqual(["Rin"]);
+    expect(nameCandidates(culture, "scouts", 2)).toHaveLength(2);
+    expect(nameCandidates(culture, "missing")).toEqual([]);
   });
 });

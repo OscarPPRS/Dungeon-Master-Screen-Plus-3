@@ -4,7 +4,7 @@ import { Badge, Button, Card, CardGrid, Chip, IconButton, useConfirm } from "../
 import { t } from "../../core/i18n.js";
 import { Field, MutationError, useMutation } from "./controls.js";
 import { CultureSelect } from "./DataFields.js";
-import { splitLines } from "./entityForm.js";
+import { nameCandidates, splitLines } from "./entityForm.js";
 import { culturesPath, remove, save } from "./requests.js";
 
 interface CultureProps {
@@ -137,10 +137,7 @@ export function DrawName({ campaignId, cultures, refresh, onDraw, defaultCulture
       </select></Field>
       <Button disabled={!selected || !culture} onClick={() => {
         if (!selected || !culture) return;
-        const names = [...new Set(culture.lists[selected])].filter(name => !culture.used.includes(name));
-        const sampled = Array.from({ length: Math.min(5, names.length) }, () =>
-          names.splice(Math.floor(Math.random() * names.length), 1)[0]!);
-        setCandidates({ cultureId: culture.id, list: selected, names: sampled });
+        setCandidates({ cultureId: culture.id, list: selected, names: nameCandidates(culture, selected) });
       }}>{t("world.drawName")}</Button>
     </div> : <p>{t("world.noCultures")}</p>}
     {candidates?.cultureId === cultureId && candidates.list === selected &&
