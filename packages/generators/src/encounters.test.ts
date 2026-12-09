@@ -14,9 +14,10 @@ describe("2014 encounter difficulty", () => {
       .toEqual({ adjustedXp: 100, difficulty: "trivial" });
   });
 
-  it("excludes level-banded adventure variants but keeps ordinary named creatures", () => {
+  it("excludes level-banded adventure variants and flagged adventure NPCs", () => {
     expect(isEncounterCreature("Sample Adventurer (Levels 1-4)")).toBe(false);
     expect(isEncounterCreature("Sample Adventurer (Level 5)")).toBe(false);
+    expect(isEncounterCreature("Sample Adventurer", { isNpc: true })).toBe(false);
     expect(isEncounterCreature("Goblin (Boss)")).toBe(true);
   });
 });

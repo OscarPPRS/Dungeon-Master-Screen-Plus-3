@@ -1,11 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { encounterCombat, encounterDifficulty, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
+import { encounterCombat, encounterDifficulty, formatCoins, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
 import { Danger, ROUTES, type Campaign, type EntityOf, type ZoneProfile } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
-import { t } from "../../core/i18n.js";
+import { getLanguage, t } from "../../core/i18n.js";
 import { Badge, Button, Card, Chip, IconButton, PageHeader, Skeleton, useToast } from "../../core/ui/index.js";
 import type { Encounter } from "../combat/model.js";
+import WorldGeneratorPage, { biomeLabel, useGeneratorZone } from "../generate/WorldGeneratorPage.js";
 import { freshRecord } from "../map/requests.js";
 import { ManageTables, TableTables } from "../tables/TablesPage.js";
 import { tablesPath } from "../tables/requests.js";
@@ -16,15 +17,25 @@ import "./encounters.css";
 export function GeneratorPages({ manage = false }: { manage?: boolean }) {
   const { pathname, search } = useLocation();
   const base = manage ? "/manage/generators" : "/table/generators";
-  const encounters = pathname.replace(/\/$/, "") === base + "/encounters";
+  const tab = pathname.replace(/\/$/, "").slice(base.length);
+  const params = new URLSearchParams(search);
+  params.delete("quick");
+  const linkQuery = params.size ? "?" + params : "";
+  const links = [
+    ...(!manage ? [{ suffix: "", label: t("generate.quick") }] : []),
+    { suffix: manage ? "" : "/tables", label: t("tables.title") },
+    { suffix: "/encounters", label: t("generate.encountersAndLoot") },
+    { suffix: "/world", label: t("generate.worldTab") },
+  ];
   return <>
     <PageHeader title={t("nav.generators")} />
     <nav className="encounter-links" aria-label={t("nav.generators")}>
-      <Link to={base + search} aria-current={encounters ? undefined : "page"}>{t("tables.title")}</Link>
-      <Link to={base + "/encounters" + search} aria-current={encounters ? "page" : undefined}>{t("encounters.title")}</Link>
-      <Link to={base + "/world" + search}>{t("generate.world.title")}</Link>
+      {links.map(({ suffix, label }) => <Link key={suffix} className="ui-button ui-secondary"
+        to={base + suffix + linkQuery} aria-current={tab === suffix ? "page" : undefined}>{label}</Link>)}
     </nav>
-    {encounters ? <EncounterPage manage={manage} /> : manage ? <ManageTables /> : <TableTables />}
+    {tab === "/encounters" ? <EncounterPage manage={manage} />
+      : tab === "/world" || (!manage && tab === "") ? <WorldGeneratorPage key={tab} table={!manage} quick={!tab} />
+      : manage ? <ManageTables /> : <TableTables />}
   </>;
 }
 
@@ -41,21 +52,24 @@ function EncounterPage({ manage }: { manage: boolean }) {
     {!result && <Skeleton />}
     {result?.error && <p role="alert">{result.error}</p>}
     {result?.data && !selected && <p>{t("campaigns.choose")}</p>}
-    {selected && <Workspace key={selected.id} campaignId={selected.id} manage={manage} />}
+    {selected && <Workspace key={selected.id + (query.get("quick") ?? "")} campaignId={selected.id} manage={manage}
+      quick={!manage && query.get("quick") === "encounter"} />}
   </section>;
 }
 
 type Preview = { kind: "encounter"; data: GeneratedEncounter; id: string; levels: number[] } | { kind: "loot"; data: GeneratedLoot };
 type ZoneTables = { profile: ZoneProfile; tables: { id: string; name: string }[] };
 
-function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean }) {
-  const [zoneId, setZone] = useState<string | null>(null);
+function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: boolean; quick: boolean }) {
+  const generatorZone = useGeneratorZone(campaignId, !manage);
+  const zoneId = generatorZone.id;
+  const autoRolled = useRef(false);
   const [tableId, setTable] = useState("");
   const pcs = useRequest<EntityOf<"pc">[]>(entitiesPath(campaignId) + "?type=pc", 0, true);
   const party = (pcs?.data ?? []).filter(pc => pc.type === "pc" && pc.data.active);
   const [sizeOverride, setPartySize] = useState<number>();
   const [levelOverride, setPartyLevel] = useState<number>();
-  const partySize = sizeOverride ?? (party.length || 4);
+  const partySize = sizeOverride ?? (Math.min(party.length, 80) || 4);
   const partyLevel = levelOverride ?? (party.length
     ? Math.round(party.reduce((sum, pc) => sum + pc.data.level, 0) / party.length)
     : 3);
@@ -65,7 +79,8 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
   const navigate = useNavigate();
   const [count, setCount] = useState(3);
   const [danger, setDanger] = useState<ZoneProfile["danger"] | "">("");
-  const [anyBiome, setAnyBiome] = useState(false);
+  const [anyBiomeOverride, setAnyBiome] = useState<boolean>();
+  const anyBiome = anyBiomeOverride ?? (quick && !zoneId);
   const [includeItem, setIncludeItem] = useState(true);
   const [hp, setHp] = useState<number>(NaN);
   const [preview, setPreview] = useState<Preview>();
@@ -97,7 +112,6 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
 
   function generate(kind: Preview["kind"], reroll = false) {
     void perform(async () => {
-
       const path = ROUTES.generate.replace(":campaignId", campaignId) + "/" + kind;
       const context = { zoneId: zoneId ?? undefined, tableId: tableId || undefined, partySize, partyLevel };
       if (kind === "loot") {
@@ -115,21 +129,31 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
         return;
       }
       const levels = previous?.levels ?? (party.length && sizeOverride === undefined && levelOverride === undefined
-        ? party.map(pc => pc.data.level) : Array.from({ length: partySize }, () => partyLevel));
+        ? party.slice(0, partySize).map(pc => pc.data.level) : Array.from({ length: partySize }, () => partyLevel));
       setSaved(undefined);
       setHp(data.creature?.hp ?? NaN);
       setPreview({ kind, data, id: freshRecord().id, levels });
     }, "encounters.rollFailed");
   }
 
+  useEffect(() => {
+    if (!quick || autoRolled.current || !pcs?.data || generatorZone.loading || (zoneId && !zone?.data)) return;
+    autoRolled.current = true;
+    generate("encounter");
+  });
+
   function send() {
     if (preview?.kind !== "encounter" || !preview.data.creature || saved || !Number.isInteger(hp) || hp < 0 || hp > 999999) return;
     const { id, data: { count, creature } } = preview;
+    if (includeParty && party.length + count > 100) {
+      setError(t("encounters.rosterLimit"));
+      return;
+    }
     void perform(async () => {
       const payload = encounterCombat(id, creature, count, hp, () => freshRecord().id);
       const allies = includeParty ? party.map(pc => {
         const { maxHp = null, ac = null } = pc.data as typeof pc.data & { maxHp?: number | null; ac?: number | null };
-        return { id: freshRecord().id, name: pc.name.trim().slice(0, 120), initiative: 0,
+        return { id: freshRecord().id, name: (pc.name.trim() || pc.name).slice(0, 120), initiative: 0,
           hp: maxHp ?? 0, maxHp: maxHp ?? 0, ac, pcId: pc.id };
       }) : [];
       try {
@@ -148,14 +172,18 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
   const numberField = (
     label: "encounters.partySize" | "encounters.partyLevel" | "encounters.count" | "encounters.hp",
     value: number, set: (value: number) => void, min: number, max: number,
-  ) => <label>{t(label)}
-    {label !== "encounters.hp" && <IconButton icon="chevron-left" label={t("encounters.decrease") + " " + t(label)}
-      disabled={value <= min} onClick={() => set(Number.isNaN(value) ? min : value - 1)} />}
-    <input required type="number" min={min} max={max} value={Number.isNaN(value) ? "" : value}
-      onChange={event => set(event.target.valueAsNumber)} />
-    {label !== "encounters.hp" && <IconButton icon="plus" label={t("encounters.increase") + " " + t(label)}
-      disabled={value >= max} onClick={() => set(Number.isNaN(value) ? min : value + 1)} />}
-  </label>;
+  ) => <div className="encounter-stepper" role="group">
+    <label>{t(label)}
+      <input required type="number" min={min} max={max} value={Number.isNaN(value) ? "" : value}
+        onChange={event => set(event.target.valueAsNumber)} />
+    </label>
+    {label !== "encounters.hp" && <>
+      <IconButton icon="chevron-left" label={t("encounters.decrease")}
+        disabled={value <= min} onClick={() => set(Number.isNaN(value) ? min : value - 1)} />
+      <IconButton icon="plus" label={t("encounters.increase")}
+        disabled={value >= max} onClick={() => set(Number.isNaN(value) ? min : value + 1)} />
+    </>}
+  </div>;
 
   const difficulty = preview?.kind === "encounter" && preview.data.creature
     ? encounterDifficulty([{ cr: preview.data.creature.cr, count: preview.data.count }], preview.levels) : undefined;
@@ -171,18 +199,20 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
     }}>
       <fieldset disabled={busy || !pcs?.data}>
         <legend>{t("encounters.party")}</legend>
-        {numberField("encounters.partySize", partySize, setPartySize, 1, 12)}
+        {numberField("encounters.partySize", partySize, setPartySize, 1, 80)}
         {numberField("encounters.partyLevel", partyLevel, setPartyLevel, 1, 20)}
       </fieldset>
       <fieldset disabled={busy}>
         <legend>{t("encounters.where")}</legend>
+        <span>{t("tables.zone")}</span>
         <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]} label={t("tables.zone")}
-          onChange={id => { setZone(id); setTable(""); setPreview(undefined); setSaved(undefined); }} />
+          onChange={id => { generatorZone.set(id); setTable(""); setPreview(undefined); setSaved(undefined); }} />
         {!zoneId && <p>{t("encounters.defaultZone")}</p>}
         {zoneId && !zone && <p role="status">{t("world.loading")}</p>}
         {zone?.error && <p role="alert">{zone.error}</p>}
         {zone?.data && <>
-          <p>{t("tables.biome")} {zone.data.profile.biome} · {t("world.field.wealth")} {t(`world.option.${zone.data.profile.wealth}`)}</p>
+          <Chip icon="pin">{biomeLabel(zone.data.profile.biome)}</Chip>
+          <Chip>{t(`world.option.${zone.data.profile.wealth}`)}</Chip>
           <label>{t("encounters.table")}
             <select value={tableId} onChange={event => setTable(event.target.value)}>
               <option value="">{t("world.none")}</option>
@@ -194,7 +224,7 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
       <fieldset disabled={busy}>
         {kind === "encounter" ? <>
         {numberField("encounters.count", count, setCount, 1, 20)}
-        <details><summary>{t("encounters.advanced")}</summary>
+        <details open><summary>{t("encounters.advanced")}</summary>
         <label>{t("encounters.danger")}
           <select value={danger} onChange={event => setDanger(Danger.safeParse(event.target.value).data ?? "")}>
             <option value="">{t("encounters.inherit")}</option>
@@ -212,7 +242,7 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
     {busy && <Skeleton />}
     {pcs?.error && <p role="alert">{pcs.error}</p>}
     {error && <p role="alert">{error}</p>}
-    {preview?.kind === kind && <Card headingLevel={2} className="anim-pop" aria-live="polite" icon="dice"
+    {preview?.kind === kind && <Card key={preview.kind === "encounter" ? preview.id : preview.data.gold} headingLevel={2} className="anim-pop" aria-live="polite" icon="dice"
       title={t(preview.kind === "encounter" ? "encounters.encounterResult" : "encounters.lootResult")}>
       {!preview.data.bookAvailable && <p>{t("encounters.noBook")}</p>}
       {preview.kind === "encounter" ? <>
@@ -220,7 +250,7 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
         {preview.data.creature ? <>
           <p>{preview.data.count} × {itemLink(preview.data.creature.ref, preview.data.creature.name)} · {t("reference.cr")} {preview.data.creature.cr}</p>
           {difficulty && <Badge tone={difficulty.difficulty === "deadly" ? "danger" : difficulty.difficulty === "hard" ? "warning" : "neutral"}>
-            {t(`encounters.difficulty.${difficulty.difficulty}`)} ? {difficulty.adjustedXp} {t("encounters.adjustedXp")}
+            {t(`encounters.difficulty.${difficulty.difficulty}`)} · {difficulty.adjustedXp} {t("encounters.adjustedXp")}
           </Badge>}
           {!saved && <form onSubmit={event => { event.preventDefault(); send(); }}>
             <fieldset disabled={busy}>
@@ -241,7 +271,7 @@ function Workspace({ campaignId, manage }: { campaignId: string; manage: boolean
           {saved && <p><Badge tone="ok">{t("encounters.sent")}</Badge> <Link to={combatUrl(saved)}>{t("encounters.open")}</Link></p>}
         </> : preview.data.bookAvailable && <p>{t("encounters.noCreature")}</p>}
       </> : <>
-        <p>{t("encounters.coins")} {preview.data.gold}</p>
+        <p>{t("encounters.coins")} {formatCoins(preview.data.gold * 100, getLanguage())}</p>
         {preview.data.item && <p>{itemLink(preview.data.item.ref, preview.data.item.name)}</p>}
       </>}
       {preview.data.table && <p><strong>{preview.data.table.name}</strong> · {preview.data.table.entry.text}</p>}

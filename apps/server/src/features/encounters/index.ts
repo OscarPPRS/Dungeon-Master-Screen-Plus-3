@@ -56,7 +56,7 @@ const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config })
     const candidates = book && (input.anyBiome || profile.biome.trim()) ? listByFacet(book, {
       environment: input.anyBiome ? undefined : profile.biome,
       minCr: 0, maxCr: targetCr,
-    }).filter(row => isEncounterCreature(row.name) && row.ref !== input.excludeRef) : [];
+    }).filter(row => isEncounterCreature(row.name, row.raw) && row.ref !== input.excludeRef) : [];
     const nearest = candidates.reduce((highest, row) => Math.max(highest, Number(row.facets.cr)), -1);
     const best = candidates.filter(row => row.facets.cr === nearest);
     const chosen = best.length ? best[draw(best.length) - 1] : undefined;

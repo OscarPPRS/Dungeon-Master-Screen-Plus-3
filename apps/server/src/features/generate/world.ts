@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { openBookDb } from "@dmsp/data-5e";
-import { CultureName, WorldDraft, WorldGenerator, generateWorldDraft } from "@dmsp/generators";
+import { CultureName, WorldDraft, WorldGenerator, WorldParameters, generateWorldDraft } from "@dmsp/generators";
 import { API_BASE, DEFAULT_ZONE_PROFILE, Entity, ROUTES, SyncFields, newSyncFields } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
@@ -16,7 +16,7 @@ import { invalid, notFound, worldRepository, WorldError } from "../world/reposit
 const path = API_BASE + ROUTES.generate + "/world";
 const Id = SyncFields.shape.id;
 const Scope = z.object({ campaignId: Id });
-const PreviewBody = z.object({ kind: WorldGenerator, parentId: Id.nullable() });
+const PreviewBody = z.object({ kind: WorldGenerator, parentId: Id.nullable(), parameters: WorldParameters.optional() });
 const SaveBody = z.object({ id: Id, draft: WorldDraft, cultureName: CultureName.nullable() });
 
 function input<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
@@ -43,13 +43,14 @@ const worldGeneratorRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, conf
 
   app.post(path + "/preview", request => {
     const { campaignId } = input(Scope, request.params);
-    const { kind, parentId } = input(PreviewBody, request.body);
+    const { kind, parentId, parameters } = input(PreviewBody, request.body);
     const { profile, tables: available } = zoneContext(campaignId, parentId);
     const culture = profile.nameCultureId ? world.cultures.get(profile.nameCultureId) : undefined;
     const activeCulture = culture?.campaignId === campaignId && culture.deletedAt === null ? culture : undefined;
     const faction = profile.dominantFactionId && world.entities.get(profile.dominantFactionId);
     const items = kind === "shop" ? search?.("", ["item"], 200, null) ?? [] : [];
-    const result = generateWorldDraft(kind, parentId, profile, available, activeCulture, items, total => randomInt(1, total + 1));
+    const result = generateWorldDraft(kind, parentId, profile, available, activeCulture, items, total => randomInt(1, total + 1), parameters,
+      table => tables.roll(table, campaignId).entry.text);
     if (result.draft.type === "npc" &&
         (!faction || faction.type !== "faction" || faction.deletedAt !== null || faction.campaignId !== campaignId)) {
       result.draft.data.factionId = null;

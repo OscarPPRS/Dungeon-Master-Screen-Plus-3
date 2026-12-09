@@ -1,0 +1,57 @@
+.generator-world :is(input, select, textarea, button, summary, a) {
+  min-height: var(--hit);
+}
+.generator-world :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--gap-sm);
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  font: inherit;
+}
+.generator-tile {
+  min-block-size: calc(1.5 * var(--hit));
+  justify-content: center;
+}
+.generator-zone,
+.generator-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+.generator-zone label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-xs);
+}
+.generator-field,
+.generator-stock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--gap-sm);
+}
+.generator-stock {
+  border-block-end: 1px solid var(--border);
+  padding-block-end: var(--gap-sm);
+}
+.generator-field label,
+.generator-stock label,
+.generator-adjust label {
+  display: grid;
+  gap: var(--gap-xs);
+}
+.generator-field label,
+.generator-stock label:first-child {
+  flex: 1 1 12ch;
+}
+.generator-stock label:not(:first-child) {
+  max-inline-size: 8ch;
+}
+.generator-adjust summary {
+  align-content: center;
+  cursor: pointer;
+}

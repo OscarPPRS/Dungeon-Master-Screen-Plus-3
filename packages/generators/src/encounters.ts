@@ -6,7 +6,7 @@ const Id = SyncFields.shape.id;
 export const generationContext = z.object({
   zoneId: Id.optional(),
   tableId: Id.optional(),
-  partySize: z.number().int().min(1).max(12),
+  partySize: z.number().int().min(1).max(80),
   partyLevel: z.number().int().min(1).max(20),
 });
 
@@ -83,6 +83,9 @@ export function encounterDifficulty(groups: readonly { cr: number; count: number
   return { adjustedXp, difficulty: (["trivial", "easy", "medium", "hard", "deadly"] as const)[rank]! };
 }
 
-export function isEncounterCreature(name: string) {
+export function isEncounterCreature(name: string, raw?: unknown) {
+  if (typeof raw === "object" && raw !== null) {
+    if (("isNpc" in raw && raw.isNpc === true) || ("isNamedCreature" in raw && raw.isNamedCreature === true)) return false;
+  }
   return !/\(levels?\s+\d+(?:\s*[-–—]\s*\d+)?\)/i.test(name);
 }

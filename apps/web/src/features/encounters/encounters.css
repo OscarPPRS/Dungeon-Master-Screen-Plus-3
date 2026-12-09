@@ -38,3 +38,12 @@
   border-radius: var(--radius);
 }
 
+.encounter-stepper {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-xs);
+}
+.encounter-stepper input { width: 8ch; }
+.encounter-page summary { align-content: center; min-height: var(--hit); cursor: pointer; }
+.encounter-links [aria-current="page"] { color: var(--accent); border-color: var(--accent); }
