@@ -257,7 +257,6 @@
 @media (orientation: landscape) and (min-width: 761px) {
   .atlas-open .atlas-layout:has(> .atlas-panel) .atlas-controls { inset-inline-end: calc(min(36%, 30rem) + 2 * var(--gap)); }
 }
-.atlas-zoom-out > span { font-size: 1.5em; line-height: 1; }
 .atlas-ghost-draft { border-style: solid; background: var(--accent); box-shadow: var(--glow-accent); }
 @keyframes atlas-found { 50% { transform: rotate(-45deg) scale(1.35); } }
 .map-pin-body.map-pin-found { animation: atlas-found var(--dur-slow) var(--ease-out) 2; }

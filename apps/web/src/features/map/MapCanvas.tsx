@@ -315,11 +315,7 @@ export function MapCanvas(props: Props) {
       role="region" aria-label={t("map.canvas")}>
     <div ref={controls} className="atlas-controls">
       <IconButton icon="plus" label={t("map.zoomIn")} onClick={() => mapRef.current?.zoomIn(1, { animate: false })} />
-      {/* The icon set has no minus glyph yet; a text minus keeps the meaning clear. */}
-      <button type="button" className="ui-button ui-icon-button ui-ghost atlas-zoom-out" aria-label={t("map.zoomOut")}
-        title={t("map.zoomOut")} onClick={() => mapRef.current?.zoomOut(1, { animate: false })}>
-        <span aria-hidden="true">{"−"}</span>
-      </button>
+      <IconButton icon="minus" label={t("map.zoomOut")} onClick={() => mapRef.current?.zoomOut(1, { animate: false })} />
       <IconButton icon="compass" label={t("map.fit")} onClick={() => mapRef.current?.fitBounds([[-height, 0], [0, width]], { animate: false })} />
       <IconButton icon="list" label={t("map.places")} onClick={props.places} />
     </div></div>
