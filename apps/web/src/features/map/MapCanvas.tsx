@@ -33,8 +33,12 @@ interface Props {
   move: (marker: MapMarker, position: Position) => void;
   select: (marker: MapMarker, origin?: HTMLElement) => void;
   selectedId?: string;
+  /** Position of a pin being created; shown as a ghost until it is saved or cancelled. */
+  draft?: Position;
   imageError: () => void;
 }
+
+const LONG_PRESS_MS = 550;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
@@ -73,12 +77,32 @@ export function MapCanvas(props: Props) {
       } else ghost.remove();
     });
     map.on("mouseout click hideghost", () => { ghost.remove(); });
-    map.on("contextmenu", (event: L.LeafletMouseEvent) => {
+    function offerParty(latlng: L.LatLng) {
       const { table, version, busy, partyTarget } = current.current;
-      const x = event.latlng.lng / version.width;
-      const y = -event.latlng.lat / version.height;
+      const x = latlng.lng / version.width;
+      const y = -latlng.lat / version.height;
       if (table && !busy && x >= 0 && x <= 1 && y >= 0 && y <= 1) partyTarget({ x, y });
-    });
+    }
+    map.on("contextmenu", (event: L.LeafletMouseEvent) => offerParty(event.latlng));
+    // Touch browsers do not always turn a long press into contextmenu, so detect it directly.
+    let press: { id: number; x: number; y: number; timer: number } | undefined;
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    const endPress = () => { if (press) window.clearTimeout(press.timer); press = undefined; };
+    element.addEventListener("pointerdown", event => {
+      endPress();
+      if (event.pointerType !== "touch" || !event.isPrimary || !current.current.table) return;
+      if ((event.target as Element).closest(".leaflet-marker-icon, .atlas-controls")) return;
+      const { clientX, clientY, pointerId } = event;
+      press = { id: pointerId, x: clientX, y: clientY, timer: window.setTimeout(() => {
+        press = undefined;
+        offerParty(map.mouseEventToLatLng({ clientX, clientY } as MouseEvent));
+      }, LONG_PRESS_MS) };
+    }, { signal });
+    element.addEventListener("pointermove", event => {
+      if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) endPress();
+    }, { signal });
+    for (const type of ["pointerup", "pointercancel"] as const) element.addEventListener(type, endPress, { signal });
     map.on("click", (event: L.LeafletMouseEvent) => {
       const { version, placing, busy, add } = current.current;
       const x = event.latlng.lng / version.width;
@@ -86,6 +110,8 @@ export function MapCanvas(props: Props) {
       if (placing && !busy && x >= 0 && x <= 1 && y >= 0 && y <= 1) add({ x, y });
     });
     return () => {
+      endPress();
+      listeners.abort();
       observer.disconnect();
       map.remove();
       mapRef.current = undefined;
@@ -93,6 +119,19 @@ export function MapCanvas(props: Props) {
   }, []);
 
   useEffect(() => { if (!props.placing) mapRef.current?.fire("hideghost"); }, [props.placing]);
+
+  const draftX = props.draft?.x;
+  const draftY = props.draft?.y;
+  useEffect(() => {
+    if (draftX === undefined || draftY === undefined) return;
+    const glyph = document.createElement("span");
+    glyph.className = "atlas-ghost atlas-ghost-draft";
+    const marker = L.marker([-draftY * height, draftX * width], {
+      interactive: false, keyboard: false, zIndexOffset: 10000,
+      icon: L.divIcon({ className: "map-pin", html: glyph, iconSize: [32, 32] }),
+    }).addTo(mapRef.current!);
+    return () => { marker.remove(); };
+  }, [draftX, draftY, width, height]);
 
   useEffect(() => {
     const map = mapRef.current!;
@@ -261,6 +300,14 @@ export function MapCanvas(props: Props) {
     const map = mapRef.current!;
     map.setView([-marker.y * height, marker.x * width], Math.max(map.getZoom(), fitZoom.current + 3),
       { animate: false });
+    // One short highlight so the eye finds the pin after the jump (no motion under reduced motion).
+    const timer = window.setTimeout(() => {
+      const pin = container.current?.querySelector<HTMLElement>(`[data-marker-id="${CSS.escape(marker.id)}"] .map-pin-body`);
+      pin?.classList.remove("map-pin-found");
+      void pin?.offsetWidth;
+      pin?.classList.add("map-pin-found");
+    }, 60);
+    return () => window.clearTimeout(timer);
   }, [props.target, width, height]);
 
   return <>
@@ -268,9 +315,13 @@ export function MapCanvas(props: Props) {
       role="region" aria-label={t("map.canvas")}>
     <div ref={controls} className="atlas-controls">
       <IconButton icon="plus" label={t("map.zoomIn")} onClick={() => mapRef.current?.zoomIn(1, { animate: false })} />
-      <IconButton icon="drag-handle" label={t("map.zoomOut")} onClick={() => mapRef.current?.zoomOut(1, { animate: false })} />
+      {/* The icon set has no minus glyph yet; a text minus keeps the meaning clear. */}
+      <button type="button" className="ui-button ui-icon-button ui-ghost atlas-zoom-out" aria-label={t("map.zoomOut")}
+        title={t("map.zoomOut")} onClick={() => mapRef.current?.zoomOut(1, { animate: false })}>
+        <span aria-hidden="true">{"−"}</span>
+      </button>
       <IconButton icon="compass" label={t("map.fit")} onClick={() => mapRef.current?.fitBounds([[-height, 0], [0, width]], { animate: false })} />
-      <IconButton icon="list" label={t("atlas.places")} onClick={props.places} />
+      <IconButton icon="list" label={t("map.places")} onClick={props.places} />
     </div></div>
     {portals.map(({ node, id, children }) => createPortal(children, node, id))}
   </>;

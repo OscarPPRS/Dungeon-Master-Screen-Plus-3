@@ -25,7 +25,7 @@ export default function MapPage({ table = false }: { table?: boolean }) {
   useEffect(() => {
     if (fromUrl) localStorage.setItem("dmsp.campaignId", fromUrl);
   }, [fromUrl]);
-  if (!campaignId) return <EmptyState title={t("map.chooseCampaign")} icon="map" action={<Link to="/manage/campaigns">{t("nav.campaigns")}</Link>} />;
+  if (!campaignId) return <EmptyState title={t("map.chooseCampaign")} icon="map" action={<Link className="ui-button ui-primary" to="/manage/campaigns"><Icon name="campaigns" />{t("nav.campaigns")}</Link>} />;
   return <CampaignMaps key={campaignId + ":" + table} campaignId={campaignId} table={table} />;
 }
 
@@ -110,14 +110,17 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
     </select>
   </nav>;
   const management = <>
+    {map && <div className="map-row atlas-current-version">
+      <span><Icon name="map" /> {map.name}</span>
+      <details className="atlas-more">
+        <summary aria-label={t("map.mapActions")} title={t("map.mapActions")}><Icon name="more" /></summary>
+        <Button icon="delete" variant="danger" disabled={busy} onClick={() => void deleteMap(map)}>{t("map.deleteMap")}</Button>
+      </details>
+    </div>}
     <form className="map-row" onSubmit={create}>
-      <label>{t("map.mapName")}<input required value={name} onChange={event => setName(event.target.value)} /></label>
+      <label>{t(map ? "map.newMap" : "map.mapName")}<input required value={name} onChange={event => setName(event.target.value)} /></label>
       <Button type="submit" icon="plus" disabled={busy || loading}>{t("map.create")}</Button>
     </form>
-    {map && <details className="atlas-more">
-      <summary aria-label={t("map.mapActions")} title={t("map.mapActions")}><Icon name="more" /></summary>
-      <Button icon="delete" variant="danger" disabled={busy} onClick={() => void deleteMap(map)}>{t("map.deleteMap")}</Button>
-    </details>}
   </>;
   return <section className={map ? "map-feature atlas-open" : "map-feature"}>
     {!map && <PageHeader icon="map" title={t("nav.map")} />}
@@ -378,20 +381,22 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
         entities={entities} viewKey={viewKey} move={moveMarker} select={select} target={target}
         places={() => setDrawer(drawer === "places" ? undefined : "places")}
         partyTarget={position => { if (party) setPartyTarget(position); }}
-        selectedId={selected?.id} imageError={() => setImageError(true)} />}
+        selectedId={selected?.id} draft={draftPosition} imageError={() => setImageError(true)} />}
       <div className="atlas-tools atlas-surface">
         {switcher}
-        {version && !table && versions.length <= 4 && <div className="atlas-versions" role="group" aria-label={t("map.version")}>
+        {version && versions.length > 1 && versions.length <= 4 && <div className="atlas-versions" role="group" aria-label={t("map.version")}>
           {versions.map(record => <Button key={record.id} aria-pressed={versionId === record.id}
             disabled={busy} onClick={() => chooseVersion(record.id)}>{record.name}</Button>)}
         </div>}
-        {version && (table || versions.length > 4) && <select aria-label={t("map.version")} value={versionId} disabled={busy} onChange={event => chooseVersion(event.target.value)}>
+        {version && versions.length > 4 && <select aria-label={t("map.version")} value={versionId} disabled={busy} onChange={event => chooseVersion(event.target.value)}>
           {versions.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
         </select>}
         {!table && <IconButton icon="settings" label={t("map.manage")} aria-expanded={drawer === "manage"}
           onClick={() => setDrawer(drawer === "manage" ? undefined : "manage")} />}
-        {!table && version && <IconButton icon="pin" label={t("map.addMarker")} disabled={busy} aria-pressed={placing}
-          onClick={() => { setPlacing(!placing); setDraftPosition(undefined); setDrawer(undefined); }} />}
+        {!table && version && <IconButton icon="pin" label={t("map.addMarker")} disabled={busy} pressed={placing}
+          onClick={() => { setPlacing(!placing); setMoving(false); setDraftPosition(undefined); setDrawer(undefined); }} />}
+        {!table && version && <IconButton icon="drag-handle" label={t("map.movePins")} pressed={moving}
+          onClick={() => { setMoving(!moving); setPlacing(false); setDraftPosition(undefined); }} />}
       </div>
       {(error || imageError || !version || placing || partyTarget || largeImage) && <div className="atlas-status atlas-surface">
         {error && <EmptyState compact title={error} icon="warning" action={!version && <Button onClick={() => {
@@ -410,12 +415,20 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
           setPartyTarget(undefined);
         }}>{t("map.movePartyHere")}</Button>}
       </div>}
-      {drawer && <aside className="atlas-drawer atlas-surface anim-slide-end" aria-label={t(drawer === "manage" ? "map.manage" : "atlas.places")}>
-        <header><h2>{t(drawer === "manage" ? "map.manage" : "atlas.places")}</h2>
+      {drawer && <aside className="atlas-drawer atlas-surface anim-slide-end" aria-label={t(drawer === "manage" ? "map.manage" : "map.places")}>
+        <header><h2>{t(drawer === "manage" ? "map.manage" : "map.places")}</h2>
           <IconButton icon="close" label={t("map.closePanel")} onClick={() => setDrawer(undefined)} />
         </header>
         {drawer === "manage" ? <>
-          {management}
+          <section className="atlas-drawer-section" aria-labelledby="atlas-versions-title">
+            <h3 id="atlas-versions-title">{t("map.imageVersions")}</h3>
+            {version && <div className="map-row atlas-current-version">
+              <span><Icon name="map" /> {version.name}</span>
+              <details className="atlas-more">
+                <summary aria-label={t("map.versionActions")} title={t("map.versionActions")}><Icon name="more" /></summary>
+                <Button icon="delete" variant="danger" disabled={busy} onClick={() => void deleteVersion(version)}>{t("map.deleteVersion")}</Button>
+              </details>
+            </div>}
           <form className="map-row" onSubmit={upload}>
             <label>{t("map.versionName")}<input name="name" /></label>
             <label className="atlas-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => {
@@ -428,15 +441,13 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
               <input className="sr-only" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif"
                 onChange={event => setFile(event.target.files?.[0])} />
             </label>
-            <Button type="submit" disabled={busy || loading || !file}>{t("map.upload")}</Button>
+            <Button type="submit" icon="plus" disabled={busy || loading || !file}>{t("map.upload")}</Button>
           </form>
-          {version && <div className="map-row">
-            <Button icon="drag-handle" aria-pressed={moving} onClick={() => setMoving(!moving)}>{t("map.movePins")}</Button>
-            <details className="atlas-more">
-              <summary aria-label={t("map.versionActions")} title={t("map.versionActions")}><Icon name="more" /></summary>
-              <Button icon="delete" variant="danger" disabled={busy} onClick={() => void deleteVersion(version)}>{t("map.deleteVersion")}</Button>
-            </details>
-          </div>}
+          </section>
+          <section className="atlas-drawer-section" aria-labelledby="atlas-maps-title">
+            <h3 id="atlas-maps-title">{t("map.maps")}</h3>
+            {management}
+          </section>
         </> : <>
           <input type="search" autoFocus aria-label={t("map.searchPlaces")} placeholder={t("map.searchPlaces")}
             value={placeQuery} onChange={event => setPlaceQuery(event.target.value)} />

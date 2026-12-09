@@ -907,4 +907,10 @@ export const es: Partial<Record<MessageKey, string>> = {
   "encounters.kind.encounter": "Encuentro",
   "encounters.kind.loot": "Botín",
   "generate.quantity": "Cant.",
+  // UI-F2b: Atlas and Reference verification
+  "map.places": "Lugares",
+  "map.openEntry": "Abrir ficha",
+  "map.imageVersions": "Versiones de imagen",
+  "map.maps": "Mapas",
+  "map.newMap": "Nuevo mapa",
 };

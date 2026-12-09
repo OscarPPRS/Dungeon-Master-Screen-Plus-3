@@ -709,6 +709,12 @@ const en = {
   "encounters.kind.encounter": "Encounter",
   "encounters.kind.loot": "Loot",
   "generate.quantity": "Qty",
+  // UI-F2b: Atlas and Reference verification
+  "map.places": "Places",
+  "map.openEntry": "Open entry",
+  "map.imageVersions": "Image versions",
+  "map.maps": "Maps",
+  "map.newMap": "New map",
 } as const;
 
 export type MessageKey = keyof typeof en;

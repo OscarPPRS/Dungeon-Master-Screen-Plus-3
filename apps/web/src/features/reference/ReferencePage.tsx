@@ -6,6 +6,7 @@ import { t } from "../../core/i18n.js";
 import { BookView } from "./BookView.js";
 import { Badge, Button, CardGrid, Chip, EmptyState, Icon, IconButton, PageHeader, Skeleton, type IconName } from "../../core/ui/index.js";
 import { DiceScope } from "./dice/index.js";
+import { chapterHeadings } from "./contents.js";
 import "./reference.css";
 
 type Summary = Pick<BookRecord, "ref" | "kind" | "name" | "source" | "facets">;
@@ -52,16 +53,6 @@ function findHeading(value: unknown, heading: string): Record<string, unknown> |
   }
 }
 
-function chapterHeadings(value: unknown, depth = 0): string[] {
-  if (depth > 1 || !value || typeof value !== "object") return [];
-  if (Array.isArray(value)) return value.flatMap(entry => chapterHeadings(entry, depth));
-  const entry = value as Record<string, unknown>;
-  return [
-    ...(typeof entry.name === "string" ? [entry.name] : []),
-    ...chapterHeadings(entry.entries ?? entry.items, depth + 1),
-  ];
-}
-
 export function ManageReference() {
   return <DiceScope><ReferencePage table={false} /></DiceScope>;
 }
@@ -100,7 +91,7 @@ function ReferencePage({ table }: { table: boolean }) {
     ? `${ROUTES.book}/record?${new URLSearchParams({ ref })}` : null);
   const record = detail?.data;
   const contents = record?.kind === "section"
-    ? [...new Set(chapterHeadings((record.raw as Record<string, unknown>)?.entries))] : [];
+    ? chapterHeadings((record.raw as Record<string, unknown>)?.entries) : [];
   const subsection = heading && record ? findHeading(record.raw, heading) : undefined;
   const view = record && subsection && heading
     ? { ...record, name: heading, raw: { entries: subsection.entries ?? subsection.items ?? subsection.entry } }
@@ -256,10 +247,11 @@ function ReferencePage({ table }: { table: boolean }) {
           {ref && <h2 className="sr-only" ref={recordHeading} tabIndex={-1}>{t("reference.detail")}</h2>}
           {ref && <div className="reference-filters reference-record-tools">
             <IconButton icon="back" label={t("reference.back")} onClick={back} />
+            {view && <strong className="reference-record-title" aria-hidden="true">{view.name}</strong>}
             {!!contents.length && <select aria-label={t("reference.contents")} value={heading ?? ""}
               onChange={event => showRecord(ref, event.target.value || undefined, true)}>
               <option value="">{t("reference.contents")}</option>
-              {contents.map(name => <option key={name}>{name}</option>)}
+              {contents.map(({ name, depth }) => <option key={name} value={name}>{" ".repeat(depth) + name}</option>)}
             </select>}
             {!!contents.length && <progress className="reference-progress" max={1} value={reading.progress}
               aria-label={t("reference.progress")} />}
