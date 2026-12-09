@@ -4,7 +4,7 @@ import { type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
 import { Badge, Button, Card, Chip, IconButton, useToast } from "../../core/ui/index.js";
 import { newSessionId } from "../../sync/index.js";
-import { useLiveRecords } from "../../sync/use-live.js";
+import { useLiveRecords, useSettledPending } from "../../sync/use-live.js";
 import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
 import { entitiesPath, useRequest, worldUrl } from "../world/requests.js";
 import { insertMention, mentionQuery } from "../world/mentions.js";
@@ -40,9 +40,13 @@ export function TableSession({ session }: { session: Session }) {
     .filter(entity => entity.name.toLocaleLowerCase().includes(range.query.toLocaleLowerCase())).slice(0, 6) : [];
   const toast = useToast();
 
+  const notified = useRef(false);
   useEffect(() => {
-    if (live.status === "offline") toast.info(t("sync.localSaved"));
-  }, [live.status, toast]);
+    if (live.status === "offline" && !notified.current) toast.info(t("sync.localSaved"));
+    if (live.status === "offline") notified.current = true;
+    if (live.status === "idle" && !live.pending) notified.current = false;
+  }, [live.status, live.pending, toast]);
+  const pending = useSettledPending(live.pending, live.status);
 
   useEffect(() => {
     const scroller = document.querySelector("main");
@@ -89,12 +93,12 @@ export function TableSession({ session }: { session: Session }) {
 
   return <article className="world-stack session-live" onClickCapture={showEntity}>
     <header className="world-heading">
-      <h2>{current.name}</h2>
+      <h1>{current.name}</h1>
       <Badge>{t(`sessions.${current.status}`)}</Badge>
-      {!!live.pending && <Badge tone="warning">{t(live.pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(live.pending))}</Badge>}
+      {pending > 0 && <Badge tone="warning" icon="warning">
+        {t(pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(pending))}</Badge>}
+      {live.status === "error" && <Badge tone="danger" icon="error">{t("sync.localError")}</Badge>}
     </header>
-    {live.status === "saving" && <span role="status">{t("combat.saving")}</span>}
-    {live.status === "error" && <p role="alert">{t("sync.localError")}</p>}
     <div className="session-live-columns">
       <Card>
         <nav className="session-live-tabs" aria-label={t("sessions.step")}>
@@ -106,12 +110,12 @@ export function TableSession({ session }: { session: Session }) {
         <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
           {step === "discoveries" ? <ul className="session-discoveries">{discoveries.map(item => {
             const revealed = current.revealed?.find(entry => entry.id === item.id);
-            return <li key={item.id}>
+            return <li key={item.id} data-revealed={revealed ? true : undefined}>
               <Chip icon={revealed ? "check" : "eye"} selected={!!revealed} onClick={() => toggleReveal(item.id)}>
                 {t(revealed ? "session.revealed" : "session.reveal")}
               </Chip>
-              {revealed && <time dateTime={revealed.at}>{formatLogTime(revealed.at)}</time>}
               <MarkdownPreview campaignId={campaignId} body={item.text} table />
+              {revealed && <time dateTime={revealed.at}>{formatLogTime(revealed.at)}</time>}
             </li>;
           })}</ul> : <MarkdownPreview campaignId={campaignId} body={current.prep[step]} table />}
         </Suspense>
@@ -144,7 +148,7 @@ export function TableSession({ session }: { session: Session }) {
           <Button type="submit" variant="primary" disabled={!note.trim()}>{t("session.addNote")}</Button>
         </form>
         <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-          <ol className="session-log">{current.log?.map(entry => <li key={entry.id}>
+          <ol className="session-log">{[...current.log ?? []].reverse().map(entry => <li key={entry.id}>
             <time dateTime={entry.at}>{formatLogTime(entry.at)}</time>
             <MarkdownPreview campaignId={campaignId} body={entry.text} table />
           </li>)}</ol>

@@ -12,6 +12,17 @@
 }
 .session-log, .session-discoveries { padding: 0; list-style: none; }
 .session-log li, .session-discoveries li { padding-block: var(--gap-xs); border-block-end: 1px solid var(--border); }
+.session-discoveries li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--gap-sm); align-items: center; }
+.session-discoveries li > :nth-child(2) { margin: 0; }
+.session-discoveries li > :nth-child(2) p { margin: 0; }
+.session-discoveries li[data-revealed] > :nth-child(2) { color: var(--text-muted); }
+.session-log li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--gap-sm); align-items: baseline; }
+.session-log li p { margin: 0; }
+.session-log time, .session-discoveries time { font-variant-numeric: tabular-nums; }
+/* At the table the session title is the page heading; the session picker stays one compact row. */
+.sessions.is-table:has(.session-live) > .ui-page-header { display: none; }
+.sessions.is-table > .world-field { grid-template-columns: auto minmax(0, 24rem); align-items: center; gap: var(--gap-sm); }
+.session-live > .world-heading h1 { margin: 0; font: var(--font-title) / 1.1 var(--font-display); }
 .session-log time, .session-discoveries time { color: var(--text-muted); margin-inline-end: var(--gap-sm); }
 .session-entity-sheet { margin: 0 0 0 auto; inset: 0 0 0 auto; max-height: 100dvh; height: 100dvh;
   width: min(31rem, 92vw); max-width: none; overflow-y: auto; }
