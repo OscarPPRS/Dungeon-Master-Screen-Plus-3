@@ -1,21 +1,22 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { CampaignMap, MapVersion } from "@dmsp/shared";
 import { paths } from "../features/map/requests.js";
 import { entityImageUrl, useRequest } from "../features/world/requests.js";
 import { scopedLink, useCurrentCampaign, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
+import { Card, CardGrid, EmptyState, Icon, Skeleton, type IconName } from "./ui/index.js";
 
-const links: Record<ShellMode, Array<[string, MessageKey, MessageKey]>> = {
+const links: Record<ShellMode, Array<[string, MessageKey, MessageKey, IconName]>> = {
   manage: [
-    ["world", "nav.world", "home.world"],
-    ["sessions", "nav.sessions", "home.sessions"],
-    ["reference", "nav.reference", "home.reference"],
+    ["world", "nav.world", "home.world", "world"],
+    ["sessions", "nav.sessions", "home.sessions", "sessions"],
+    ["reference", "nav.reference", "home.reference", "reference"],
   ],
   table: [
-    ["combat", "nav.combat", "home.combat"],
-    ["notes", "nav.notes", "home.notes"],
-    ["reference", "nav.reference", "home.reference"],
+    ["combat", "nav.combat", "home.combat", "combat"],
+    ["notes", "nav.notes", "home.notes", "notes"],
+    ["reference", "nav.reference", "home.reference", "reference"],
   ],
 };
 
@@ -24,25 +25,40 @@ export default function CampaignHome({ mode }: { mode: ShellMode }) {
   const { campaign, campaignId, loading } = scope;
   const table = mode === "table";
   const mapLink = scopedLink("/" + mode + "/map", scope);
+  const campaignsLink = <Link className="ui-button ui-primary campaign-action" to="/manage/campaigns">
+    <Icon name="campaigns" />{t("nav.campaigns")}
+  </Link>;
+  if (!campaign && !loading) return <section className="campaign-home">
+    <EmptyState icon={campaignId ? "warning" : "campaigns"} titleAs="h1" title={t(table ? "mode.table" : "mode.manage")}
+      action={<>
+        {campaignId && <Link className="ui-button ui-secondary campaign-action" to={mapLink}><Icon name="map" />{t("home.openMap")}</Link>}
+        {(!table || !campaignId) && campaignsLink}
+      </>}>
+      <p>{t(campaignId ? "shell.campaignUnavailable" : "home.choose")}</p>
+    </EmptyState>
+  </section>;
   return <section className="campaign-home">
     <div className="campaign-hero">
       <div className="campaign-hero-copy">
-        <p className="campaign-eyebrow">{t(table ? "mode.table" : "mode.manage")}</p>
+        <p className="ui-eyebrow">{t(table ? "mode.table" : "mode.manage")}</p>
         <h1>{campaign?.name ?? t("app.title")}</h1>
         {campaign?.description && <p className="campaign-description">{campaign.description}</p>}
-        {!campaign && <p>{t(loading ? "world.loading" : campaignId ? "shell.campaignUnavailable" : "home.choose")}</p>}
-        {campaignId && <Link className="campaign-action" to={mapLink}>{t("home.openMap")}</Link>}
-        {!table && !campaign && <Link className="campaign-action" to="/manage/campaigns">{t("nav.campaigns")}</Link>}
-        {table && !campaignId && <Link className="campaign-action" to="/manage/campaigns">{t("nav.campaigns")}</Link>}
+        {!campaign && <div role="status" className="campaign-loading">
+          <span className="sr-only">{t("world.loading")}</span><Skeleton lines={2} />
+        </div>}
+        {campaignId && <div className="campaign-actions">
+          <Link className="ui-button ui-primary campaign-action" to={mapLink}><Icon name="map" />{t("home.openMap")}</Link>
+        </div>}
       </div>
       {campaign && <MapCover key={campaign.id} campaignId={campaign.id} />}
     </div>
-    <div className="campaign-home-links">
-      {links[mode].map(([path, label, detail]) => <Link key={path} to={scopedLink("/" + mode + "/" + path, scope)}>
-        <h2>{t(label)}</h2>
+    <CardGrid className="campaign-home-links" min="15rem">
+      {links[mode].map(([path, label, detail, icon], index) => <Card key={path} interactive icon={icon} headingLevel={2}
+        style={{ "--i": index } as CSSProperties}
+        title={<Link className="ui-card-link" to={scopedLink("/" + mode + "/" + path, scope)}>{t(label)}</Link>}>
         <p>{t(detail)}</p>
-      </Link>)}
-    </div>
+      </Card>)}
+    </CardGrid>
   </section>;
 }
 
@@ -63,6 +79,6 @@ function CoverImage({ src, title }: { src: string; title: string }) {
   if (state === "failed") return null;
   return <figure className="campaign-cover" hidden={state !== "ready"}>
     <img src={src} alt="" decoding="async" onLoad={() => setState("ready")} onError={() => setState("failed")} />
-    <figcaption>{title}</figcaption>
+    <figcaption><Icon name="map" />{title}</figcaption>
   </figure>;
 }

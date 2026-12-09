@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { ROUTES, type BookRecord, type Entity, type Page } from "@dmsp/shared";
 import { entitiesPath, useRequest } from "../features/world/requests.js";
 import { scopedLink, useCurrentCampaign, type ShellMode } from "./campaign-scope.js";
 import { t } from "./i18n.js";
+import { Chip, Icon, IconButton, Skeleton } from "./ui/index.js";
 
 type BookHit = Pick<BookRecord, "ref" | "name" | "kind" | "source">;
 
@@ -26,7 +27,7 @@ export default function CommonSearch({ mode, onClose }: { mode: ShellMode; onClo
     return () => { element.close(); };
   }, []);
 
-  return <dialog ref={dialog} className="shell-search" aria-labelledby="shell-search-title"
+  return <dialog ref={dialog} className="shell-search anim-dialog" aria-labelledby="shell-search-title"
     onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={event => {
       if (event.key !== "Escape") return;
@@ -34,34 +35,41 @@ export default function CommonSearch({ mode, onClose }: { mode: ShellMode; onClo
       onClose();
     }}>
     <header>
-      <h2 id="shell-search-title">{t("shell.search")}</h2>
-      <button type="button" onClick={onClose}>{t("shell.searchClose")}</button>
+      <h2 id="shell-search-title"><Icon name="search" />{t("shell.search")}</h2>
+      <IconButton icon="close" label={t("shell.searchClose")} onClick={onClose} />
     </header>
-    <input ref={input} type="search" aria-label={t("shell.search")} placeholder={t("shell.searchHint")}
-      autoComplete="off" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
-    {entityPath && scope.campaignId && <section>
-      <h3>{t("world.entities")}</h3>
-      <SearchStatus result={entities} />
-      <ul>{entities?.data?.items.map(entity => <li key={entity.id}>
-        <Link to={scopedLink("/" + mode + "/world/" + encodeURIComponent(entity.id), scope)}
-          onClick={onClose}>{entity.name}<small>{t(`world.type.${entity.type}`)}</small></Link>
-      </li>)}</ul>
-    </section>}
-    {bookPath && <section>
-      <h3>{t("nav.reference")}</h3>
-      <SearchStatus result={books} />
-      <ul>{books?.data?.items.map(book => <li key={book.ref}>
-        <Link to={scopedLink("/" + mode + "/reference", scope, { ref: book.ref })} onClick={onClose}>
-          {book.name}<small>{t(`reference.kind.${book.kind}`)} · {book.source}</small>
-        </Link>
-      </li>)}</ul>
-    </section>}
+    <div className="shell-search-field">
+      <Icon name="search" />
+      <input ref={input} type="search" aria-label={t("shell.search")} placeholder={t("shell.searchHint")}
+        autoComplete="off" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
+    </div>
+    <div className="shell-search-results">
+      {entityPath && scope.campaignId && <section>
+        <h3><Icon name="world" />{t("world.entities")}</h3>
+        <SearchStatus result={entities} />
+        <ul className="anim-list">{entities?.data?.items.map((entity, index) => <li key={entity.id} style={{ "--i": index } as CSSProperties}>
+          <Link to={scopedLink("/" + mode + "/world/" + encodeURIComponent(entity.id), scope)}
+            onClick={onClose}><span>{entity.name}</span><Chip entity={entity.type}>{t(`world.type.${entity.type}`)}</Chip></Link>
+        </li>)}</ul>
+      </section>}
+      {bookPath && <section>
+        <h3><Icon name="reference" />{t("nav.reference")}</h3>
+        <SearchStatus result={books} />
+        <ul className="anim-list">{books?.data?.items.map((book, index) => <li key={book.ref} style={{ "--i": index } as CSSProperties}>
+          <Link to={scopedLink("/" + mode + "/reference", scope, { ref: book.ref })} onClick={onClose}>
+            <span><Icon name="book" />{book.name}</span><small>{t(`reference.kind.${book.kind}`)} · {book.source}</small>
+          </Link>
+        </li>)}</ul>
+      </section>}
+    </div>
   </dialog>;
 }
 
 function SearchStatus({ result }: { result?: { data?: { items: unknown[] }; error?: string } }) {
-  if (!result) return <p role="status">{t("world.loading")}</p>;
-  if (result.error) return <p role="status">{t("shell.searchUnavailable")}</p>;
-  if (!result.data?.items.length) return <p role="status">{t("reference.noResults")}</p>;
+  if (!result) return <div role="status" className="shell-search-status">
+    <span className="sr-only">{t("world.loading")}</span><Skeleton lines={2} />
+  </div>;
+  if (result.error) return <p role="status" className="shell-search-status">{t("shell.searchUnavailable")}</p>;
+  if (!result.data?.items.length) return <p role="status" className="shell-search-status">{t("reference.noResults")}</p>;
   return null;
 }
