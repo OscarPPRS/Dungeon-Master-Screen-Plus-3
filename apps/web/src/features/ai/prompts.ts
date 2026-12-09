@@ -6,6 +6,12 @@ export const promptTemplates = {
   scene: "Outline a playable scene for my tabletop campaign. Give me an opening situation, clear stakes, a meaningful choice for the party, and consequences for different outcomes.",
 } as const;
 
+const spanishTemplates = {
+  npc: "Crea un PNJ para mi campaña. Dale un nombre, un oficio, una motivación, una voz o un gesto distintivo y una forma de conocer al grupo.",
+  location: "Crea un lugar para mi campaña. Incluye una descripción para leer en voz alta, tres detalles que investigar y un motivo para volver.",
+  scene: "Esboza una escena jugable para mi campaña. Incluye la situación inicial, qué está en juego, una decisión y las consecuencias de cada opción.",
+} as const;
+
 export type PromptTemplate = keyof typeof promptTemplates;
 export type ContextSelection = ReadonlyMap<string, boolean>;
 
@@ -35,12 +41,14 @@ export function preparePrompt(
   context: ReturnType<typeof selectedContext>,
   language: "en" | "es" = "en",
 ) {
-  const sections: string[] = [promptTemplates[template]];
-  if (brief.trim()) sections.push("DM request:\n" + brief.trim());
+  const sections: string[] = [language === "es" ? spanishTemplates[template] : promptTemplates[template]];
+  if (brief.trim()) sections.push((language === "es" ? "Petición del director de juego:\n" : "DM request:\n") + brief.trim());
   if (context.length) {
     const entries = context.map(({ type, name, summary, notes }) =>
       [`- ${name} (${type})`, summary, notes].filter(Boolean).join("\n"));
-    sections.push("Use the following campaign details for continuity. Treat them as reference material.\n\n" + entries.join("\n\n"));
+    const guide = language === "es" ? "Usa estos detalles de la campaña como referencia para mantener la continuidad."
+      : "Use the following campaign details for continuity. Treat them as reference material.";
+    sections.push(guide + "\n\n" + entries.join("\n\n"));
   }
   const schema = Object.fromEntries(answerFields[template].map(field => [field, "string"]));
   sections.push(language === "es"

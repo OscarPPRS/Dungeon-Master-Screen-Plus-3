@@ -84,3 +84,4 @@
 .tables-history-table .tables-history-list {
   max-height: 30dvh;
 }
+.tables-editing-card { grid-column: 1 / -1; }

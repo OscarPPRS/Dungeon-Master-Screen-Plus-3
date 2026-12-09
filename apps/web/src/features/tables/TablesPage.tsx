@@ -1,4 +1,4 @@
-﻿import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { MAX_ENTRIES, MAX_WEIGHT, tableDie, tableNameKey, tableRanges, type RandomTable, type TableContent, type TableRoll } from "@dmsp/generators";
 import { type ZoneProfile } from "@dmsp/shared";
@@ -18,6 +18,10 @@ type HistoryRoll = { key: string; table: RandomTable; result: TableRoll };
 function TablesPage({ manage = false }: { manage?: boolean }) {
   const [params] = useSearchParams();
   const activeCampaign = params.get("campaign") ?? localStorage.getItem(campaignKey);
+  return <TableLibraries key={activeCampaign ?? "global"} activeCampaign={activeCampaign} manage={manage} />;
+}
+
+function TableLibraries({ activeCampaign, manage }: { activeCampaign: string | null; manage: boolean }) {
   const [global, setGlobal] = useState(false);
   const [history, setHistory] = useState<HistoryRoll[]>([]);
   const campaignId = global ? null : activeCampaign || null;
@@ -107,7 +111,8 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
     {Boolean(items && items.length > 8) && <label>{t("tables.filter")}<input type="search" value={filter}
       onChange={event => setFilter(event.target.value)} /></label>}
     <div className={manage ? "tables-workspace" : undefined}>
-      <CardGrid>{visible?.map(table => <Card key={table.id} title={table.name} icon="dice" footer={
+      <CardGrid>{visible?.map(table => <Card key={table.id} title={table.name} icon="dice"
+        className={typeof editing === "object" && editing?.id === table.id ? "tables-editing-card" : undefined} footer={
         <div className="tables-actions">
           <Badge>{table.entries.length} {t("tables.entries")}</Badge>
           <Button icon="dice" variant="primary" disabled={busy || Boolean(editing)} onClick={() => roll(table)}>{t("tables.roll")}</Button>
@@ -177,7 +182,8 @@ function TableEditor({ table, busy, library, onSave, onCancel, onDelete }: {
       </div>
       {rows.map((entry, index) => {
         const [first, last] = ranges[index]!;
-        return <div key={entry.id} {...sortable.itemProps(entry, index)} className="tables-entry">
+        const props = sortable.itemProps(entry, index);
+        return <div key={entry.id} {...props} className={props.className + " tables-entry"}>
           <DragHandle {...sortable.handleProps(entry, index)} />
           <span>{first <= last ? `${first}–${last}` : "—"}</span>
           <div>
