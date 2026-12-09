@@ -7,7 +7,6 @@ import { EntityEditor } from "./EntityEditor.js";
 import { NameCultures } from "./NameCultures.js";
 import { WorldDirectory } from "./WorldDirectory.js";
 import { WorldEntry } from "./WorldEntry.js";
-import { worldReaderMessages as copy } from "./messages.js";
 import { CalendarPanel } from "../world-clock/CalendarPanel.js";
 import { sortedByName, campaignKey, culturesPath, entitiesPath, useRequest, worldUrl } from "./requests.js";
 import "./world.css";
@@ -107,5 +106,5 @@ function ManageEntry({ entityId, revision, readerCultures, refresh, onDelete, ..
   if (editing) return <EntityEditor key={entity.version} {...editor} type={entity.type} record={entity}
     onSave={() => { setEditing(false); refresh(); }} onCancel={() => setEditing(false)} onDelete={onDelete} reload={refresh} />;
   return <WorldEntry entity={entity} revision={revision} cultures={readerCultures}
-    action={<button className="world-primary" type="button" onClick={() => setEditing(true)}>{copy.edit}</button>} />;
+    action={<button className="world-primary" type="button" onClick={() => setEditing(true)}>{t("world.reader.edit")}</button>} />;
 }

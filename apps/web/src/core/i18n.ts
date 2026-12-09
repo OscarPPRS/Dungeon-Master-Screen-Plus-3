@@ -15,6 +15,12 @@ import { promptMessages } from "../features/ai/messages.js";
 import { es } from "./i18n.es.js";
 
 const en = {
+  "world.reader.directory": "World directory",
+  "world.reader.edit": "Edit entry",
+  "world.reader.notes": "Notes",
+  "world.reader.tags": "Tags",
+  "world.reader.effectiveZone": "Effective zone profile",
+  "world.reader.missingLocation": "No location assigned",
   "atlas.manageMaps": "Manage maps",
   "atlas.manageVersion": "Manage image and markers",
   "atlas.editMarker": "Edit marker",

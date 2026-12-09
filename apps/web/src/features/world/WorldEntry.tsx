@@ -8,7 +8,6 @@ import { EntityPortrait } from "./EntityPortrait.js";
 import MarkdownPreview from "./MarkdownPreview.js";
 import { CultureName, EntryDetails, Facts, RelatedLink } from "./WorldEntryDetails.js";
 import { RequestStatus, fieldLabel, optionLabel, typeLabel } from "./controls.js";
-import { worldReaderMessages as copy } from "./messages.js";
 import { entitiesPath, sortedByName, useRequest, worldUrl } from "./requests.js";
 import "./world.css";
 
@@ -35,20 +34,20 @@ export function WorldEntry({ entity, table, revision, action, cultures }: {
           {!!ancestors?.data?.length && <ol>{[...ancestors.data].reverse().map(place => <li key={place.id}>
             <Link to={worldUrl(campaignId, place.id, table)}>{place.name}</Link>
           </li>)}</ol>}
-        </nav> : <p className="world-muted">{copy.missingLocation}</p>}
+        </nav> : <p className="world-muted">{t("world.reader.missingLocation")}</p>}
         {entity.summary && <p className="world-entry-summary">{entity.summary}</p>}
-        {!!entity.tags.length && <ul className="world-entry-tags" aria-label={copy.tags}>{entity.tags.map((tag, index) =>
+        {!!entity.tags.length && <ul className="world-entry-tags" aria-label={t("world.reader.tags")}>{entity.tags.map((tag, index) =>
           <li className="world-chip" key={index}>{tag}</li>)}</ul>}
       </div>
       {action && <div className="world-entry-action">{action}</div>}
     </header>
     <EntryDetails entity={entity} context={context} cultures={cultures} />
     {!!entity.body.trim() && <section className="world-panel world-stack">
-      <h3>{copy.notes}</h3>
+      <h3>{t("world.reader.notes")}</h3>
       <MarkdownPreview campaignId={campaignId} body={entity.body} table={table} />
     </section>}
     {type === "location" && <section className="world-panel world-stack">
-      <h3>{copy.effectiveZone}</h3>
+      <h3>{t("world.reader.effectiveZone")}</h3>
       <RequestStatus result={zone} />
       {zone?.data && <Facts values={{
         biome: zone.data.biome,

@@ -1,6 +1,12 @@
 import type { MessageKey } from "./i18n.js";
 
 export const es: Partial<Record<MessageKey, string>> = {
+  "world.reader.directory": "Directorio del mundo",
+  "world.reader.edit": "Editar ficha",
+  "world.reader.notes": "Notas",
+  "world.reader.tags": "Etiquetas",
+  "world.reader.effectiveZone": "Perfil de zona efectivo",
+  "world.reader.missingLocation": "Sin ubicación asignada",
   "atlas.manageMaps": "Gestionar mapas",
   "atlas.manageVersion": "Gestionar imágenes y marcadores",
   "atlas.editMarker": "Editar marcador",

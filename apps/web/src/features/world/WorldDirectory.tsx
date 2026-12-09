@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 import { t } from "../../core/i18n.js";
 import { RequestStatus, typeGroup, typeLabel, typeOrder } from "./controls.js";
 import { EntityPortrait } from "./EntityPortrait.js";
-import { worldReaderMessages as copy } from "./messages.js";
 import { entitiesPath, sortedByName, useRequest, worldUrl } from "./requests.js";
 
 interface DirectoryProps {
@@ -31,9 +30,9 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate,
   const list = listPath === locationPath ? locations : filtered;
   const places = new Map(locations?.data?.map(place => [place.id, place.name]));
 
-  return <section className="world-panel world-browser" aria-label={copy.directory}>
+  return <section className="world-panel world-browser" aria-label={t("world.reader.directory")}>
     <header className="world-directory-heading">
-      <h2>{copy.directory}</h2>
+      <h2>{t("world.reader.directory")}</h2>
       {onCreate && <button className="world-primary" type="button" onClick={() => onCreate(type || "location")}>
         {t("world.newEntity")}
       </button>}
