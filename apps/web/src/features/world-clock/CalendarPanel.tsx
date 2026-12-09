@@ -34,7 +34,7 @@ export function CalendarPanel({ campaignId, compact }: { campaignId: string; com
   }
 
   return <details className={compact ? "world-calendar-compact" : "world-panel"}>
-    <summary><Badge key={calendar?.currentDate} className="anim-pop" icon="sessions">{calendar?.currentDate ?? t("clock.noDate")}</Badge></summary>
+    <summary><Badge key={calendar?.currentDate} className="anim-pop" icon="calendar">{calendar?.currentDate ?? t("clock.noDate")}</Badge></summary>
     <div className={compact ? "world-stack world-panel world-calendar-popover" : "world-stack"}>
       {calendar?.months && <div className="world-row">
         {[1, 7].map(days => <Button key={days} disabled={mutation.busy}

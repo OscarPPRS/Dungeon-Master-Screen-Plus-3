@@ -40,7 +40,7 @@ export function BodyEditor({ campaignId, body, onChange }: { campaignId: string;
   return <section className="world-panel">
     <header className="world-heading">
       <h3><label htmlFor={preview ? undefined : id}>{t("world.body")}</label></h3>
-      {!preview && <IconButton icon="external" label={t("world.linkEntity")} onClick={() => setLinkAt(linkAt ? undefined : {
+      {!preview && <IconButton icon="at-sign" label={t("world.linkEntity")} onClick={() => setLinkAt(linkAt ? undefined : {
         start: input.current?.selectionStart ?? body.length, end: input.current?.selectionEnd ?? body.length,
       })} />}
       <button type="button" onClick={() => { setRange(null); setPreview(!preview); }}>
