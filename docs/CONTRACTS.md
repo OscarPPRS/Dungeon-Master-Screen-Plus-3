@@ -51,9 +51,46 @@ New migrations: send the SQL to the integrator.
 - Tests and fixtures use **SRD 5.1 content only** (CC-BY-4.0), never non-SRD book text or the user's campaign.
 
 ## UI
-- UI language English; every string goes through `t()` in `apps/web/src/core/i18n.ts`.
-- Colours and sizes only from the tokens in `apps/web/src/core/theme.css`.
+- UI in English and Castellano; every string goes through `t()` with keys in `apps/web/src/core/i18n.ts` and `i18n.es.ts`.
+- Colours and sizes only from the tokens in `apps/web/src/core/theme.css` (see “UI system v2” below).
 - Two modes: `/manage/*` (PC, sidebar) and `/table/*` (tablet, bottom tab bar, `--touch` targets).
+
+## UI system v2
+Live reference: `/manage/style` (lazy, not in the nav). Source: `apps/web/src/core/theme.css` and `apps/web/src/core/ui/`.
+
+**Themes.** Dark "ink & leather" is the default; `<html data-theme="parchment">` is the light theme. The header toggle
+stores it in `localStorage["dmsp.theme"]`; `index.html` applies it before first paint. Write CSS once with tokens and it
+works in both themes. All text/background token pairs are WCAG AA.
+
+**Tokens** (v1 names keep their meaning):
+- Surfaces: `--bg`, `--rail`, `--surface`, `--surface-2`, `--surface-3`; borders `--border`, `--border-strong`, `--border-control`.
+- Text: `--text`, `--text-muted`, `--text-faint`; accent `--accent`, `--accent-hover`, `--accent-soft`, `--on-accent`, `--focus`.
+- States: `--danger`/`--danger-text`, `--danger-bg`, `--danger-solid` + `--on-danger`; `--ok`, `--warning`, `--info` with `-bg` tints.
+- Entity types: `--entity-{location,npc,faction,shop,item,monster,threat,pc,document}` (+ `--entity-tint` for chip fills).
+- Textures: `--texture-page`, `--texture-rail`, `--texture-surface`, `--texture-raised` — use as leading layers:
+  `background: var(--texture-surface), var(--surface);`. Background colours stay plain colour tokens.
+- Shape/space: `--radius-sm|--radius|--radius-lg|--radius-pill`, `--gap`, `--gap-xs`, `--gap-sm`, `--space`, `--page-inset`, `--page-max`.
+- Depth: `--shadow-sm|--shadow|--shadow-md|--shadow-lg`, `--glow-accent`, `--scrim`.
+- Type: `--font`, `--font-display`, `--font-hero|--font-title|--font-heading|--font-small|--font-tiny`, `--tracking-caps`.
+- Targets: `--hit` (44 px in Manage, 48 px in the Table shell), `--control`, `--touch`.
+- Motion: `--ease-out|--ease-in|--ease-in-out|--ease-spring`, `--dur-fast|--dur-normal|--dur-slow`, `--stagger`.
+
+**Primitives** (`import { … } from "../../core/ui/index.js"`): `Icon` + `entityIcon(type)`, `Button`, `IconButton`,
+`PageHeader`, `Card` + `CardGrid`, `ViewToggle` + `useViewMode(pageKey)`, `EmptyState`, `useToast()` (provider is in the
+shell), `Skeleton`/`SkeletonCard`, `Badge`/`Chip`, `ConfirmDialog`/`useConfirm()`, `Sortable`/`useSortable`/`DragHandle`/`arrayMove`,
+`ThemeToggle`/`useTheme`. Each file starts with a usage comment.
+
+**Rules.**
+- Use the primitives before writing new markup: one `PageHeader` per page (centred title), `EmptyState` for empty lists,
+  `useConfirm` instead of `window.confirm`, `Toast` for transient confirmations (keep blocking errors inline).
+- No raw colours, shadows or durations in feature CSS: tokens only. Entity colour = `--entity-<type>`, icon = `entityIcon(type)`.
+- Icons only through `<Icon name=…>`; decorative by default, pass `label` when the icon is the only content. New icons:
+  add a line to `core/ui/generate-icons.mjs` and rerun it (path data only, ~60 B gzip each; it ships in the initial bundle).
+- Motion: opacity/transform only, use the `anim-*` utilities or motion tokens; nothing animates continuously except
+  loading skeletons; `prefers-reduced-motion: reduce` disables it all (handled globally in theme.css).
+- No `backdrop-filter`, no large images for decoration, no webfonts (tablet budget and offline table).
+- Interactive targets ≥ `var(--hit)`. Drag interactions must keep a keyboard path (`useSortable` provides one).
+- Initial JS budget for this redesign: ≤ 120 kB gzip (112 kB after UI v2).
 
 ## Budgets (reference tablet: Redmi Pad SE, 11" 1920×1200, Snapdragon 680, 4 GB RAM, Chrome)
 - Initial JS ≤ 300 KB gzip in table mode; every feature lazy-loaded.

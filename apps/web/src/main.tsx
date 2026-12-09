@@ -58,6 +58,7 @@ const router = createBrowserRouter([
       { path: "sessions/*", lazy: () => import("./features/sessions/SessionsPage.js").then(({ ManageSessions }) => ({ Component: ManageSessions })) },
       { path: "reference/*", lazy: () => import("./features/reference/ReferencePage.js").then(({ ManageReference }) => ({ Component: ManageReference })) },
       { path: "ai", lazy: async () => ({ Component: (await import("./features/ai/PromptsPage.js")).default }) },
+      { path: "style", lazy: async () => ({ Component: (await import("./core/StyleGuide.js")).default }) },
     ],
   },
   {
