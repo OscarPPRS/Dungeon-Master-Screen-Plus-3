@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { openCampaignSync, type CampaignSyncState } from "../sync/index.js";
+import { openLiveStore } from "../sync/live.js";
 import type { TableDataPreparation } from "./data-preparation.js";
 
 const pending = new Map<string, Promise<void>>();
@@ -35,6 +36,12 @@ export const campaignPreparation: TableDataPreparation = {
       const sync = await openCampaignSync(campaignId);
       try {
         await sync.sync();
+        const live = await openLiveStore(campaignId);
+        try {
+          await live.flush();
+        } finally {
+          live.close();
+        }
       } finally {
         sync.close();
       }

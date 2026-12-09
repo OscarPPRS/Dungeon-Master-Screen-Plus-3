@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Badge } from "../core/ui/index.js";
 import { t } from "../core/i18n.js";
 import { TableLayout } from "../core/layouts.js";
 import { campaignKey } from "../features/world/requests.js";
@@ -100,7 +101,7 @@ export function OfflineTableLayout() {
     <details className="offline-table-controls">
       <summary>
         {t("tableOffline.title")}
-        <span role="status">{t(`tableOffline.connection.${connection}`)}</span>
+        <span role="status"><Badge tone={connection === "offline" ? "warning" : "neutral"}>{t(`tableOffline.connection.${connection}`)}</Badge></span>
       </summary>
       <div className="offline-table-panel">
         <section>
