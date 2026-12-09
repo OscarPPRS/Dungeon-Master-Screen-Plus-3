@@ -32,7 +32,8 @@ export function EntryDetails({ entity, context, cultures, npcPart }: {
       const facts = { race, profession, voice, quirk, motivation };
       const relations = { factionId: related(factionId), homeLocationId: related(homeLocationId),
         statsRef: statsRef && <Reference {...context} reference={statsRef} /> };
-      return <DetailPanel values={npcPart === "facts" ? facts : npcPart === "relations" ? relations : { ...facts, ...relations }} />;
+      return <DetailPanel title={npcPart === "relations" ? t("world.connections") : undefined}
+        values={npcPart === "facts" ? facts : npcPart === "relations" ? relations : { ...facts, ...relations }} />;
     }
     case "location":
       return <DetailPanel values={{ status: entity.data.status }} />;
@@ -91,9 +92,9 @@ function definedFacts(values: Record<string, ReactNode>) {
   return Object.entries(values).filter(([, value]) => value != null && value !== "" && value !== false);
 }
 
-function DetailPanel({ values }: { values: Record<string, ReactNode> }) {
+function DetailPanel({ values, title = t("world.details") }: { values: Record<string, ReactNode>; title?: string }) {
   if (!definedFacts(values).length) return null;
-  return <section className="world-panel world-stack"><h3>{t("world.details")}</h3><Facts values={values} /></section>;
+  return <section className="world-panel world-stack"><h3>{title}</h3><Facts values={values} /></section>;
 }
 
 export function Facts({ values }: { values: Record<string, ReactNode> }) {

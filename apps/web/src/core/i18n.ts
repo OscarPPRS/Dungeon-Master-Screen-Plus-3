@@ -471,6 +471,7 @@ const en = {
   "world.inheritedFrom": "Inherited from {place}",
   "world.tree": "Tree",
   "world.stockDc": "DC",
+  "world.connections": "Connections",
 } as const;
 
 export type MessageKey = keyof typeof en;

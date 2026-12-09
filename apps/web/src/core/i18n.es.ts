@@ -668,4 +668,5 @@ export const es: Partial<Record<MessageKey, string>> = {
   "world.inheritedFrom": "Heredado de {place}",
   "world.tree": "Árbol",
   "world.stockDc": "CD",
+  "world.connections": "Vínculos",
 };
