@@ -30,7 +30,7 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
     <section className="map-panel" aria-label={t("map.marker")}>
       {confirmDialog}
       <div className="map-row atlas-actions">
-        {marker.childMapId && <Button icon="map" variant="primary" onClick={() => openMap(marker.childMapId!)}>{t("map.openChild")}</Button>}
+        {marker.childMapId && <Button icon="layers" variant="primary" onClick={() => openMap(marker.childMapId!)}>{t("map.openChild")}</Button>}
         {!table && marker.entityId &&
           <Link to={worldUrl(marker.campaignId, marker.entityId)} target="_blank" rel="noopener" className="ui-button ui-secondary"><Icon name="external" />{t("map.openEntry")}</Link>}
         {!table && <span className="atlas-action-end">

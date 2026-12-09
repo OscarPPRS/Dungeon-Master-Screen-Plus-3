@@ -231,7 +231,7 @@ export function MapCanvas(props: Props) {
                 {record.icon || <Icon name={pinIcon(record, entity)} />}
               </span>
               <span className="map-pin-badges">
-                {record.childMapId && <Icon name="map" />}
+                {record.childMapId && <Icon name="layers" />}
                 {record.hidden && <Icon name="eye-off" />}
               </span>
               <span className="map-pin-label" aria-hidden="true">{label}</span>
@@ -316,7 +316,7 @@ export function MapCanvas(props: Props) {
     <div ref={controls} className="atlas-controls">
       <IconButton icon="plus" label={t("map.zoomIn")} onClick={() => mapRef.current?.zoomIn(1, { animate: false })} />
       <IconButton icon="minus" label={t("map.zoomOut")} onClick={() => mapRef.current?.zoomOut(1, { animate: false })} />
-      <IconButton icon="compass" label={t("map.fit")} onClick={() => mapRef.current?.fitBounds([[-height, 0], [0, width]], { animate: false })} />
+      <IconButton icon="maximize" label={t("map.fit")} onClick={() => mapRef.current?.fitBounds([[-height, 0], [0, width]], { animate: false })} />
       <IconButton icon="list" label={t("map.places")} onClick={props.places} />
     </div></div>
     {portals.map(({ node, id, children }) => createPortal(children, node, id))}

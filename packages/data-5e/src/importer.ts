@@ -105,11 +105,14 @@ export function importBook({ dataDir, appDataDir, log = console.log }: ImportBoo
   const started = performance.now();
   const allowedSources = new Set<string>();
   const allowedPublications = new Set<string>();
+  const bookSources = new Set<string>();
+  const adventureSources = new Set<string>();
   for (const kind of ["book", "adventure"] as const) {
     for (const publication of objects(read(join(dataDir, kind + "s.json"), true)[kind])) {
       if (!isAllowedSource(typeof publication.published === "string" ? publication.published : null)) continue;
       const source = sourceId(publication.source ?? publication.id);
       if (source) allowedSources.add(source);
+      if (source) (kind === "book" ? bookSources : adventureSources).add(source);
       if (publication.id) allowedPublications.add(kind + ":" + sourceId(publication.id));
     }
   }
@@ -151,6 +154,8 @@ export function importBook({ dataDir, appDataDir, log = console.log }: ImportBoo
           const resolved = kind === "creature" ? resolveMonster(raw) : raw;
           const data = resolved ?? raw;
           const facets = facetsFor(kind, data);
+          // Adventure-specific stat blocks (named NPCs, reskins like "Barovian Scout") stay out of random encounters.
+          if (kind === "creature" && adventureSources.has(source) && !bookSources.has(source)) facets.fromAdventure = true;
           if (kind === "spell") {
             const associations = object(object(object(classesBySpell[source.toLowerCase()])?.[name.toLowerCase()])?.class);
             if (associations) {

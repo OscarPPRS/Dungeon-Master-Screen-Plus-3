@@ -31,7 +31,7 @@ type GenerationResult = {
 
 export type GeneratedEncounter = GenerationResult & {
   targetCr: number;
-  creature: { ref: string; name: string; cr: number; hp: number | null } | null;
+  creature: { ref: string; name: string; cr: number; hp: number | null; ac?: number | null } | null;
   count: number;
 };
 
@@ -49,6 +49,7 @@ export function encounterCombat(
     return {
       id: newId(), name: name.slice(0, 120 - suffix.length) + suffix, initiative: 0,
       hp, maxHp: hp, ref: creature.ref, kind: "monster" as const,
+      ...(typeof creature.ac === "number" && { ac: creature.ac }),
     };
   });
   return { id, name, combatants };

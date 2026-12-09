@@ -285,3 +285,11 @@ li[data-kind="pc"] .combat-portrait, .combat-portrait[data-kind="pc"] { color: v
   .combat-fighter { grid-template-columns: auto minmax(0, 1fr); }
   .combat-fighter .combat-hp { grid-column: 1 / -1; }
 }
+
+/* During combat the bottom rows and action bar matter most: show toasts top-right instead of bottom-centre. */
+.campaign-shell:has(section.combat) .ui-toasts {
+  inset: calc(var(--gap) + env(safe-area-inset-top, 0px)) var(--gap) auto auto;
+  justify-items: end;
+  width: min(26rem, calc(100% - 2 * var(--gap)));
+}
+.campaign-shell:has(section.combat) .ui-toasts > div { justify-items: end; }

@@ -69,15 +69,12 @@ export function CombatantCard({ row, active, editable, update, remove }: {
               }))}>{count}</Chip>)}
           </div>)}
         </div>}
-        {row.kind !== "pc" && <div className="combat-row">
-          {row.legendary ? <>
-            {t("combat.legendary")}
-            {Array.from({ length: row.legendary.max }, (_, index) => <Chip key={index} selected={row.legendary!.used > index}
-              onClick={() => void update(current => current.legendary ? { ...current, legendary: {
-                ...current.legendary, used: current.legendary.used === index + 1 ? index : index + 1,
-              } } : current)}>{index + 1}</Chip>)}
-          </> : <Button onClick={() => void update(current => ({ ...current, legendary: { max: 3, used: 0 } }))}>
-            {t("combat.legendary")}</Button>}
+        {row.kind !== "pc" && row.legendary && <div className="combat-row">
+          {t("combat.legendary")}
+          {Array.from({ length: row.legendary.max }, (_, index) => <Chip key={index} selected={row.legendary!.used > index}
+            onClick={() => void update(current => current.legendary ? { ...current, legendary: {
+              ...current.legendary, used: current.legendary.used === index + 1 ? index : index + 1,
+            } } : current)}>{index + 1}</Chip>)}
         </div>}
         <label>{t("combat.concentrationSpell")}
           <input key={row.id} maxLength={120} defaultValue={row.concentration?.spell ?? ""}
@@ -106,6 +103,9 @@ export function CombatantCard({ row, active, editable, update, remove }: {
         {row.kind !== "lair" && <CombatInitiative row={row} update={updated =>
           update(current => ({ ...current, initiative: updated.initiative }))} />}
         {row.kind !== "lair" && <Button onClick={() => setStats(true)}>{t("combat.editStats")}</Button>}
+        {/* Legendary actions are pre-filled from the stat block; homebrew monsters can opt in here. */}
+        {row.kind !== "pc" && row.kind !== "lair" && !row.legendary && <Button
+          onClick={() => void update(current => ({ ...current, legendary: { max: 3, used: 0 } }))}>{t("combat.legendary")}</Button>}
         {stats && <CombatSheet title={t("combat.editStats")} close={() => setStats(false)}>
           <form className="combat-row" onSubmit={event => {
             event.preventDefault();

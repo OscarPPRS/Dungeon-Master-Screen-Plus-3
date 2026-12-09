@@ -56,7 +56,7 @@ const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config })
     const candidates = book && (input.anyBiome || profile.biome.trim()) ? listByFacet(book, {
       environment: input.anyBiome ? undefined : profile.biome,
       minCr: 0, maxCr: targetCr,
-    }).filter(row => isEncounterCreature(row.name, row.raw) && row.ref !== input.excludeRef) : [];
+    }).filter(row => isEncounterCreature(row.name, row.raw) && !row.facets.fromAdventure && row.ref !== input.excludeRef) : [];
     const nearest = candidates.reduce((highest, row) => Math.max(highest, Number(row.facets.cr)), -1);
     const best = candidates.filter(row => row.facets.cr === nearest);
     const chosen = best.length ? best[draw(best.length) - 1] : undefined;
@@ -64,7 +64,9 @@ const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config })
     const hp = z.object({ hp: z.object({ average: z.number().int().min(0).max(999999) }) }).safeParse(stats);
     return {
       ...result, profile, targetCr, count: input.count,
-      creature: chosen ? { ref: chosen.ref, name: chosen.name, cr: nearest, hp: hp.success ? hp.data.hp.average : null } : null,
+      creature: chosen ? {
+        ref: chosen.ref, name: chosen.name, cr: nearest, hp: hp.success ? hp.data.hp.average : null, ac: armorClass(stats),
+      } : null,
     };
   });
 
@@ -94,3 +96,12 @@ const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config })
 };
 
 export default encounterRoutes;
+
+/** First armour class of a 5e.tools stat block (`ac: [15]` or `ac: [{ ac: 15, from: [...] }]`), or null. */
+export function armorClass(stats: unknown): number | null {
+  if (!stats || typeof stats !== "object") return null;
+  const value = (stats as { ac?: unknown }).ac;
+  const first = Array.isArray(value) ? value[0] : value;
+  const ac = typeof first === "object" && first ? (first as { ac?: unknown }).ac : first;
+  return typeof ac === "number" && Number.isInteger(ac) && ac >= 0 && ac <= 99 ? ac : null;
+}
