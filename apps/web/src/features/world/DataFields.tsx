@@ -169,7 +169,12 @@ function EditableRows({ rows, fields, defaults, campaignId, cultures, onChange }
     setKeys([...keys, crypto.randomUUID()]);
     onChange([...rows, toForm(fields, defaults)]);
   }
-  return <div className="world-stack">
+  return <div className={stock ? "world-stack world-stock-rows" : "world-stack"}>
+    {stock && rows.length > 0 && <div className="world-stock-edit world-stock-head" aria-hidden="true">
+      <span />
+      <span>{fieldLabel("name")}</span><span>{fieldLabel("ref")}</span><span>{t("world.stockPrice")}</span>
+      <span>{t("world.stockQuantity")}</span><span>{t("world.stockDc")}</span><span /><span />
+    </div>}
     <Sortable items={items} getKey={item => item.key}
       getLabel={({ row }) => String(row.name || row.rank || row.text || t("world.entity"))}
       onReorder={(from, to) => { setKeys(arrayMove(keys, from, to)); onChange(arrayMove(rows, from, to)); }}
@@ -195,34 +200,38 @@ function EditableRows({ rows, fields, defaults, campaignId, cultures, onChange }
 }
 
 function StockFields({ row, change }: { row: FormData; change: (row: FormData) => void }) {
-  const [showNotes, setShowNotes] = useState(false);
+  const [showNotes, setShowNotes] = useState(() => Boolean(row.notes));
   const [unit, setUnit] = useState(() => priceParts(row.priceCp as number | null).unit);
   const set = (key: string, value: unknown) => change({ ...row, [key]: value });
+  const name = String(row.name ?? "");
+  const cell = (label: string) => name ? label + " · " + name : label;
   return <>
-    <Field name="name"><input required value={String(row.name ?? "")} onChange={event => set("name", event.target.value)} /></Field>
-    <BookPicker name="ref" value={row.ref as string | null} onChange={value => set("ref", value)} />
+    <input required aria-label={fieldLabel("name")} value={name} onChange={event => set("name", event.target.value)} />
+    <BookPicker compact name="ref" label={cell(fieldLabel("ref"))} value={row.ref as string | null} onChange={value => set("ref", value)} />
     <div className="world-price-edit">
-      <Field name="priceCp"><input type="number" min={0} step="any"
+      <input type="number" min={0} step="any" aria-label={cell(t("world.stockPrice"))}
         value={typeof row.priceCp === "number" ? row.priceCp / coinUnits[unit] : ""}
         onChange={event => set("priceCp", Number.isFinite(event.target.valueAsNumber)
-          ? Math.round(event.target.valueAsNumber * coinUnits[unit]) : null)} /></Field>
-      <select aria-label={t("world.priceUnit")} value={unit} onChange={event => setUnit(event.target.value as keyof typeof coinUnits)}>
+          ? Math.round(event.target.valueAsNumber * coinUnits[unit]) : null)} />
+      <select aria-label={cell(t("world.priceUnit"))} value={unit} onChange={event => setUnit(event.target.value as keyof typeof coinUnits)}>
         {Object.keys(coinUnits).map(key => <option key={key} value={key}>{t(`world.priceUnit.${key as keyof typeof coinUnits}`)}</option>)}
       </select>
     </div>
-    {(["quantity", "hiddenDc"] as const).map(key => <Field key={key} name={key}>
-      <input type="number" min={0} step={1} value={typeof row[key] === "number" ? row[key] : ""}
-        onChange={event => set(key, Number.isNaN(event.target.valueAsNumber) ? null : event.target.valueAsNumber)} />
-    </Field>)}
-    <IconButton icon="more" label={fieldLabel("notes")} pressed={showNotes} onClick={() => setShowNotes(!showNotes)} />
-    {showNotes && <div className="world-full"><Field name="notes">
-      <textarea rows={2} value={String(row.notes ?? "")} onChange={event => set("notes", event.target.value)} />
-    </Field></div>}
+    {(["quantity", "hiddenDc"] as const).map(key => <input key={key} type="number" min={0} step={1}
+      aria-label={cell(key === "quantity" ? fieldLabel("quantity") : fieldLabel("hiddenDc"))}
+      placeholder={key === "quantity" ? "∞" : undefined} title={key === "quantity" ? t("world.stockUnlimited") : undefined}
+      value={typeof row[key] === "number" ? row[key] : ""}
+      onChange={event => set(key, Number.isNaN(event.target.valueAsNumber) ? null : event.target.valueAsNumber)} />)}
+    <IconButton icon="notes" label={cell(fieldLabel("notes"))} pressed={showNotes} onClick={() => setShowNotes(!showNotes)} />
+    {showNotes && <div className="world-stock-notes-edit"><textarea rows={2} aria-label={cell(fieldLabel("notes"))}
+      placeholder={fieldLabel("notes")} value={String(row.notes ?? "")} onChange={event => set("notes", event.target.value)} /></div>}
   </>;
 }
 
 
-function BookPicker({ name, value, onChange }: { name: string; value: string | null; onChange: (value: string | null) => void }) {
+function BookPicker({ name, value, onChange, compact, label = fieldLabel(name) }: {
+  name: string; value: string | null; onChange: (value: string | null) => void; compact?: boolean; label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const record = useRequest<BookRecord>(value && !value.startsWith("entity:") ?
@@ -233,10 +242,10 @@ function BookPicker({ name, value, onChange }: { name: string; value: string | n
   return <div className="world-field world-book-picker" onKeyDown={event => {
     if (open && event.key === "Escape") { event.preventDefault(); setOpen(false); }
   }}>
-    <span>{fieldLabel(name)}</span>
-    {value ? <Chip icon="book" onClick={() => { setOpen(!open); setQuery(""); }}
+    {!compact && <span>{label}</span>}
+    {value ? <Chip icon="book" removeLabel={record?.data?.name ?? value} onClick={() => { setOpen(!open); setQuery(""); }}
       onRemove={() => { setOpen(false); onChange(null); }}>{record?.data?.name ?? value}</Chip> :
-      <Button icon="book" onClick={() => { setOpen(!open); setQuery(""); }}>{t("world.choose")}</Button>}
+      <Button icon="book" aria-label={compact ? label : undefined} onClick={() => { setOpen(!open); setQuery(""); }}>{t("world.choose")}</Button>}
     {open && <div className="world-panel world-stack world-book-results">
       <input autoFocus type="search" aria-label={t("reference.search")} value={query} onChange={event => setQuery(event.target.value)} />
       {query.trim() && <>

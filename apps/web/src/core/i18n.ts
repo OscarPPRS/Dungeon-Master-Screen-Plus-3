@@ -470,6 +470,7 @@ const en = {
   "world.groupByType": "Group by type",
   "world.inheritedFrom": "Inherited from {place}",
   "world.tree": "Tree",
+  "world.stockDc": "DC",
 } as const;
 
 export type MessageKey = keyof typeof en;

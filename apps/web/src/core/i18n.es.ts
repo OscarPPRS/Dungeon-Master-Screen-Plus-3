@@ -667,4 +667,5 @@ export const es: Partial<Record<MessageKey, string>> = {
   "world.groupByType": "Agrupar por tipo",
   "world.inheritedFrom": "Heredado de {place}",
   "world.tree": "Árbol",
+  "world.stockDc": "CD",
 };

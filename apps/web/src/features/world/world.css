@@ -126,14 +126,27 @@
 @media (min-width: 850px) {
   .world-table .world-browser { position: sticky; top: var(--gap); max-height: calc(100dvh - 9rem); overflow: auto; }
 }
-.world-stock-edit { display: grid; grid-template-columns: auto minmax(6rem, 2fr) minmax(5rem, 1fr) minmax(7rem, 1fr) minmax(3rem, .5fr) minmax(3rem, .5fr) auto auto; gap: var(--gap-xs); align-items: end; }
+.world-stock-edit {
+  display: grid; align-items: center; gap: var(--gap-xs);
+  grid-template-columns: var(--hit) minmax(0, 2fr) minmax(0, 1.5fr) minmax(8.5rem, 1.2fr) 4.25rem 4.25rem var(--hit) var(--hit);
+}
 .world-stock-edit input { width: 100%; }
+.world-stock-head { color: var(--text-muted); font-size: var(--font-small); font-weight: 600; }
+.world-stock-edit .world-price-edit { flex-wrap: nowrap; }
+.world-stock-edit .world-price-edit input { flex: 1; }
+.world-stock-edit .world-price-edit select { width: 4.75rem; flex: none; }
+.world-stock-notes-edit { grid-column: 2 / -1; order: 1; }
+.world-stock-rows { container-type: inline-size; }
+.world-book-picker > .ui-chip { min-width: 0; }
+.world-book-picker { min-width: 0; }
+.world-book-picker > .ui-chip { max-width: 100%; }
 .world-price-edit, .world-name-edit { display: flex; align-items: end; gap: var(--gap-xs); flex-wrap: wrap; }
 .world-price-edit .world-field, .world-name-edit .world-field { flex: 1; min-width: 0; }
 .world-sort-edit > .world-fields { flex: 1; }
 .world-stock-number { width: 20%; }
-@media (max-width: 1250px) {
-  .world-stock-edit { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }
+@container (max-width: 40rem) {
+  .world-stock-edit { grid-template-columns: var(--hit) minmax(0, 1fr) minmax(0, 1fr) var(--hit); }
+  .world-stock-head { display: none; }
 }
 .world-feature .world-directory-cards { min-width: 0; }
 .world-tree-row, .world-tree :is(a, summary) { align-items: center; min-height: var(--hit); }
