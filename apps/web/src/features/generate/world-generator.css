@@ -71,7 +71,7 @@
   gap: var(--gap-xs);
   margin-block-end: var(--gap-sm);
 }
-.generator-chips > span {
+.generator-chips-label {
   min-inline-size: 12ch;
   color: var(--text-muted);
 }
@@ -80,3 +80,4 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.generator-adjust .generator-controls label { flex: 1 1 20ch; max-inline-size: 32rem; }

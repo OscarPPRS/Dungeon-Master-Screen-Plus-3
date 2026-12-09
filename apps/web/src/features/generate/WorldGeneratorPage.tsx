@@ -256,12 +256,12 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
         <details className="generator-adjust">
           <summary>{t("generate.adjust")}</summary>
           <div className="generator-chips" role="group" aria-label={fieldLabel("wealth")}>
-            <span>{fieldLabel("wealth")}</span>
+            <span className="generator-chips-label">{fieldLabel("wealth")}</span>
             {Wealth.options.map(value => <Chip key={value} selected={(parameters.wealth ?? profile.wealth) === value}
               onClick={() => setParameters({ ...parameters, wealth: value })}>{t(`world.option.${value}`)}</Chip>)}
           </div>
           <div className="generator-chips" role="group" aria-label={fieldLabel("civilization")}>
-            <span>{fieldLabel("civilization")}</span>
+            <span className="generator-chips-label">{fieldLabel("civilization")}</span>
             {Civilization.options.map(value => <Chip key={value} selected={(parameters.civilization ?? profile.civilization) === value}
               onClick={() => setParameters({ ...parameters, civilization: value })}>{t(`world.option.${value}`)}</Chip>)}
           </div>
@@ -269,7 +269,7 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
             <label>{fieldLabel("businessType")}<input value={parameters.businessType ?? ""} placeholder={t("generate.randomBusiness")}
               maxLength={120} onChange={event => setParameters({ ...parameters, businessType: event.target.value })} /></label>
             <div className="generator-chips" role="group" aria-label={t("generate.itemCount")}>
-              <span>{t("generate.itemCount")}</span>
+              <span className="generator-chips-label">{t("generate.itemCount")}</span>
               <IconButton icon="chevron-down" label={t("encounters.decrease")} disabled={itemCount <= 1}
                 onClick={() => setParameters({ ...parameters, itemCount: itemCount - 1 })} />
               <output>{itemCount}</output>
