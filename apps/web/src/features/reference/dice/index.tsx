@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { t } from "../../../core/i18n.js";
 import { Badge, Button, Icon, IconButton } from "../../../core/ui/index.js";
 import { criticalDamage, rollExpression, type RollResult } from "./roll.js";
@@ -61,14 +61,15 @@ export function DiceTray() {
       </div>
       {(expanded ? history : [latest]).map(result => <div key={result.id} className="dice-result"
         role={result === latest ? "status" : undefined}>
-        <strong>{result.label} ? <span className="dice-total anim-rise">{result.total}</span></strong>
+        <strong>{result.label} · <span className="dice-total" aria-hidden="true"
+          style={{ "--dice-count": result.total } as CSSProperties} /><span className="sr-only">{result.total}</span></strong>
         <span>({result.detail})</span>
         {result.natural === 20 && <Badge tone="warning">{t("dice.critical")}</Badge>}
         {result.natural === 1 && <Badge tone="danger">{t("dice.fumble")}</Badge>}
         {result === latest && result.damage && result.natural !== 1 && <Button onClick={() => {
           const critical = result.natural === 20;
           roll(critical ? criticalDamage(result.damage!) : result.damage!,
-            result.label + " ? " + t(critical ? "dice.critDamage" : "dice.damage"));
+            result.label + " · " + t(critical ? "dice.critDamage" : "dice.damage"));
         }}>{t(result.natural === 20 ? "dice.critDamage" : "dice.addDamage")}</Button>}
       </div>)}
     </div>}

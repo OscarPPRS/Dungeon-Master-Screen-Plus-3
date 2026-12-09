@@ -166,3 +166,10 @@
 .reference-layout[data-reading="true"] .reference-browser { flex: 0 0 auto; padding: var(--gap-xs); }
 .reference-layout[data-reading="true"] .reference-filter-strip { display: none; }
 .reference-layout[data-reading="true"] .reference-detail { flex: 1; min-height: 0; }
+
+.reference-record-tools { position: sticky; inset-block-start: 0; z-index: 4; background: var(--texture-surface), var(--surface); align-items: center; }
+.reference-record-tools select { max-width: 70%; min-height: var(--hit); }
+.reference-progress { display: block; width: 100%; height: 3px; accent-color: var(--accent); }
+.reference-top { position: sticky; inset-block-end: 0; margin-inline-start: auto; display: flex; }
+
+.reference-filter-strip .ui-chip-main, .reference-sources .ui-chip-main { min-height: var(--hit); }

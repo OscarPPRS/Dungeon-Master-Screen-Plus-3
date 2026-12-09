@@ -16,8 +16,8 @@ function BookContent({ record, onRef }: Props) {
   return <article>
     <BookEntry record={record} onRef={onRef} onRoll={(expression, label, context) => {
       const kind = context?.kind && t(context.kind === "attack" ? "dice.attack" : "dice.damage");
-      const title = [record.name, context?.entry, kind].filter(Boolean).join(" ? ");
-      roll(expression, context?.entry || kind ? title : [record.name, label ?? expression].join(" ? "),
+      const title = [record.name, context?.entry, kind].filter(Boolean).join(" · ");
+      roll(expression, context?.entry || kind ? title : [record.name, label ?? expression].join(" · "),
         context?.damage);
     }} />
   </article>;

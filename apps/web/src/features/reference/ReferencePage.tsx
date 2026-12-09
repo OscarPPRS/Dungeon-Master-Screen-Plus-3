@@ -52,6 +52,16 @@ function findHeading(value: unknown, heading: string): Record<string, unknown> |
   }
 }
 
+function chapterHeadings(value: unknown, depth = 0): string[] {
+  if (depth > 1 || !value || typeof value !== "object") return [];
+  if (Array.isArray(value)) return value.flatMap(entry => chapterHeadings(entry, depth));
+  const entry = value as Record<string, unknown>;
+  return [
+    ...(typeof entry.name === "string" ? [entry.name] : []),
+    ...chapterHeadings(entry.entries ?? entry.items, depth + 1),
+  ];
+}
+
 export function ManageReference() {
   return <DiceScope><ReferencePage table={false} /></DiceScope>;
 }
@@ -65,6 +75,8 @@ function ReferencePage({ table }: { table: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
+  const detailPanel = useRef<HTMLElement>(null);
+  const [reading, setReading] = useState({ progress: 0, canGoUp: false });
   const recordHeading = useRef<HTMLHeadingElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const lastTrigger = useRef<HTMLElement | null>(null);
@@ -87,6 +99,8 @@ function ReferencePage({ table }: { table: boolean }) {
   const detail = useBookRequest<BookRecord>(ref
     ? `${ROUTES.book}/record?${new URLSearchParams({ ref })}` : null);
   const record = detail?.data;
+  const contents = record?.kind === "section"
+    ? [...new Set(chapterHeadings((record.raw as Record<string, unknown>)?.entries))] : [];
   const subsection = heading && record ? findHeading(record.raw, heading) : undefined;
   const view = record && subsection && heading
     ? { ...record, name: heading, raw: { entries: subsection.entries ?? subsection.items ?? subsection.entry } }
@@ -96,7 +110,8 @@ function ReferencePage({ table }: { table: boolean }) {
     if (!record) return;
     setRecent(previous => {
       const next = [{ ref: record.ref, name: record.name }, ...previous.filter(link => link.ref !== record.ref)].slice(0, 8);
-      localStorage.setItem("dmsp.reference.recent", JSON.stringify(next));
+      try { localStorage.setItem("dmsp.reference.recent", JSON.stringify(next)); }
+      catch { /* The current session can still show recent records. */ }
       return next;
     });
   }, [record]);
@@ -110,6 +125,8 @@ function ReferencePage({ table }: { table: boolean }) {
       searchInput.current?.focus();
     }
   }, [location.key, navigationType, ref]);
+
+  useLayoutEffect(() => { setReading({ progress: 0, canGoUp: false }); }, [ref, heading]);
 
   function back() {
     if (location.state?.fromRecord || location.state?.fromBrowser) navigate(-1);
@@ -194,12 +211,12 @@ function ReferencePage({ table }: { table: boolean }) {
                     <Button aria-current={ref === item.ref && !heading ? "true" : undefined} onClick={() => showRecord(item.ref)}>
                       <strong>{item.name}</strong>
                       <Badge icon={icon} className={`reference-kind is-${item.kind}`}>{t(`reference.kind.${item.kind}`)}</Badge>
-                      <span className="reference-meta">{item.source}{keyFacet && ` ? ${keyFacet}`}</span>
+                      <span className="reference-meta">{item.source}{keyFacet && ` · ${keyFacet}`}</span>
                     </Button>
                     {!!item.alternatives?.length && <details className="reference-sources">
                       <summary>{t("reference.sources").replace("{count}", String(new Set(item.alternatives.map(other => other.source)).size))}</summary>
                       {item.alternatives.map(other => <Chip key={other.ref} selected={ref === other.ref}
-                        onClick={() => showRecord(other.ref)}>{other.source} ? {t(`reference.kind.${other.kind}`)}</Chip>)}
+                        onClick={() => showRecord(other.ref)}>{other.source} · {t(`reference.kind.${other.kind}`)}</Chip>)}
                     </details>}
                   </li>;
                 })}
@@ -207,7 +224,7 @@ function ReferencePage({ table }: { table: boolean }) {
             {(offset > 0 || search?.data?.hasMore) && <div className="reference-filters">
               <button type="button" disabled={offset === 0} onClick={() => showResults(offset - 50)}>{t("reference.previous")}</button>
               <span>{t("reference.page")} {offset / 50 + 1}</span>
-              <button type="button" disabled={!search?.data?.hasMore} onClick={() => showResults(offset + 50)}>{t("reference.next")}</button>
+              <button type="button" disabled={search?.stale || !search?.data?.hasMore} onClick={() => showResults(offset + 50)}>{t("reference.next")}</button>
             </div>}
           </section>}
           {!browse && !table && renderQuick(t("reference.recent"), recent)}
@@ -220,7 +237,16 @@ function ReferencePage({ table }: { table: boolean }) {
             </>)}
         </div>
         <section className="reference-detail" aria-label={t("reference.detail")} key={`${ref}:${heading}`}
+          ref={detailPanel}
           hidden={table && !ref}
+          onScroll={event => {
+            if (!contents.length) return;
+            const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+            setReading({
+              progress: scrollTop / Math.max(1, scrollHeight - clientHeight),
+              canGoUp: scrollTop > 2 * clientHeight,
+            });
+          }}
           onKeyDown={event => {
             if (ref && event.key === "Escape") {
               event.preventDefault();
@@ -228,13 +254,22 @@ function ReferencePage({ table }: { table: boolean }) {
             }
           }}>
           {ref && <h2 className="sr-only" ref={recordHeading} tabIndex={-1}>{t("reference.detail")}</h2>}
-          {ref && <div className="reference-filters">
+          {ref && <div className="reference-filters reference-record-tools">
             <IconButton icon="back" label={t("reference.back")} onClick={back} />
+            {!!contents.length && <select aria-label={t("reference.contents")} value={heading ?? ""}
+              onChange={event => showRecord(ref, event.target.value || undefined, true)}>
+              <option value="">{t("reference.contents")}</option>
+              {contents.map(name => <option key={name}>{name}</option>)}
+            </select>}
+            {!!contents.length && <progress className="reference-progress" max={1} value={reading.progress}
+              aria-label={t("reference.progress")} />}
             {subsection && <button type="button" onClick={() => showRecord(ref, undefined, true)}>{t("reference.fullChapter")}</button>}
           </div>}
           {detail?.error ? <p role="alert">{detail.error}</p>
             : view ? <BookView record={view} onRef={target => showRecord(target, undefined, true)} />
             : ref ? <Skeleton /> : <EmptyState compact title={t("reference.selectRecord")} icon="book" />}
+          {reading.canGoUp && <IconButton className="reference-top" icon="chevron-up"
+            label={t("reference.top")} onClick={() => detailPanel.current?.scrollTo({ top: 0 })} />}
         </section>
       </div>
     </section>
