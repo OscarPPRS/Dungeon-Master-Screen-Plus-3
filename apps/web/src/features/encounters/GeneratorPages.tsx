@@ -58,6 +58,8 @@ function EncounterPage({ manage }: { manage: boolean }) {
 }
 
 type Preview = { kind: "encounter"; data: GeneratedEncounter; id: string; levels: number[] } | { kind: "loot"; data: GeneratedLoot };
+type Creature = NonNullable<GeneratedEncounter["creature"]>;
+type ExtraGroup = { id: string; creature: Creature; count: number; hp: number };
 type ZoneTables = { profile: ZoneProfile; tables: { id: string; name: string }[] };
 
 function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: boolean; quick: boolean }) {
@@ -82,6 +84,7 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
   const [anyBiomeOverride, setAnyBiome] = useState<boolean>();
   const anyBiome = anyBiomeOverride ?? (quick && !zoneId);
   const [includeItem, setIncludeItem] = useState(true);
+  const [extraGroups, setExtraGroups] = useState<ExtraGroup[]>([]);
   const [hp, setHp] = useState<number>(NaN);
   const [preview, setPreview] = useState<Preview>();
   const [saved, setSaved] = useState<string>();
@@ -131,6 +134,7 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
       const levels = previous?.levels ?? (party.length && sizeOverride === undefined && levelOverride === undefined
         ? party.slice(0, partySize).map(pc => pc.data.level) : Array.from({ length: partySize }, () => partyLevel));
       setSaved(undefined);
+      if (!previous) setExtraGroups([]);
       setHp(data.creature?.hp ?? NaN);
       setPreview({ kind, data, id: freshRecord().id, levels });
     }, "encounters.rollFailed");
@@ -142,22 +146,49 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
     generate("encounter");
   });
 
+  function changeGroup(existing?: ExtraGroup) {
+    if (preview?.kind !== "encounter" || !preview.data.creature || saved) return;
+    void perform(async () => {
+      const path = ROUTES.generate.replace(":campaignId", campaignId) + "/encounter";
+      const size = existing?.count ?? 1;
+      const data = await save<GeneratedEncounter>(path, {
+        zoneId: zoneId ?? undefined, partySize, partyLevel, count: size,
+        danger: danger || undefined, anyBiome, excludeRef: existing?.creature.ref ?? preview.data.creature?.ref,
+      });
+      if (!data.creature) {
+        setError(t("encounters.noAlternate"));
+        return;
+      }
+      const group = { id: existing?.id ?? freshRecord().id, creature: data.creature, count: size, hp: data.creature.hp ?? NaN };
+      setExtraGroups(previous => existing ? previous.map(row => row.id === group.id ? group : row) : [...previous, group]);
+    }, "encounters.rollFailed");
+  }
+
+  function editGroup(id: string, patch: Partial<ExtraGroup>) {
+    setExtraGroups(previous => previous.map(row => row.id === id ? { ...row, ...patch } : row));
+  }
+
   function send() {
-    if (preview?.kind !== "encounter" || !preview.data.creature || saved || !Number.isInteger(hp) || hp < 0 || hp > 999999) return;
+    const validHp = (value: number) => Number.isInteger(value) && value >= 0 && value <= 999999;
+    if (preview?.kind !== "encounter" || !preview.data.creature || saved || !validHp(hp) ||
+      !extraGroups.every(group => validHp(group.hp))) return;
     const { id, data: { count, creature } } = preview;
-    if (includeParty && party.length + count > 100) {
+    const total = extraGroups.reduce((sum, group) => sum + group.count, count);
+    if (total + (includeParty ? party.length : 0) > 100) {
       setError(t("encounters.rosterLimit"));
       return;
     }
     void perform(async () => {
       const payload = encounterCombat(id, creature, count, hp, () => freshRecord().id);
+      const extras = extraGroups.flatMap(group => encounterCombat(group.id, group.creature, group.count, group.hp,
+        () => freshRecord().id).combatants);
       const allies = includeParty ? party.map(pc => {
         const { maxHp = null, ac = null } = pc.data as typeof pc.data & { maxHp?: number | null; ac?: number | null };
         return { id: freshRecord().id, name: (pc.name.trim() || pc.name).slice(0, 120), initiative: 0,
           hp: maxHp ?? 0, maxHp: maxHp ?? 0, ac, pcId: pc.id };
       }) : [];
       try {
-        await save<Encounter>(combatPath, { ...payload, combatants: [...payload.combatants, ...allies] });
+        await save<Encounter>(combatPath, { ...payload, combatants: [...payload.combatants, ...extras, ...allies] });
       } catch (reason) {
         if (!(reason instanceof ApiRequestError && reason.code === "version_conflict")) throw reason;
         // A previous attempt can have committed before the response reached the tablet.
@@ -186,7 +217,10 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
   </div>;
 
   const difficulty = preview?.kind === "encounter" && preview.data.creature
-    ? encounterDifficulty([{ cr: preview.data.creature.cr, count: preview.data.count }], preview.levels) : undefined;
+    ? encounterDifficulty([
+      { cr: preview.data.creature.cr, count: preview.data.count },
+      ...extraGroups.map(({ creature, count }) => ({ cr: creature.cr, count })),
+    ], preview.levels) : undefined;
 
   return <>
     <div className="encounter-links">
@@ -206,7 +240,7 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
         <legend>{t("encounters.where")}</legend>
         <span>{t("tables.zone")}</span>
         <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]} label={t("tables.zone")}
-          onChange={id => { generatorZone.set(id); setTable(""); setPreview(undefined); setSaved(undefined); }} />
+          onChange={id => { generatorZone.set(id); setTable(""); setPreview(undefined); setSaved(undefined); setExtraGroups([]); }} />
         {!zoneId && <p>{t("encounters.defaultZone")}</p>}
         {zoneId && !zone && <p role="status">{t("world.loading")}</p>}
         {zone?.error && <p role="alert">{zone.error}</p>}
@@ -263,11 +297,27 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
               {preview.data.creature.hp === null && <p>{t("encounters.hpMissing")}</p>}
               {numberField("encounters.hp", hp, setHp, 0, 999999)}
               {preview.data.creature.hp !== null && <small>{t("encounters.hpFromStatBlock")}</small>}
+              <div className="encounter-groups">
+                {extraGroups.map(group => <fieldset key={group.id}>
+                  <legend>{itemLink(group.creature.ref, group.creature.name)} · {t("reference.cr")} {group.creature.cr}</legend>
+                  {numberField("encounters.count", group.count, value => {
+                    if (Number.isInteger(value) && value >= 1 && value <= 20) editGroup(group.id, { count: value });
+                  }, 1, 20)}
+                  {numberField("encounters.hp", group.hp, value => editGroup(group.id, { hp: value }), 0, 999999)}
+                  <Button icon="dice" onClick={() => changeGroup(group)}>{t("encounters.rerollCreature")}</Button>
+                  <IconButton icon="delete" label={t("world.remove") + " " + group.creature.name}
+                    onClick={() => setExtraGroups(previous => previous.filter(row => row.id !== group.id))} />
+                </fieldset>)}
+                <Button icon="plus" disabled={extraGroups.length >= 19} onClick={() => changeGroup()}>{t("encounters.addGroup")}</Button>
+              </div>
               {party.length > 0 && <label><input type="checkbox" checked={includeParty}
                 onChange={event => setIncludeParty(event.target.checked)} />{t("encounters.includeParty")}</label>}
               <Button type="submit" variant="primary">{t("encounters.send")}</Button>
             </fieldset>
           </form>}
+          {saved && extraGroups.map(group => <p key={group.id}>
+            {group.count} × {itemLink(group.creature.ref, group.creature.name)} · {t("reference.cr")} {group.creature.cr}
+          </p>)}
           {saved && <p><Badge tone="ok">{t("encounters.sent")}</Badge> <Link to={combatUrl(saved)}>{t("encounters.open")}</Link></p>}
         </> : preview.data.bookAvailable && <p>{t("encounters.noCreature")}</p>}
       </> : <>

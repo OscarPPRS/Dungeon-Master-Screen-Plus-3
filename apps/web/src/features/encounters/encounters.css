@@ -47,3 +47,4 @@
 .encounter-stepper input { width: 8ch; }
 .encounter-page summary { align-content: center; min-height: var(--hit); cursor: pointer; }
 .encounter-links [aria-current="page"] { color: var(--accent); border-color: var(--accent); }
+.encounter-groups { flex-basis: 100%; }

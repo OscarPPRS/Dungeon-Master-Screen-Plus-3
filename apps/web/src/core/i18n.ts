@@ -522,6 +522,7 @@ const en = {
   "generate.biome.savanna": "Savanna",
   "generate.biome.wasteland": "Wasteland",
   "encounters.rosterLimit": "Combat supports up to 100 combatants.",
+  "encounters.addGroup": "Add another group",
 } as const;
 
 export type MessageKey = keyof typeof en;

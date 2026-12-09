@@ -719,4 +719,5 @@ export const es: Partial<Record<MessageKey, string>> = {
   "generate.biome.savanna": "Sabana",
   "generate.biome.wasteland": "Yermo",
   "encounters.rosterLimit": "El combate admite hasta 100 combatientes.",
+  "encounters.addGroup": "Añadir otro grupo",
 };
