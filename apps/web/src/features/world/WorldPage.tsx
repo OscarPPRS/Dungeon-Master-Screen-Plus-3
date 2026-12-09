@@ -85,8 +85,8 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
 
   return <>
     <div className="ui-segmented world-section-tabs" role="group" aria-label={t("nav.world")}>
-      <Button type="submit" variant="primary" aria-pressed={!culturesTab} onClick={() => showCultures(false)}>{t("world.entities")}</Button>
-      <Button type="submit" variant="primary" aria-pressed={culturesTab} onClick={() => showCultures(true)}>{t("world.cultures")}</Button>
+      <Button variant="ghost" aria-pressed={!culturesTab} onClick={() => showCultures(false)}>{t("world.entities")}</Button>
+      <Button variant="ghost" aria-pressed={culturesTab} onClick={() => showCultures(true)}>{t("world.cultures")}</Button>
     </div>
     {culturesTab ? <>
       <RequestStatus result={cultureRequest} />

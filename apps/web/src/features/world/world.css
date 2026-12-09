@@ -209,3 +209,4 @@
 .world-tree-move { margin-inline-start: auto; color: var(--text-faint); }
 .world-tree-row { display: flex; }
 .world-tree-mover { margin-block: var(--gap-xs); }
+.world-tree summary > .world-tree-move { float: inline-end; }
