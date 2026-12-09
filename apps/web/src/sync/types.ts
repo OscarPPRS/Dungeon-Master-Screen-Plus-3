@@ -1,4 +1,4 @@
-﻿import type { SyncFields } from "@dmsp/shared";
+import type { SyncFields } from "@dmsp/shared";
 
 export type SyncTable =
   | "campaigns" | "entities" | "name_cultures" | "assets" | "maps"
@@ -25,6 +25,8 @@ export interface SessionData {
   name: string;
   status: "draft" | "ready";
   prep: SessionPrep;
+  revealed?: { id: string; at: string }[];
+  log?: { id: string; at: string; text: string }[];
 }
 
 export type SessionMutation = { id: string } & (
@@ -45,7 +47,18 @@ export interface CampaignSyncState {
   pending: PendingSession[];
 }
 
+export type LiveTable = "combats" | "sessions";
+export type LiveRecord = SyncFields & { campaignId: string };
+export interface LiveDraft {
+  table: LiveTable;
+  record: LiveRecord;
+  create: boolean;
+  revision: number;
+}
+
 export interface StoredCampaign extends CampaignSyncState {
   generation: number;
   nextOperation: number;
+  live?: Record<string, LiveDraft>;
+  liveAcknowledged?: Record<string, number>;
 }

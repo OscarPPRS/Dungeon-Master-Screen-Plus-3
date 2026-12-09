@@ -58,6 +58,7 @@ export const dataFields = {
   },
   pc: {
     player: text, race: text, className: text, level: { kind: "number" }, background: text,
+    maxHp: { kind: "optionalNumber" }, ac: { kind: "optionalNumber" },
     passives: { kind: "group", fields: {
       perception: { kind: "optionalNumber" }, investigation: { kind: "optionalNumber" }, insight: { kind: "optionalNumber" },
     } },

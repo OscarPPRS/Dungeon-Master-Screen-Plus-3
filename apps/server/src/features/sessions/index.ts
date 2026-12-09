@@ -20,6 +20,8 @@ const State = z.object({
   name: z.string().trim().min(1).max(120),
   status: z.enum(["draft", "ready"]),
   prep: Prep,
+  revealed: z.array(z.object({ id: z.string().max(512), at: z.string().datetime() })).optional(),
+  log: z.array(z.object({ id: Id, at: z.string().datetime(), text: Note })).optional(),
 });
 const Create = State.partial({ status: true, prep: true }).extend({ id: Id });
 const Update = State.extend({ version: Version });
@@ -114,8 +116,8 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     const { campaignId, id } = parse(Params, request.params);
     const { version, ...state } = parse(Update, request.body);
     return db.transaction(() => {
-      requireVersion(campaignId, id, version);
-      update.run(JSON.stringify(state), version + 1, new Date().toISOString(), id);
+      const current = requireVersion(campaignId, id, version);
+      update.run(JSON.stringify({ revealed: current.revealed, log: current.log, ...state }), version + 1, new Date().toISOString(), id);
       recordChange(db, "sessions", id, version + 1);
       return requireSession(campaignId, id);
     }).immediate();

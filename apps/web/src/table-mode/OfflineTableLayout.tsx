@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Badge } from "../core/ui/index.js";
 import { t } from "../core/i18n.js";
 import { TableLayout } from "../core/layouts.js";
 import { campaignKey } from "../features/world/requests.js";
@@ -10,6 +11,7 @@ import {
   type TableDataScope,
 } from "./data-preparation.js";
 import { installTableApp, useServerConnection, useTableShell } from "./shell-client.js";
+import { openLiveStore } from "../sync/live.js";
 import { campaignPreparation } from "./campaign-data.js";
 import "./offline.css";
 
@@ -94,13 +96,22 @@ function DataStatus({ scope, connected, provider }: {
 
 export function OfflineTableLayout() {
   const connection = useServerConnection();
+  const [query] = useSearchParams();
+  const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
+  useEffect(() => {
+    if (!campaignId || connection !== "online") return;
+    void openLiveStore(campaignId).then(async store => {
+      try { await store.flush(); }
+      finally { store.close(); }
+    }).catch(() => {});
+  }, [campaignId, connection]);
   const { shell, preparing, installed, canInstall, prepareShell, clearInstall } = useTableShell();
   const canPrepare = shell === "missing" || shell === "error" || shell === "ready";
   return <TableDataPreparationContext.Provider value={campaignPreparation}><div className="offline-table">
     <details className="offline-table-controls">
       <summary>
         {t("tableOffline.title")}
-        <span role="status">{t(`tableOffline.connection.${connection}`)}</span>
+        <span role="status"><Badge tone={connection === "offline" ? "warning" : "neutral"}>{t(`tableOffline.connection.${connection}`)}</Badge></span>
       </summary>
       <div className="offline-table-panel">
         <section>

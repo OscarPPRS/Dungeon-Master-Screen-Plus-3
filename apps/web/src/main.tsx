@@ -66,7 +66,7 @@ const router = createBrowserRouter([
     element: <OfflineTableLayout />,
     children: [
       { index: true, element: <TableIndex /> },
-      { path: "home", element: <Home table /> },
+      { path: "home", lazy: async () => ({ Component: (await import("./table-mode/TableHome.js")).default }) },
       { path: "map/*", element: <Suspense fallback={<Loading map />}><MapPage table /></Suspense> },
       { path: "world/:entityId?", lazy: async () => ({ Component: (await import("./features/world/TableWorldPage.js")).default }) },
       { path: "generators/*", lazy: () => import("./features/encounters/GeneratorPages.js").then(({ TableGenerators }) => ({ Component: TableGenerators })) },

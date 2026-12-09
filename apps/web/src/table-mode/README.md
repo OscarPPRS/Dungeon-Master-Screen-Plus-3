@@ -10,7 +10,7 @@ The worker caches production HTML, icons, manifest and generated static assets b
 
 ## T1 integration
 
-The Table layout connects the provider in `campaign-data.ts`. Preparing a selection downloads the campaign snapshot to IndexedDB. Notes can read the stored campaign and sessions after losing the server. Select and prepare each campaign while connected before using its notes offline. The other Table features still require the server, including opening world links from saved notes, and the session outbox has no editing UI in Table mode yet.
+The Table layout connects the provider in `campaign-data.ts`. Preparing a selection downloads the campaign snapshot to IndexedDB. Combat and session play read cached records after losing the server. Prepare each campaign while connected. Live edits are stored together with the existing campaign snapshot and queued by record. Keep a Table screen open while reconnecting to retry pending writes. A temporary local journal bridges the IndexedDB commit if the page closes immediately after an edit. Entity sheets can open campaign entries downloaded with the snapshot. Full reference entries and campaign media still need the server.
 
 Wrap the Table layout in `TableDataPreparationContext.Provider` with an implementation from T1. The UI derives the scope from the current `campaign` query parameter or existing selected campaign, and the explicit `session` parameter in Notes when present.
 
@@ -19,3 +19,11 @@ Wrap the Table layout in `TableDataPreparationContext.Provider` with an implemen
 - `subscribe(scope, onChange)` notifies the UI when availability or progress changes. Return a cleanup callback. While preparing, report a percent from 0 to 100 if measurable.
 
 The provider also owns connecting the feature readers to local data. With no provider, the UI explicitly reports that offline campaign and session downloads are unavailable.
+
+
+## Trusted HTTPS on the LAN
+
+1. On the host, run `mkcert -install`, then generate a certificate for the exact LAN address the tablet will open. For example, `mkcert -cert-file table.pem -key-file table-key.pem 192.168.1.25`. Substitute your host address. Keep the private key outside the repository.
+2. Run `mkcert -CAROOT` on the host. Transfer only `rootCA.pem` to the tablet and install it as a CA certificate in Android's security settings. Never transfer `rootCA-key.pem`.
+3. Configure your HTTPS reverse proxy with the generated certificate and key. Serve the production web build and proxy `/api/*` to Fastify on the same origin. Allow the chosen proxy port on the private network.
+4. Open the LAN HTTPS URL in Chrome. Check that the browser accepts the certificate, select **Prepare Table app** and prepare the selected campaign. Install the app using Chrome's menu.

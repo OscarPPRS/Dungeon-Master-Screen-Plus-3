@@ -1,28 +1,29 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign, type SyncFields } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
 import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
-import type { CampaignSyncState } from "../../sync/index.js";
+import type { CampaignSyncState, SessionData } from "../../sync/index.js";
 import { freshRecord } from "../map/requests.js";
 import { BodyEditor } from "../world/BodyEditor.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { campaignKey, remove, save, sortedByName, useRequest } from "../world/requests.js";
+import { TableSession } from "./TableSession.js";
+import { Button, Chip, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
 import { steps, type Step } from "./steps.js";
 import "../world/world.css";
 import "./sessions.css";
 
-const MarkdownPreview = lazy(() => import("../world/MarkdownPreview.js"));
-
 type SessionSummary = SyncFields & { campaignId: string; name: string; status: "draft" | "ready" };
-type Session = SessionSummary & { prep: Record<Step, string> };
+export type Session = SessionSummary & SessionData;
 
-function sessionQuery(campaignId: string, sessionId: string) {
+export function sessionQuery(campaignId: string, sessionId: string) {
   return new URLSearchParams({ campaign: campaignId, session: sessionId });
 }
 
 function SessionsPage({ table }: { table: boolean }) {
   const [query, setQuery] = useSearchParams();
+  const [creating, setCreating] = useState(false);
   const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
   const saved = useSavedCampaign(table ? campaignId : null);
   const cachedCampaign = campaignId ? activeRecord(saved, "campaigns", campaignId) as Campaign | undefined : undefined;
@@ -31,9 +32,11 @@ function SessionsPage({ table }: { table: boolean }) {
   const campaigns = sortedByName(result?.data ?? []);
   const selected = campaigns.find(campaign => campaign.id === campaignId);
   return <section className="world-feature sessions">
-    <h1>{t("nav.sessions")}</h1>
+    <PageHeader title={t("nav.sessions")} actions={!table && selected && !creating
+      ? <Button icon="plus" onClick={() => setCreating(true)}>{t("session.create")}</Button>
+      : undefined} />
     <RequestStatus result={result} empty={!campaigns.length} />
-    {campaigns.length > 0 && <label className="world-field">{t("sessions.campaign")}
+    {!table && campaigns.length > 0 && <label className="world-field">{t("sessions.campaign")}
       <select value={selected?.id ?? ""} onChange={event => {
         const id = event.target.value;
         if (id) localStorage.setItem(campaignKey, id);
@@ -45,11 +48,13 @@ function SessionsPage({ table }: { table: boolean }) {
       </select>
     </label>}
     {selected && <CampaignSessions key={selected.id} campaignId={selected.id} table={table}
-      saved={cachedCampaign ? saved : undefined} />}
+      saved={cachedCampaign ? saved : undefined} creating={creating} closeCreate={() => setCreating(false)} />}
   </section>;
 }
 
-function CampaignSessions({ campaignId, table, saved }: { campaignId: string; table: boolean; saved?: CampaignSyncState | undefined }) {
+function CampaignSessions({ campaignId, table, saved, creating, closeCreate }: {
+  campaignId: string; table: boolean; saved?: CampaignSyncState; creating: boolean; closeCreate: () => void;
+}) {
   const [query, setQuery] = useSearchParams();
   const [revision, setRevision] = useState(0);
   const [name, setName] = useState("");
@@ -61,7 +66,7 @@ function CampaignSessions({ campaignId, table, saved }: { campaignId: string; ta
     error: undefined,
     data: Object.values(saved.records)
       .filter(item => item.table === "sessions" && item.record.deletedAt === null)
-      .map(item => item.record as Session),
+      .map(item => item.record as unknown as Session),
   };
   const sessions = [...(result?.data ?? [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
   const explicitId = query.get("session");
@@ -84,13 +89,14 @@ function CampaignSessions({ campaignId, table, saved }: { campaignId: string; ta
           {sessions.map(row => <option key={row.id} value={row.id}>{row.name} · {t(`sessions.${row.status}`)}</option>)}
         </select>
       </label>}
-      {!table && <form className="world-row" onSubmit={event => {
+      {!table && (!currentId || creating) && <form className="world-row" onSubmit={event => {
         event.preventDefault();
         if (!name.trim()) return;
         void creation.run(async () => {
           const saved = await save<Session>(path, { id: freshRecord().id, name });
           if (!mounted.current) return;
           setName("");
+          closeCreate();
           refresh();
           setQuery(sessionQuery(campaignId, saved.id));
         });
@@ -98,11 +104,12 @@ function CampaignSessions({ campaignId, table, saved }: { campaignId: string; ta
         <label className="world-field">{t("sessions.name")}
           <input required maxLength={120} value={name} disabled={creation.busy} onChange={event => setName(event.target.value)} />
         </label>
-        <button disabled={creation.busy}>{t("sessions.create")}</button>
+        <Button type="submit" disabled={creation.busy}>{t("sessions.create")}</Button>
+        {currentId && <Button onClick={closeCreate}>{t("ui.confirm.cancel")}</Button>}
       </form>}
       <MutationError error={creation.error} />
     </>}
-    {currentId && (!table || !online?.data || sessions.some(session => session.id === currentId)) &&
+    {currentId && !creating && (!table || !online?.data || sessions.some(session => session.id === currentId)) &&
       <SessionDetail key={currentId} path={path + "/" + encodeURIComponent(currentId)} table={table}
       cached={activeRecord(saved, "sessions", currentId) as Session | undefined}
       onSave={refresh} onRemove={() => { refresh(); setQuery({ campaign: campaignId }); }} />}
@@ -119,7 +126,7 @@ function SessionDetail({ path, table, cached, onSave, onRemove }: {
   if (!session) return <RequestStatus result={result} />;
   return table
     ? <TableSession session={session} />
-    : <SessionEditor session={session} path={path} onSave={onSave} onRemove={() => {
+    : <SessionEditor key={revision} session={session} path={path} onSave={onSave} onRemove={() => {
       if (mounted.current) onRemove();
       else onSave();
     }}
@@ -132,24 +139,38 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
   const [draft, setDraft] = useState(session);
   const [step, setStep] = useState<Step>(steps[0]);
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const toast = useToast();
+  const [confirmDialog, confirm] = useConfirm();
   const mutation = useMutation();
   const tooLong = steps.some(key => draft.prep[key].length > 20000);
 
   function edit(changes: Partial<Session>) {
     setDraft({ ...draft, ...changes });
     setSaved(false);
+    setDirty(true);
   }
 
-  return <form className="world-stack" onSubmit={event => {
-    event.preventDefault();
-    if (tooLong || !draft.name.trim()) return;
+  function saveDraft() {
+    if (tooLong || !draft.name.trim() || mutation.busy || !dirty) return;
     void mutation.run(async () => {
       const updated = await save<Session>(path, draft, true);
       setDraft(updated);
       setSaved(true);
+      setDirty(false);
+      toast.success(t("sessions.saved"));
       onSave();
     });
-  }}>
+  }
+
+  useEffect(() => {
+    if (!dirty || mutation.busy || mutation.error) return;
+    const timer = window.setTimeout(saveDraft, 1000);
+    return () => window.clearTimeout(timer);
+  }, [draft, dirty, mutation.busy, mutation.error]);
+
+  return <form className="world-stack" onSubmit={event => { event.preventDefault(); saveDraft(); }}>
+    {confirmDialog}
     <fieldset className="world-plain world-stack" disabled={mutation.busy}>
       <div className="world-fields">
         <label className="world-field">{t("sessions.name")}
@@ -162,46 +183,29 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
           </select>
         </label>
       </div>
-      <label className="world-field">{t("sessions.step")}
-        <select value={step} onChange={event => setStep(event.target.value as Step)}>
-          {steps.map(key => <option key={key} value={key}>{t(`sessions.${key}`)}</option>)}
-        </select>
-      </label>
-      <BodyEditor key={step} campaignId={draft.campaignId} body={draft.prep[step]}
-        onChange={body => edit({ prep: { ...draft.prep, [step]: body } })} />
+      <div className="session-editor-columns">
+        <nav className="session-steps" aria-label={t("sessions.step")}>
+          {steps.map(key => <Chip key={key} icon={draft.prep[key].trim() ? "success" : "info"} selected={step === key}
+            onClick={() => setStep(key)}>{t(`sessions.${key}`)}</Chip>)}
+        </nav>
+        <BodyEditor key={step} campaignId={draft.campaignId} body={draft.prep[step]}
+          onChange={body => edit({ prep: { ...draft.prep, [step]: body } })} />
+      </div>
       {tooLong && <p role="alert">{t("sessions.tooLong")}</p>}
       <div className="world-row">
-        <button className="world-primary" disabled={tooLong}>{t("sessions.save")}</button>
+        <Button type="submit" variant="primary" disabled={tooLong}>{t("sessions.save")}</Button>
         <Link to={"/table/notes?" + sessionQuery(draft.campaignId, draft.id)}>{t("sessions.openTable")}</Link>
-        <button type="button" onClick={() => {
-          if (!window.confirm(t("sessions.confirmRemove"))) return;
+        <Button variant="danger" onClick={async () => {
+          if (!await confirm({ title: t("sessions.confirmRemove"), tone: "danger" })) return;
           void mutation.run(async () => { await remove<Session>(path, draft.version); onRemove(); });
-        }}>{t("sessions.remove")}</button>
+        }}>{t("sessions.remove")}</Button>
       </div>
     </fieldset>
     {saved && <p role="status">{t("sessions.saved")}</p>}
     <MutationError error={mutation.error} reload={() => {
-      if (window.confirm(t("sessions.confirmReload"))) reload();
+      void confirm({ title: t("sessions.confirmReload") }).then(ok => { if (ok) reload(); });
     }} />
   </form>;
-}
-
-function TableSession({ session }: { session: Session }) {
-  const populated = steps.filter(step => session.prep[step].trim());
-  return <article className="world-stack">
-    <header className="world-heading">
-      <h2>{session.name}</h2>
-      <small>{t(`sessions.${session.status}`)}</small>
-      <Link to={"/manage/sessions?" + sessionQuery(session.campaignId, session.id)}>{t("sessions.openManage")}</Link>
-    </header>
-    {!populated.length && <p>{t("sessions.noNotes")}</p>}
-    <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-      {populated.map((step, index) => <details className="world-panel" key={step} open={index === 0}>
-        <summary>{t(`sessions.${step}`)}</summary>
-        <MarkdownPreview campaignId={session.campaignId} body={session.prep[step]} table />
-      </details>)}
-    </Suspense>
-  </article>;
 }
 
 export function ManageSessions() { return <SessionsPage table={false} />; }
