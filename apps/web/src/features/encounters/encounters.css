@@ -7,12 +7,12 @@
 .encounter-links a {
   display: inline-flex;
   align-items: center;
-  min-height: var(--touch);
+  min-height: var(--hit);
 }
 .encounter-page fieldset {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   gap: var(--gap);
   min-inline-size: 0;
   margin-block: var(--gap);
@@ -27,7 +27,7 @@
   gap: var(--gap);
 }
 .encounter-page :is(input:not([type="checkbox"]), select, button) {
-  min-height: var(--touch);
+  min-height: var(--hit);
   max-width: 100%;
 }
 .encounter-page :is(input:not([type="checkbox"]), select) {
@@ -37,3 +37,14 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+
+.encounter-stepper {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-xs);
+}
+.encounter-stepper input { width: 8ch; }
+.encounter-page summary { align-content: center; min-height: var(--hit); cursor: pointer; }
+.encounter-links [aria-current="page"] { color: var(--accent); border-color: var(--accent); }
+.encounter-groups { flex-basis: 100%; }

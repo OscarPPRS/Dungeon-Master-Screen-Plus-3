@@ -1,50 +1,60 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { useState, type FormEvent } from "react";
-import { MAX_ENTRIES, MAX_WEIGHT, type RandomTable, type TableContent, type TableRoll } from "@dmsp/generators";
-import { ROUTES, type Campaign, type ZoneProfile } from "@dmsp/shared";
-import { api } from "../../core/api.js";
+import { useState } from "react";
+import { MAX_ENTRIES, MAX_WEIGHT, tableDie, tableNameKey, tableRanges, type RandomTable, type TableContent, type TableRoll } from "@dmsp/generators";
+import { type ZoneProfile } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
+import {
+  arrayMove, Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, IconButton, SkeletonCard,
+  useConfirm, useSortable, useToast,
+} from "../../core/ui/index.js";
 import { EntityPicker } from "../world/EntityPicker.js";
 import { campaignKey, errorText, remove, save, sortedByName, useRequest } from "../world/requests.js";
 import { tablesPath } from "./requests.js";
 import "./tables.css";
 
 type ZoneTables = { profile: ZoneProfile; tables: RandomTable[] };
-const blankTable = (): TableContent => ({ name: "", entries: [{ text: "", weight: 1 }] });
+type HistoryRoll = { key: string; table: RandomTable; result: TableRoll };
 
 function TablesPage({ manage = false }: { manage?: boolean }) {
   const [params] = useSearchParams();
-  const [scope, setScope] = useState(params.get("campaign") ?? localStorage.getItem(campaignKey) ?? "");
-  const campaigns = useRequest<Campaign[]>(ROUTES.campaigns, 0, true);
-  const options = sortedByName(campaigns?.data ?? []);
-  const campaignId = options.some(campaign => campaign.id === scope) ? scope : null;
+  const activeCampaign = params.get("campaign") ?? localStorage.getItem(campaignKey);
+  return <TableLibraries key={activeCampaign ?? "global"} activeCampaign={activeCampaign} manage={manage} />;
+}
 
+function TableLibraries({ activeCampaign, manage }: { activeCampaign: string | null; manage: boolean }) {
+  const [global, setGlobal] = useState(false);
+  const [history, setHistory] = useState<HistoryRoll[]>([]);
+  const campaignId = global ? null : activeCampaign || null;
   return <section className="tables-page">
-    <h1>{t("tables.title")}</h1>
-    <Link to={"world" + (campaignId ? "?campaign=" + campaignId : "")}>{t("generate.world.title")}</Link>
-    <label>{t("tables.scope")}
-      <select value={campaignId ?? ""} onChange={event => setScope(event.target.value)}>
-        <option value="">{t("tables.global")}</option>
-        {options.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
-      </select>
-    </label>
-    {campaigns?.error && <p role="alert">{campaigns.error}</p>}
-    <TableWorkspace key={campaignId ?? "global"} campaignId={campaignId} manage={manage} />
+    <h2>{t("tables.title")}</h2>
+    {activeCampaign && <div className="tables-actions">
+      <Chip selected={!global} onClick={() => setGlobal(false)}>{t("tables.thisCampaign")}</Chip>
+      <Chip selected={global} onClick={() => setGlobal(true)}>{t("tables.global")}</Chip>
+    </div>}
+    <TableWorkspace key={campaignId ?? "global"} campaignId={campaignId} manage={manage}
+      history={history} onRoll={roll => setHistory(previous => [roll, ...previous].slice(0, 10))} />
   </section>;
 }
 
-function TableWorkspace({ campaignId, manage }: { campaignId: string | null; manage: boolean }) {
+function TableWorkspace({ campaignId, manage, history, onRoll }: {
+  campaignId: string | null; manage: boolean; history: HistoryRoll[]; onRoll: (roll: HistoryRoll) => void;
+}) {
   const [zoneId, setZoneId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<RandomTable | "new" | null>(null);
+  const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [result, setResult] = useState<TableRoll>();
+  const [confirmDialog, confirm] = useConfirm();
+  const toast = useToast();
   const path = tablesPath(campaignId);
-  const list = useRequest<RandomTable[]>(zoneId ? null : path, revision, true);
+  const list = useRequest<RandomTable[]>(path, revision, true, 0, true);
+  const globals = useRequest<RandomTable[]>(manage && campaignId ? tablesPath(null) : null, revision, true);
   const zone = useRequest<ZoneTables>(zoneId ? path + "/zone/" + encodeURIComponent(zoneId) : null, revision);
   const items = zoneId ? zone?.data?.tables : list?.data && sortedByName(list.data);
   const failure = error ?? zone?.error ?? list?.error;
+  const visible = items && (items.length > 8 ? items.filter(table => tableNameKey(table.name).includes(tableNameKey(filter))) : items);
+  const library = sortedByName([...(list?.data ?? []), ...(globals?.data ?? [])]);
 
   async function perform(action: () => Promise<void>) {
     setBusy(true);
@@ -58,89 +68,161 @@ function TableWorkspace({ campaignId, manage }: { campaignId: string | null; man
     }
   }
 
-  return <>
-    {campaignId && !manage && <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]}
-      label={t("tables.zone")} onChange={id => { setZoneId(id); setResult(undefined); setError(undefined); }} />}
-    {zone?.data && <p>{t("tables.biome")} {zone.data.profile.biome}</p>}
-    {failure && <p role="alert">{failure}</p>}
-    {!items && !failure && <p role="status">{t("world.loading")}</p>}
-    {items?.length === 0 && <p>{t("tables.empty")}</p>}
-    {manage && editing === null && <button type="button" disabled={busy} onClick={() => setEditing("new")}>
-      {t("tables.create")}
-    </button>}
-    {editing && <TableEditor key={editing === "new" ? "new" : editing.id}
-      table={editing === "new" ? undefined : editing} busy={busy}
+  function roll(table: RandomTable) {
+    void perform(async () => {
+      const result = await save<TableRoll>(tablesPath(table.campaignId) + "/" + table.id + "/roll", { version: table.version });
+      onRoll({ key: crypto.randomUUID(), table, result });
+    });
+  }
+
+  function editor(table?: RandomTable) {
+    return <TableEditor key={table?.id ?? "new"} table={table} busy={busy} library={library}
       onCancel={() => { setEditing(null); setError(undefined); }}
       onSave={content => void perform(async () => {
-        if (editing === "new") await save(path, { ...content, id: crypto.randomUUID() });
-        else await save(path + "/" + editing.id, { ...content, version: editing.version }, true);
+        if (table) await save(path + "/" + table.id, { ...content, version: table.version }, true);
+        else await save(path, { ...content, id: crypto.randomUUID() });
         setEditing(null);
         setRevision(value => value + 1);
+        toast.success(t("tables.saved"));
       })}
-      onDelete={editing !== "new" ? () => void perform(async () => {
-        await remove(path + "/" + editing.id, editing.version);
-        setEditing(null);
-        setResult(undefined);
-        setRevision(value => value + 1);
-      }) : undefined} />}
-    <ul className="tables-list">{items?.map(table => <li key={table.id}>
-      <strong>{table.name}</strong>
-      <button type="button" disabled={busy || editing !== null} onClick={() => {
-        setResult(undefined);
-        void perform(async () => setResult(await api<TableRoll>(tablesPath(table.campaignId) + "/" + table.id + "/roll", {
-          method: "POST", body: JSON.stringify({ version: table.version }),
-        })));
-      }}>{t("tables.roll")}</button>
-      {manage && <button type="button" disabled={busy || editing !== null} onClick={() => setEditing(table)}>{t("tables.edit")}</button>}
-      {result?.tableId === table.id && result.version === table.version && <output>
-        <strong>{result.entry.text}</strong>
-        <span>{t("tables.ticket")} {result.roll} / {result.totalWeight} · {t("tables.range")} {result.range.join("–")}</span>
-      </output>}
-    </li>)}</ul>
+      onDelete={table ? async () => {
+        if (!await confirm({ title: t("tables.delete"), message: t("tables.deletePrompt"), tone: "danger" })) return;
+        void perform(async () => {
+          await remove(path + "/" + table.id, table.version);
+          setEditing(null);
+          setRevision(value => value + 1);
+        });
+      } : undefined} />;
+  }
+
+  const manageUrl = "/manage/generators" + (campaignId ? "?campaign=" + encodeURIComponent(campaignId) : "");
+  return <>
+    {confirmDialog}
+    {campaignId && !manage && <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]}
+      label={t("tables.zone")} onChange={id => { setZoneId(id); setError(undefined); }} />}
+    {zone?.data && <Chip entity="location">{zone.data.profile.biome}</Chip>}
+    {failure && <p role="alert">{failure}</p>}
+    {!items && !failure && <SkeletonCard />}
+    {items?.length === 0 && <EmptyState icon="dice" title={t("tables.first")}
+      action={manage ? <Button onClick={() => setEditing("new")}>{t("tables.create")}</Button>
+        : <Link to={manageUrl}>{t("tables.create")}</Link>} />}
+    {manage && Boolean(items?.length) && !editing && <Button icon="plus" onClick={() => setEditing("new")}>{t("tables.create")}</Button>}
+    {editing === "new" && editor()}
+    {Boolean(items && items.length > 8) && <label>{t("tables.filter")}<input type="search" value={filter}
+      onChange={event => setFilter(event.target.value)} /></label>}
+    <div className={manage ? "tables-workspace" : undefined}>
+      <CardGrid>{visible?.map(table => <Card key={table.id} title={table.name} icon="dice"
+        className={typeof editing === "object" && editing?.id === table.id ? "tables-editing-card" : undefined} footer={
+        <div className="tables-actions">
+          <Badge>{table.entries.length} {t("tables.entries")}</Badge>
+          <Button icon="dice" variant="primary" disabled={busy || Boolean(editing)} onClick={() => roll(table)}>{t("tables.roll")}</Button>
+          {manage && <Button icon="edit" disabled={busy || Boolean(editing)} onClick={() => setEditing(table)}>{t("tables.edit")}</Button>}
+        </div>}>
+        {typeof editing === "object" && editing?.id === table.id && editor(editing)}
+      </Card>)}</CardGrid>
+      {history.length > 0 && <aside className={manage ? "tables-history" : "tables-history tables-history-table"} aria-label={t("tables.history")}>
+        <details open>
+          <summary>{t("tables.history")} ({history.length})</summary>
+          <div className="tables-history-list">{history.map(({ key, table, result }) => <Card key={key} className="anim-pop"
+            title={table.name} footer={<div className="tables-actions">
+              <IconButton icon="dice" label={t("tables.roll")} disabled={busy || Boolean(editing)}
+                onClick={() => roll(items?.find(row => row.id === table.id) ?? table)} />
+              <IconButton icon="scroll" label={t("tables.copy")} onClick={() => {
+                void navigator.clipboard.writeText(result.entry.text).then(() => toast.success(t("tables.copied")),
+                  () => toast.error(t("tables.copyFailed")));
+              }} />
+            </div>}>
+            <output>
+              {table.entries.length > 1 && <Badge>{tableDie(result.totalWeight)} → {result.roll}</Badge>}
+              <strong>{result.entry.text}</strong>
+              {result.references?.map(({ name, roll }, index) => <Chip key={index}>{name} · {roll}</Chip>)}
+              {result.issues?.map(issue => <Badge key={issue} tone="warning">{t(`tables.reference.${issue}`)}</Badge>)}
+            </output>
+          </Card>)}</div>
+        </details>
+      </aside>}
+    </div>
   </>;
 }
 
-function TableEditor({ table, busy, onSave, onCancel, onDelete }: {
-  table?: RandomTable;
-  busy: boolean;
-  onSave: (content: TableContent) => void;
-  onCancel: () => void;
-  onDelete?: () => void;
-}) {
-  const [draft, setDraft] = useState<TableContent>(table ? { name: table.name, entries: table.entries } : blankTable);
-  const [confirm, setConfirm] = useState(false);
-  const setEntries = (entries: TableContent["entries"]) => setDraft(old => ({ ...old, entries }));
-  const submit = (event: FormEvent) => { event.preventDefault(); onSave(draft); };
+type EditorRow = TableContent["entries"][number] & { id: string };
+const editorRow = (entry = { text: "", weight: 1 }): EditorRow => ({ ...entry, id: crypto.randomUUID() });
 
-  return <form onSubmit={submit}>
+function TableEditor({ table, busy, library, onSave, onCancel, onDelete }: {
+  table?: RandomTable; busy: boolean; library: RandomTable[];
+  onSave: (content: TableContent) => void; onCancel: () => void; onDelete?: () => void;
+}) {
+  const [name, setName] = useState(table?.name ?? "");
+  const [rows, setRows] = useState(() => (table?.entries ?? [{ text: "", weight: 1 }]).map(editorRow));
+  const [lines, setLines] = useState("");
+  const [selectedRow, setSelectedRow] = useState<string>();
+  const { ranges, total } = tableRanges(rows);
+  const duplicate = library.some(other => other.id !== table?.id && tableNameKey(other.name) === tableNameKey(name));
+  const sortable = useSortable({ items: rows, getKey: row => row.id, getLabel: row => row.text,
+    onReorder: (from, to) => setRows(previous => arrayMove(previous, from, to)), disabled: busy });
+  const update = (id: string, patch: Partial<EditorRow>) => setRows(previous => previous.map(row => row.id === id ? { ...row, ...patch } : row));
+
+  function paste() {
+    const incoming = lines.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const previous = rows.length === 1 && !rows[0]?.text.trim() ? [] : rows;
+    setRows([...previous, ...incoming.slice(0, MAX_ENTRIES - previous.length).map(text => editorRow({ text: text.slice(0, 4000), weight: 1 }))]);
+    setLines("");
+  }
+
+  return <form onSubmit={event => {
+    event.preventDefault();
+    onSave({ name, entries: rows.map(({ text, weight }) => ({ text, weight })) });
+  }}>
     <fieldset disabled={busy}>
       <legend>{t(table ? "tables.edit" : "tables.create")}</legend>
-      <label>{t("tables.name")}<input value={draft.name} required maxLength={200}
-        onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-      {draft.entries.map((entry, index) => <div className="tables-entry" key={index}>
-        <label>{t("tables.entry")}<textarea value={entry.text} required maxLength={4000}
-          onChange={event => setEntries(draft.entries.map((old, i) => i === index ? { ...old, text: event.target.value } : old))} /></label>
-        <label>{t("tables.weight")}<input type="number" value={Number.isNaN(entry.weight) ? "" : entry.weight}
-          required min={1} max={MAX_WEIGHT} step={1}
-          onChange={event => setEntries(draft.entries.map((old, i) => i === index ? { ...old, weight: event.target.valueAsNumber } : old))} /></label>
-        <button type="button" disabled={draft.entries.length === 1}
-          onClick={() => setEntries(draft.entries.filter((_, i) => i !== index))}>{t("world.remove")}</button>
-      </div>)}
-      <div className="tables-actions">
-        <button type="button" disabled={draft.entries.length >= MAX_ENTRIES}
-          onClick={() => setEntries([...draft.entries, { text: "", weight: 1 }])}>{t("world.addRow")}</button>
-        <button type="submit">{t("tables.save")}</button>
-        <button type="button" onClick={onCancel}>{t("tables.cancel")}</button>
-        {onDelete && <button type="button" onClick={() => setConfirm(true)}>{t("tables.delete")}</button>}
+      <label>{t("tables.name")}<input value={name} required maxLength={200} onChange={event => setName(event.target.value)} /></label>
+      {duplicate && <Badge tone="warning">{t("tables.duplicate")}</Badge>}
+      <div className="tables-entry tables-entry-heading" aria-hidden="true">
+        <span /><span>{t("tables.range")}</span><span>{t("tables.entry")}</span><span>{t("tables.weight")}</span>
       </div>
-      {confirm && <div className="tables-actions">
-        <span>{t("tables.deletePrompt")}</span>
-        <button type="button" onClick={onDelete}>{t("tables.delete")}</button>
-        <button type="button" onClick={() => setConfirm(false)}>{t("tables.cancel")}</button>
-      </div>}
+      {rows.map((entry, index) => {
+        const [first, last] = ranges[index]!;
+        const props = sortable.itemProps(entry, index);
+        return <div key={entry.id} {...props} className={props.className + " tables-entry"}>
+          <DragHandle {...sortable.handleProps(entry, index)} />
+          <span>{first <= last ? `${first}–${last}` : "—"}</span>
+          <div>
+            <textarea aria-label={t("tables.entry")} value={entry.text} required maxLength={4000}
+              onFocus={() => setSelectedRow(entry.id)} onChange={event => update(entry.id, { text: event.target.value })} />
+            {[...entry.text.matchAll(/\[\[([^\[\]\r\n]+)\]\]/g)].map((match, i) => <Chip key={i}>{match[1]}</Chip>)}
+          </div>
+          <input aria-label={t("tables.weight")} type="number" value={Number.isNaN(entry.weight) ? "" : entry.weight}
+            required min={1} max={MAX_WEIGHT} step={1} onChange={event => update(entry.id, { weight: event.target.valueAsNumber })} />
+          <IconButton label={t("world.remove")} icon="delete" disabled={rows.length === 1}
+            onClick={() => setRows(previous => previous.filter(row => row.id !== entry.id))} />
+          <meter aria-label={t("tables.weight")} min={0} max={Math.max(1, total)} value={first <= last ? last - first + 1 : 0} />
+        </div>;
+      })}
+      {sortable.status}
+      <Badge>{tableDie(total)}</Badge>
+      {library.length > 0 && <label>{t("tables.insert")}<select value="" onChange={event => {
+        const reference = library.find(row => row.id === event.target.value);
+        const row = rows.find(row => row.id === selectedRow) ?? rows.at(-1);
+        if (reference && row) update(row.id, { text: [row.text, `[[${reference.name}]]`].filter(Boolean).join(" ").slice(0, 4000) });
+      }}>
+        <option value="">{t("world.none")}</option>
+        {library.filter(row => row.id !== table?.id).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+      </select></label>}
+      <details>
+        <summary>{t("tables.paste")}</summary>
+        <textarea aria-label={t("tables.paste")} value={lines} onChange={event => setLines(event.target.value)} />
+        <Button onClick={paste} disabled={!lines.trim() || rows.length >= MAX_ENTRIES}>{t("tables.paste")}</Button>
+      </details>
+      <div className="tables-actions">
+        <Button icon="plus" disabled={rows.length >= MAX_ENTRIES} onClick={() => setRows(previous => [...previous, editorRow()])}>{t("world.addRow")}</Button>
+        <Button type="submit" variant="primary" icon="save">{t("tables.save")}</Button>
+        <Button onClick={onCancel}>{t("tables.cancel")}</Button>
+        {onDelete && <Button variant="danger" icon="delete" onClick={() => void onDelete()}>{t("tables.delete")}</Button>}
+      </div>
     </fieldset>
   </form>;
 }
 
 export const ManageTables = () => <TablesPage manage />;
 export const TableTables = () => <TablesPage />;
+
