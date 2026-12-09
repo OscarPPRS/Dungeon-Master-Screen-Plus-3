@@ -30,13 +30,12 @@ test("Table sends a generated encounter to combat and persists damage and turn",
   await inspector.getByText("View stat block", { exact: true }).tap();
   await expect(inspector.getByRole("link", { name: "Open in Table reference" })).toBeVisible();
   await expect(page).toHaveURL(/\/table\/combat\?/);
-  await page.getByRole("button", { name: /^HP adjustment/ }).tap();
-  const sheet = page.getByRole("dialog", { name: "HP adjustment" });
-  await sheet.getByRole("spinbutton").fill("3");
-  await sheet.getByRole("button", { name: "Close" }).tap();
+  const actions = page.getByRole("region", { name: "Damage, healing and conditions" });
+  await actions.getByRole("button", { name: "3", exact: true }).tap();
+  await expect(actions.getByRole("spinbutton", { name: "HP adjustment" })).toHaveValue("3");
   const saved = page.waitForResponse(response => response.request().method() === "PUT" &&
     response.url().includes(`/campaigns/${campaign.id}/combats/`) && response.ok());
-  await page.getByRole("button", { name: "Damage", exact: true }).tap();
+  await actions.getByRole("button", { name: "Damage", exact: true }).tap();
   await saved;
   await expect(first.getByText("HP 8 / 11")).toBeVisible();
   await page.reload();
@@ -60,7 +59,7 @@ test("prepared session opens in Table and survives reload with the device offlin
   await expect(page.getByRole("heading", { name: "The synthetic bridge" })).toBeVisible();
   await expect(page.getByText("silver bridge", { exact: true })).toBeVisible();
 
-  await page.getByText("Offline preparation", { exact: false }).filter({ hasText: "Server connected" }).and(page.locator("summary")).tap();
+  await page.getByLabel("Offline preparation · Server connected").tap();
   await page.getByRole("button", { name: "Prepare Table app" }).tap();
   await expect(page.getByText("App files verified. Table routes can open offline.")).toBeVisible();
   await page.getByRole("button", { name: "Prepare selected campaign and session" }).tap();
@@ -100,10 +99,10 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 750, height: 1200
 
     // Legacy turn-count conditions still expire when their owner's turn passes.
     await next.tap();
-    await expect(page.getByRole("status").filter({ hasText: "Conditions expired for Scout" }).first()).toBeVisible();
+    await expect(page.locator(".ui-toast").filter({ hasText: "Conditions expired for Scout" })).toBeVisible();
     const undo = page.getByRole("button", { name: "Undo last change" }).first();
     await undo.tap();
-    await expect(page.getByRole("status").filter({ hasText: "Last change undone." }).first()).toBeVisible();
+    await expect(page.locator(".ui-toast").filter({ hasText: "Last change undone." })).toBeVisible();
     await expect.poll(async () => {
       const restored = await send<Encounter>(detailPath);
       return { round: restored.round, activeId: restored.activeId, scout: restored.combatants[0] };

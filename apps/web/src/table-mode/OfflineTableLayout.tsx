@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Badge } from "../core/ui/index.js";
+import { Badge, Icon } from "../core/ui/index.js";
 import { t } from "../core/i18n.js";
 import { TableLayout } from "../core/layouts.js";
 import { campaignKey } from "../features/world/requests.js";
@@ -108,10 +108,12 @@ export function OfflineTableLayout() {
   const { shell, preparing, installed, canInstall, prepareShell, clearInstall } = useTableShell();
   const canPrepare = shell === "missing" || shell === "error" || shell === "ready";
   return <TableDataPreparationContext.Provider value={campaignPreparation}><div className="offline-table">
-    <details className="offline-table-controls">
-      <summary>
-        {t("tableOffline.title")}
-        <span role="status"><Badge tone={connection === "offline" ? "warning" : "neutral"}>{t(`tableOffline.connection.${connection}`)}</Badge></span>
+    <details className="offline-table-controls" data-connection={connection}>
+      <summary aria-label={t("tableOffline.title") + " · " + t(`tableOffline.connection.${connection}`)}>
+        <Icon name={connection === "online" ? "success" : connection === "checking" ? "info" : "warning"} />
+        <span className="offline-table-label">{t("tableOffline.title")}</span>
+        <span role="status"><Badge tone={connection === "online" || connection === "checking" ? "neutral" : "warning"}>
+          {t(`tableOffline.connection.${connection}`)}</Badge></span>
       </summary>
       <div className="offline-table-panel">
         <section>

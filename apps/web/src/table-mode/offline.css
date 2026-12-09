@@ -38,3 +38,34 @@
   min-height: var(--touch);
   margin-inline-end: calc(var(--gap) / 2);
 }
+
+.offline-table-controls summary { display: flex; align-items: center; gap: var(--gap-sm); }
+.offline-table-controls summary span { margin-inline-start: 0; }
+
+/*
+ * Wide screens: no strip above the shell. The status sits as a small button in the free space of the shell header,
+ * right after the brand, and the panel opens below it. (When the shell offers a header slot, move it there.)
+ */
+@media (min-width: 1000px) {
+  .offline-table { position: relative; grid-template-rows: minmax(0, 1fr); }
+  .offline-table > .campaign-shell { grid-row: 1; }
+  .offline-table-controls {
+    position: absolute;
+    z-index: 5;
+    top: calc(var(--gap) / 2);
+    left: calc(var(--page-inset) + 15.5rem);
+    max-width: min(46rem, calc(100vw - 2 * var(--page-inset)));
+    max-height: 80dvh;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--texture-raised), var(--surface-2);
+    box-shadow: var(--shadow-md);
+  }
+  .offline-table-controls:not([open]) { border-color: transparent; background: none; box-shadow: none; }
+  .offline-table-controls summary { min-height: var(--touch); padding-inline: var(--gap-sm); color: var(--text-muted); }
+  .offline-table-controls:not([open]) .offline-table-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .offline-table-controls[data-connection="online"]:not([open]) .ui-badge { display: none; }
+  .offline-table-controls:not([data-connection="online"]) summary { color: var(--warning); }
+  .offline-table-controls summary::marker, .offline-table-controls summary::-webkit-details-marker { display: none; content: ""; }
+  .offline-table-controls[open] .offline-table-panel { padding-top: var(--gap-sm); }
+}

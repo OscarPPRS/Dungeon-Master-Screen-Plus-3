@@ -83,3 +83,38 @@ it("recovers a journaled edit after a page exits before its IndexedDB write", as
     vi.unstubAllGlobals();
   }
 });
+
+it("merges both sides of a session log on conflict and keeps the newer local reveal", async () => {
+  const session = { ...record, version: 3, name: "Bridge", revealed: [], log: [{ id: "a", at: record.updatedAt, text: "Local" }] };
+  const remote = { ...record, version: 4, updatedAt: "2026-01-01T00:05:00.000Z", name: "Renamed",
+    log: [{ id: "b", at: record.updatedAt, text: "Remote" }] };
+  const request = vi.fn<typeof api>()
+    .mockRejectedValueOnce(new ApiRequestError(409, "version_conflict", "Version conflict"))
+    .mockResolvedValueOnce(remote)
+    .mockImplementationOnce(async (_path, init) => ({ ...JSON.parse(String(init?.body)), version: 5 }));
+  const store = await openLiveStore(campaignId, { indexedDB: new IDBFactory(), request: request as typeof api });
+  await store.queue("sessions", { ...session, revealed: [{ id: "clue", at: session.updatedAt }] } as typeof record);
+  await store.flush();
+  const sent = JSON.parse(String(request.mock.calls[2]![1]?.body));
+  expect(sent).toMatchObject({ name: "Renamed", version: 4, revealed: [{ id: "clue" }] });
+  expect(sent.log.map((entry: { id: string }) => entry.id)).toEqual(["b", "a"]);
+  expect((await store.read()).live).toEqual({});
+  store.close();
+});
+
+it("creates an encounter made offline with POST, then sends later edits with PUT", async () => {
+  const request = vi.fn<typeof api>()
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce({ ...record, version: 1 })
+    .mockResolvedValueOnce({ ...record, hp: 4, version: 2 });
+  const store = await openLiveStore(campaignId, { indexedDB: new IDBFactory(), request: request as typeof api });
+  await store.queue("combats", { ...record, version: 0 }, true);
+  await expect(store.flush()).rejects.toThrow("offline");
+  await store.queue("combats", { ...record, version: 0, hp: 4 });
+  expect(Object.keys((await store.read()).live ?? {})).toHaveLength(1);
+  await store.flush();
+  expect(request.mock.calls[1]![1]).toMatchObject({ method: "POST" });
+  expect(request.mock.calls[2]![1]).toMatchObject({ method: "PUT", body: expect.stringContaining('"hp":4') });
+  expect((await store.read()).live).toEqual({});
+  store.close();
+});

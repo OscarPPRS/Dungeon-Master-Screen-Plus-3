@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addCombatant, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, removeCombatant, type Combatant, type Encounter } from "./model.js";
+import { addCombatant, addCondition, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, referenceStats, removeCombatant, rollInitiative, setHp, type Combatant, type Encounter } from "./model.js";
 
 function row(id: string, initiative: number): Combatant {
   return { id, name: id, initiative, hp: 3, maxHp: 5, conditions: [] };
@@ -94,4 +94,82 @@ it("applies group damage, absorbs temporary HP, and calculates concentration and
   expect(damaged.combatants[2]).toMatchObject({ concentration: { dc: 11 }, tempHp: 0 });
   expect(concentrationDc(7)).toBe(10);
   expect(combatSummary(damaged)).toMatchObject({ xp: 250, perPc: 125 });
+});
+
+const prone = { id: "prone", name: "Prone", kind: "prone", turns: null };
+const names = (state: Encounter, id: string) => state.combatants.find(item => item.id === id)!.conditions.map(item => item.id);
+
+it("keeps a 1-round condition on the active creature until the start of its next turn (audit bug 3)", () => {
+  let state = nextTurn(encounter([row("a", 14), row("b", 10), row("z", 5)]));
+  expect(state.activeId).toBe("a");
+  state = { ...state, combatants: state.combatants.map(item => item.id === "a" ? addCondition(item, state, prone, "round") : item) };
+  state = nextTurn(state);
+  expect(names(state, "a")).toEqual(["prone"]);
+  state = nextTurn(state);
+  expect(names(state, "a")).toEqual(["prone"]);
+  state = nextTurn(state);
+  expect(state).toMatchObject({ round: 2, activeId: "a" });
+  expect(names(state, "a")).toEqual([]);
+});
+
+it("ends a source-turn condition after the source's next turn and keeps manual ones", () => {
+  let state = nextTurn(encounter([row("caster", 14), row("target", 10)]));
+  state = { ...state, combatants: state.combatants.map(item => item.id === "target"
+    ? addCondition(addCondition(item, state, prone, "source"), state, { ...prone, id: "held" }, "manual") : item) };
+  state = nextTurn(nextTurn(state));
+  expect(state).toMatchObject({ round: 2, activeId: "caster" });
+  expect(names(state, "target")).toEqual(["prone", "held"]);
+  state = nextTurn(state);
+  expect(names(state, "target")).toEqual(["held"]);
+});
+
+it("times conditions set before combat from the creature's first turn", () => {
+  const before = encounter([row("a", 14), row("b", 10)]);
+  const ready = { ...before, combatants: before.combatants.map(item => item.id === "b"
+    ? addCondition(addCondition(item, before, prone, "round"), before, { ...prone, id: "end" }, "source") : item) };
+  let state = nextTurn(nextTurn(ready));
+  expect(state.activeId).toBe("b");
+  expect(names(state, "b")).toEqual(["prone", "end"]);
+  state = nextTurn(state);
+  expect(names(state, "b")).toEqual(["prone"]);
+  state = nextTurn(state);
+  expect(state).toMatchObject({ round: 2, activeId: "b" });
+  expect(names(state, "b")).toEqual([]);
+});
+
+it("resets legendary actions and reactions at the creature's own turn", () => {
+  let state = nextTurn(encounter([
+    { ...row("dragon", 20), kind: "monster", legendary: { max: 3, used: 0 } },
+    { ...row("pc", 10), kind: "pc" },
+  ]));
+  state = { ...state, combatants: state.combatants.map(item => ({ ...item, reactionUsed: true,
+    ...(item.legendary && { legendary: { max: 3, used: 2 } }) })) };
+  state = nextTurn(state);
+  expect(state.combatants[0]).toMatchObject({ reactionUsed: true, legendary: { used: 2 } });
+  expect(state.combatants[1]).toMatchObject({ reactionUsed: false });
+  state = nextTurn(state);
+  expect(state.combatants[0]).toMatchObject({ reactionUsed: false, legendary: { used: 0 } });
+});
+
+it("marks monsters at 0 HP defeated, keeps PCs dying, and restores both when healed", () => {
+  const goblin = adjustHp({ ...row("goblin", 10), kind: "monster" }, -10);
+  expect(goblin).toMatchObject({ hp: 0, defeated: true });
+  expect(adjustHp(goblin, 4)).toMatchObject({ hp: 4, defeated: false });
+  const pc = adjustHp({ ...row("pc", 10), kind: "pc", deathSaves: { successes: 1, failures: 2 } }, -10);
+  expect(pc.defeated).toBeUndefined();
+  expect(setHp(pc, 3)).toMatchObject({ hp: 3, deathSaves: { successes: 0, failures: 0 } });
+  expect(setHp({ ...row("boss", 1), kind: "monster", concentration: { spell: "Hold" } }, 0))
+    .toMatchObject({ hp: 0, defeated: true, concentration: undefined });
+  const dead = { ...row("pc", 3), kind: "pc" as const, hp: 0, deathSaves: { successes: 0, failures: 3 } };
+  expect(nextTurn(encounter([row("a", 5), dead])).combatants).toHaveLength(2);
+  expect(nextTurn(nextTurn(encounter([row("a", 5), dead]))).activeId).toBe("a");
+});
+
+it("reads AC, DEX, XP and legendary actions from a stat block and rolls d20 + DEX", () => {
+  expect(referenceStats({ ac: [{ ac: 17, from: ["chain shirt"] }], dex: 14, cr: "1", legendaryActions: 2 }))
+    .toEqual({ ac: 17, dexMod: 2, xp: 200, legendary: { max: 2, used: 0 } });
+  expect(referenceStats({ ac: [15], dex: 8, cr: { cr: "1/4" }, legendary: [{ name: "Tail" }] }))
+    .toEqual({ ac: 15, dexMod: -1, xp: 50, legendary: { max: 3, used: 0 } });
+  expect(rollInitiative(2, () => 0)).toBe(3);
+  expect(rollInitiative(2, () => 0.999)).toBe(22);
 });

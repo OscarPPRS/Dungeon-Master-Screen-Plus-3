@@ -913,4 +913,12 @@ export const es: Partial<Record<MessageKey, string>> = {
   "map.imageVersions": "Versiones de imagen",
   "map.maps": "Mapas",
   "map.newMap": "Nuevo mapa",
+  // UI-F3b · combat and sessions at the table
+  "combat.menu": "Acciones del encuentro",
+  "combat.actions": "Daño, curación y estados",
+  "combat.durationLabel": "Duración",
+  "combat.nextPc": "Siguiente",
+  "combat.done": "Hecho",
+  "combat.added": "Añadido: {name}",
+  "combat.removed": "Quitado: {name}",
 };

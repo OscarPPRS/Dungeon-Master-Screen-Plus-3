@@ -57,4 +57,11 @@ export const combatMessages = {
   "combat.loadCreature": "Use creature",
   "combat.referenceLoading": "Loading reference…",
   "combat.referenceLink": "View stat block",
+  "combat.menu": "Encounter actions",
+  "combat.actions": "Damage, healing and conditions",
+  "combat.durationLabel": "Duration",
+  "combat.nextPc": "Next",
+  "combat.done": "Done",
+  "combat.added": "Added {name}",
+  "combat.removed": "Removed {name}",
 } as const;

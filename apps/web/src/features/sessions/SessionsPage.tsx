@@ -31,7 +31,7 @@ function SessionsPage({ table }: { table: boolean }) {
   const result = online?.data ? online : cachedCampaign ? { data: [cachedCampaign], error: undefined } : online;
   const campaigns = sortedByName(result?.data ?? []);
   const selected = campaigns.find(campaign => campaign.id === campaignId);
-  return <section className="world-feature sessions">
+  return <section className={"world-feature sessions" + (table ? " is-table" : "")}>
     <PageHeader title={t("nav.sessions")} actions={!table && selected && !creating
       ? <Button icon="plus" onClick={() => setCreating(true)}>{t("session.create")}</Button>
       : undefined} />
