@@ -177,3 +177,4 @@
 .reference-record-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--font-heading)/1.2 var(--font-display); }
 .reference-record-tools { flex-wrap: nowrap; }
 .reference-record-tools:has(select) { flex-wrap: wrap; }
+.reference-record-tools select { padding: var(--gap-xs) var(--gap-sm); font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--radius); }
