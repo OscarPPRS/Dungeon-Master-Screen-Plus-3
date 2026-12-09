@@ -65,7 +65,7 @@ export const dataFields = {
     skills: lines, languages: lines, goals: text, active: toggle,
   },
   document: { handout: toggle },
-} satisfies { [Type in EntityType]: Record<keyof ReturnType<typeof ENTITY_DATA[Type]["parse"]>, FieldSpec> };
+} satisfies { [Type in EntityType]: Record<Exclude<keyof ReturnType<typeof ENTITY_DATA[Type]["parse"]>, "lastSale">, FieldSpec> };
 
 export function defaultData(type: EntityType) {
   const required = type === "location" ? { kind: "other" } : type === "shop" ? { businessType: "" } : {};

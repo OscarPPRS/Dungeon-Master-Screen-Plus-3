@@ -9,7 +9,7 @@ import { sortedByName, entitiesPath, useRequest } from "./requests.js";
 
 const MarkdownPreview = lazy(() => import("./MarkdownPreview.js"));
 
-export function BodyEditor({ campaignId, body, onChange }: { campaignId: string; body: string; onChange: (body: string) => void }) {
+export function BodyEditor({ campaignId, body, onChange, label = t("world.body") }: { campaignId: string; body: string; onChange: (body: string) => void; label?: string }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const [linkAt, setLinkAt] = useState<{ start: number; end: number }>();
@@ -39,7 +39,7 @@ export function BodyEditor({ campaignId, body, onChange }: { campaignId: string;
 
   return <section className="world-panel">
     <header className="world-heading">
-      <h3><label htmlFor={preview ? undefined : id}>{t("world.body")}</label></h3>
+      <h3><label htmlFor={preview ? undefined : id}>{label}</label></h3>
       {!preview && <IconButton icon="at-sign" label={t("world.linkEntity")} onClick={() => setLinkAt(linkAt ? undefined : {
         start: input.current?.selectionStart ?? body.length, end: input.current?.selectionEnd ?? body.length,
       })} />}

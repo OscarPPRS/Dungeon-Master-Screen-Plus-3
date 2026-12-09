@@ -1,10 +1,11 @@
 ﻿import { API_BASE, Campaign, ROUTES, newSyncFields, type SyncFields } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { sessionJournal } from "../sessions/index.js";
 import type { Db } from "../../db/db.js";
 import { WorldError, invalid, notFound, syncedStore } from "../world/repository.js";
-import { advanceDate, dateLabel, encodeDate, Months, readDate, validateDate, WorldDate } from "./calendar.js";
-import { Calendar, Clock, ClockState, Id, Version, WorldEvent } from "./model.js";
+import { advanceTime, dateLabel, encodeDate, Months, readDate, validateDate, WorldDate } from "./calendar.js";
+import { Calendar, Clock, ClockState, Id, PartyMapMove, Version, WorldEvent } from "./model.js";
 
 const Scope = z.object({ campaignId: Id });
 const EntityScope = Scope.extend({ entityId: Id });
@@ -15,6 +16,18 @@ const CalendarAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("free_date"), date: z.string().trim().max(240).nullable() }),
   z.object({ action: z.literal("advance"), days: z.number().int().min(1).max(1000000) }),
 ]).and(z.object({ version: Version }));
+const Activity = z.discriminatedUnion("activity", [
+  z.object({ activity: z.literal("travel"), originId: Id, destinationId: Id, pace: z.string().trim().max(120).optional() }),
+  z.object({ activity: z.literal("shortRest") }),
+  z.object({ activity: z.literal("longRest") }),
+]).and(z.object({
+  version: Version, sessionId: Id, minutes: z.number().int().min(1).max(1440000000),
+  language: z.enum(["en", "es"]).default("en"),
+  note: z.string().trim().max(1000).optional(),
+  clocks: z.array(z.object({ id: Id, version: Version })).default([]),
+  unit: z.enum(["hour", "day"]).default("hour"),
+  map: PartyMapMove.optional(),
+}));
 const ClockAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("adjust"), delta: z.union([z.literal(-1), z.literal(1)]) }),
   z.object({ action: z.literal("set"), filled: z.number().int().min(0).max(24) }),
@@ -57,6 +70,8 @@ export default (async (app, { db }) => {
     SELECT id FROM entities
     WHERE campaign_id = ? AND id = ? AND deleted_at IS NULL AND type IN ('faction', 'threat')
   `);
+  const place = db.prepare(`SELECT name FROM entities
+    WHERE campaign_id = ? AND id = ? AND deleted_at IS NULL AND type = 'location'`).pluck();
   const eventIds = db.prepare(`
     SELECT id FROM world_events
     WHERE campaign_id = ? AND entity_id IS ? AND deleted_at IS NULL
@@ -126,7 +141,7 @@ export default (async (app, { db }) => {
           break;
         case "advance":
           if (!months) invalid("Configure the calendar before advancing time");
-          currentDate = encodeDate(advanceDate(months, readDate(current.currentDate, months), input.days));
+          currentDate = advanceTime(months, current.currentDate, input.days * 1440);
           kind = "date_advanced";
           break;
       }
@@ -147,6 +162,108 @@ export default (async (app, { db }) => {
         events.save({ ...event, kind: "date_set", detail: { before, after } }, true);
       }
       return calendarView(saved, months);
+    }).immediate();
+  });
+
+  app.get(path + "/clocks", request => {
+    const { campaignId } = parse(Scope, request.params);
+    const { cursor, limit } = parse(PageQuery, request.query);
+    campaign(campaignId);
+    return page(clocks.list([
+      "campaign_id = ?", "deleted_at IS NULL", "id > ?",
+      "entity_id IN (SELECT id FROM entities WHERE deleted_at IS NULL AND type IN ('faction', 'threat'))",
+    ], [campaignId, cursor ?? ""], limit + 1), limit);
+  });
+
+  app.post(path + "/calendar/activity", request => {
+    const { campaignId } = parse(Scope, request.params);
+    const { version, clocks: selected, language, unit, map, ...input } = parse(Activity, request.body);
+    return db.transaction(() => {
+      const current = campaign(campaignId);
+      checkVersion(current, version);
+      const months = settings(campaignId);
+      if (!months) invalid("Configure the calendar before advancing time");
+      const journal = sessionJournal(db, campaignId, input.sessionId);
+      const oldDate = current.currentDate;
+      if (!oldDate) invalid("Set a valid world date before advancing time");
+      if (map && (input.activity !== "travel" || map.destination.campaignId !== campaignId ||
+          map.destination.kind !== "party" || map.destination.deletedAt !== null ||
+          (map.previous && (map.previous.campaignId !== campaignId || map.previous.kind !== "party" ||
+            map.previous.id !== map.destination.id || map.previous.mapId !== map.destination.mapId ||
+            map.previous.version !== map.destination.version || map.previous.deletedAt !== null)))) {
+        invalid("The party marker does not match the travel");
+      }
+      const currentDate = advanceTime(months, oldDate, input.minutes);
+      const after = dateLabel(months, currentDate);
+      const spanish = language === "es";
+      let label = input.activity === "shortRest"
+        ? (spanish ? "Descanso corto" : "Short rest") : (spanish ? "Descanso largo" : "Long rest");
+      if (input.activity === "travel") {
+        if (input.originId === input.destinationId) invalid("Choose different locations");
+        const origin = place.get(campaignId, input.originId) as string | undefined;
+        const destination = place.get(campaignId, input.destinationId) as string | undefined;
+        if (!origin || !destination) notFound();
+        label = spanish ? `Viaje de ${origin} a ${destination}` : `Travel from ${origin} to ${destination}`;
+        if (input.pace) label += " · " + input.pace;
+      }
+      const amount = input.minutes / (unit === "day" ? 1440 : 60);
+      const duration = new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "long" }).format(amount);
+      const text = [label, duration, input.note].filter(Boolean).join(" · ");
+      const event = { campaignId, worldDate: after };
+      const unique = new Map(selected.map(clock => [clock.id, clock.version]));
+      const undoClocks = [];
+      for (const [id, clockVersion] of unique) {
+        const clock = clocks.get(id);
+        if (!clock || clock.deletedAt || clock.campaignId !== campaignId) notFound();
+        requireOwner(campaignId, clock.entityId);
+        checkVersion(clock, clockVersion);
+        if (clock.filled >= clock.segments) invalid("Clock is full");
+        const saved = clocks.save({ ...clock, ...nextVersion(clock), filled: clock.filled + 1 }, false);
+        undoClocks.push({ id, version: saved.version });
+        events.save({ ...newSyncFields(), ...event, entityId: clock.entityId, clockId: id,
+          kind: "clock_adjusted", detail: { before: clock, after: saved } }, true);
+      }
+      const updated = campaigns.save({ ...current, ...nextVersion(current), currentDate }, false);
+      const entry = { id: newSyncFields().id, text, at: new Date().toISOString() };
+      events.save({ ...newSyncFields(), ...event, entityId: null, clockId: null, kind: "party_activity",
+        detail: { ...input, before: dateLabel(months, oldDate), after,
+          undo: { version: updated.version, date: oldDate, entryId: entry.id, clocks: undoClocks, map },
+        } }, true);
+      journal.write([...journal.log, entry]);
+      return calendarView(updated, months);
+    }).immediate();
+  });
+
+  app.post(path + "/events/:eventId/undo", request => {
+    const { campaignId, eventId } = parse(Scope.extend({ eventId: Id }), request.params);
+    return db.transaction(() => {
+      const current = campaign(campaignId);
+      const event = events.get(eventId);
+      if (!event || event.deletedAt || event.campaignId !== campaignId || event.kind !== "party_activity") notFound();
+      const { undo, sessionId } = event.detail;
+      if (!undo) invalid("This activity lacks an undo record");
+      checkVersion(current, undo.version);
+      const months = settings(campaignId);
+      const after = dateLabel(months, undo.date);
+      const journal = sessionJournal(db, campaignId, sessionId);
+      for (const { id, version } of undo.clocks) {
+        const clock = clocks.get(id);
+        if (!clock || clock.deletedAt || clock.campaignId !== campaignId) notFound();
+        requireOwner(campaignId, clock.entityId);
+        checkVersion(clock, version);
+        const restored = clocks.save({ ...clock, ...nextVersion(clock), filled: clock.filled - 1 }, false);
+        events.save({
+          ...newSyncFields(), campaignId, entityId: clock.entityId, clockId: id, kind: "clock_adjusted",
+          worldDate: after, detail: { before: clock, after: restored },
+        }, true);
+      }
+      campaigns.save({ ...current, ...nextVersion(current), currentDate: undo.date }, false);
+      journal.write(journal.log.filter(entry => entry.id !== undo.entryId));
+      events.save({
+        ...newSyncFields(), campaignId, entityId: null, clockId: null, kind: "party_activity_undone",
+        worldDate: after, detail: { before: event.detail.after, after, activityId: event.id },
+      }, true);
+      return { map: undo.map };
     }).immediate();
   });
 

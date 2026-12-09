@@ -737,6 +737,14 @@ const en = {
   "map.placeParty": "Tap the map to place the group.",
   "map.partyName": "Group name (optional)",
   "combat.partyMissingAc": "Use the PC picker to enter AC for party members with no AC recorded.",
+  "shop.sell": "Sell",
+  "shop.quantity": "Quantity sold",
+  "shop.price": "Agreed unit price",
+  "shop.buyer": "Buyer (optional)",
+  "shop.noLog": "Skip the session journal",
+  "shop.undoSale": "Undo last sale",
+  "shop.saleSaved": "Sale recorded.",
+  "shop.saleUndone": "Sale undone.",
 } as const;
 
 export type MessageKey = keyof typeof en;

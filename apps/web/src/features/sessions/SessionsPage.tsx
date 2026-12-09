@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { PartyActions } from "../world-clock/PartyActions.js";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign, type SyncFields } from "@dmsp/shared";
+import { api } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
 import type { CampaignSyncState, SessionData } from "../../sync/index.js";
@@ -8,14 +10,17 @@ import { freshRecord } from "../map/requests.js";
 import { BodyEditor } from "../world/BodyEditor.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { campaignKey, remove, save, sortedByName, useRequest } from "../world/requests.js";
-import { TableSession } from "./TableSession.js";
+import { SessionDiscoveries, SessionLog, TableSession } from "./TableSession.js";
 import { Button, Chip, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
 import { steps, type Step } from "./steps.js";
 import "../world/world.css";
 import "./sessions.css";
 
-type SessionSummary = SyncFields & { campaignId: string; name: string; status: "draft" | "ready" };
-export type Session = SessionSummary & SessionData;
+const SessionClosure = lazy(() => import("./SessionClosure.js"));
+export type Outcome = { summary: string; xp: number; xpNote: string; treasure: string; consequences: string };
+
+export type SessionSummary = SyncFields & { campaignId: string; name: string; status: "draft" | "ready" | "played" };
+export type Session = SessionSummary & Omit<SessionData, "status"> & { outcome?: Outcome };
 
 export function sessionQuery(campaignId: string, sessionId: string) {
   return new URLSearchParams({ campaign: campaignId, session: sessionId });
@@ -70,7 +75,14 @@ function CampaignSessions({ campaignId, table, saved, creating, closeCreate }: {
   };
   const sessions = [...(result?.data ?? [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
   const explicitId = query.get("session");
-  const currentId = explicitId ?? (table ? sessions.find(row => row.status === "ready")?.id ?? sessions[0]?.id : undefined);
+  const tableDefault = sessions.find(row => row.status === "ready") ?? sessions.find(row => row.status === "draft") ?? sessions[0];
+  const currentId = explicitId ?? (table ? tableDefault?.id : undefined);
+
+  useEffect(() => {
+    if (currentId && sessions.some(row => row.id === currentId && row.status !== "played")) {
+      localStorage.setItem("dmsp.activeSession." + campaignId, currentId);
+    }
+  }, [campaignId, currentId, result?.data]);
 
   function refresh() {
     setRevision(value => value + 1);
@@ -121,11 +133,11 @@ function SessionDetail({ path, table, cached, onSave, onRemove }: {
 }) {
   const [revision, setRevision] = useState(0);
   const mounted = useMounted();
-  const result = useRequest<Session>(path, revision);
+  const result = useRequest<Session>(path, revision, false, 0, table);
   const session = result?.data ?? cached;
   if (!session) return <RequestStatus result={result} />;
   return table
-    ? <TableSession session={session} />
+    ? <TableSession session={session} reload={() => { setRevision(value => value + 1); onSave(); }} />
     : <SessionEditor key={revision} session={session} path={path} onSave={onSave} onRemove={() => {
       if (mounted.current) onRemove();
       else onSave();
@@ -140,13 +152,14 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
   const [step, setStep] = useState<Step>(steps[0]);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [journalRevision, setJournalRevision] = useState(0);
   const toast = useToast();
   const [confirmDialog, confirm] = useConfirm();
   const mutation = useMutation();
   const tooLong = steps.some(key => draft.prep[key].length > 20000);
 
   function edit(changes: Partial<Session>) {
-    setDraft({ ...draft, ...changes });
+    setDraft(current => ({ ...current, ...changes }));
     setSaved(false);
     setDirty(true);
   }
@@ -169,43 +182,84 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
     return () => window.clearTimeout(timer);
   }, [draft, dirty, mutation.busy, mutation.error]);
 
-  return <form className="world-stack" onSubmit={event => { event.preventDefault(); saveDraft(); }}>
-    {confirmDialog}
-    <fieldset className="world-plain world-stack" disabled={mutation.busy}>
-      <div className="world-fields">
-        <label className="world-field">{t("sessions.name")}
-          <input required maxLength={120} value={draft.name} onChange={event => edit({ name: event.target.value })} />
-        </label>
-        <label className="world-field">{t("sessions.status")}
-          <select value={draft.status} onChange={event => edit({ status: event.target.value === "ready" ? "ready" : "draft" })}>
-            <option value="draft">{t("sessions.draft")}</option>
-            <option value="ready">{t("sessions.ready")}</option>
-          </select>
-        </label>
+  useEffect(() => {
+    if (dirty || mutation.busy) return;
+    const controller = new AbortController();
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void api<Session>(path, { signal: controller.signal }).then(updated => {
+        if (!controller.signal.aborted) setDraft(current => updated.version > current.version ? updated : current);
+      }).catch(() => {});
+    };
+    refresh();
+    const interval = window.setInterval(refresh, 5000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [path, dirty, mutation.busy, journalRevision]);
+
+  const refreshJournal = () => setJournalRevision(value => value + 1);
+
+  function changed(updated: Session) {
+    setDraft(current => updated.version > current.version ? updated : current);
+    onSave();
+  }
+
+  return <div className="world-stack">
+    {draft.status !== "played" && <form className="world-stack" onSubmit={event => { event.preventDefault(); saveDraft(); }}>
+      {confirmDialog}
+      <fieldset className="world-plain world-stack" disabled={mutation.busy}>
+        <div className="world-fields">
+          <label className="world-field">{t("sessions.name")}
+            <input required maxLength={120} value={draft.name} onChange={event => edit({ name: event.target.value })} />
+          </label>
+          <label className="world-field">{t("sessions.status")}
+            <select value={draft.status} onChange={event => edit({ status: event.target.value === "ready" ? "ready" : "draft" })}>
+              <option value="draft">{t("sessions.draft")}</option>
+              <option value="ready">{t("sessions.ready")}</option>
+            </select>
+          </label>
+        </div>
+        <div className="session-editor-columns">
+          <nav className="session-steps" aria-label={t("sessions.step")}>
+            {steps.map(key => <Chip key={key} icon={draft.prep[key].trim() ? "success" : "info"} selected={step === key}
+              onClick={() => setStep(key)}>{t(`sessions.${key}`)}</Chip>)}
+          </nav>
+          <BodyEditor key={step} campaignId={draft.campaignId} body={draft.prep[step]}
+            onChange={body => edit({ prep: { ...draft.prep, [step]: body } })} />
+        </div>
+        {tooLong && <p role="alert">{t("sessions.tooLong")}</p>}
+        <div className="world-row">
+          <Button type="submit" variant="primary" disabled={tooLong}>{t("sessions.save")}</Button>
+          <Link to={"/table/notes?" + sessionQuery(draft.campaignId, draft.id)}>{t("sessions.openTable")}</Link>
+          <Button variant="danger" onClick={async () => {
+            if (!await confirm({ title: t("sessions.confirmRemove"), tone: "danger" })) return;
+            void mutation.run(async () => { await remove<Session>(path, draft.version); onRemove(); });
+          }}>{t("sessions.remove")}</Button>
+        </div>
+      </fieldset>
+      {saved && <p role="status">{t("sessions.saved")}</p>}
+      <MutationError error={mutation.error} reload={() => {
+        void confirm({ title: t("sessions.confirmReload") }).then(ok => { if (ok) reload(); });
+      }} />
+    </form>}
+    <section className="world-panel world-stack">
+      <div className="world-heading">
+        <h3>{t("session.log")}</h3>
+        <Button disabled={dirty || mutation.busy} onClick={refreshJournal}>{t("sessions.refreshJournal")}</Button>
       </div>
-      <div className="session-editor-columns">
-        <nav className="session-steps" aria-label={t("sessions.step")}>
-          {steps.map(key => <Chip key={key} icon={draft.prep[key].trim() ? "success" : "info"} selected={step === key}
-            onClick={() => setStep(key)}>{t(`sessions.${key}`)}</Chip>)}
-        </nav>
-        <BodyEditor key={step} campaignId={draft.campaignId} body={draft.prep[step]}
-          onChange={body => edit({ prep: { ...draft.prep, [step]: body } })} />
-      </div>
-      {tooLong && <p role="alert">{t("sessions.tooLong")}</p>}
-      <div className="world-row">
-        <Button type="submit" variant="primary" disabled={tooLong}>{t("sessions.save")}</Button>
-        <Link to={"/table/notes?" + sessionQuery(draft.campaignId, draft.id)}>{t("sessions.openTable")}</Link>
-        <Button variant="danger" onClick={async () => {
-          if (!await confirm({ title: t("sessions.confirmRemove"), tone: "danger" })) return;
-          void mutation.run(async () => { await remove<Session>(path, draft.version); onRemove(); });
-        }}>{t("sessions.remove")}</Button>
-      </div>
-    </fieldset>
-    {saved && <p role="status">{t("sessions.saved")}</p>}
-    <MutationError error={mutation.error} reload={() => {
-      void confirm({ title: t("sessions.confirmReload") }).then(ok => { if (ok) reload(); });
-    }} />
-  </form>;
+      <SessionLog session={draft} />
+      <h3>{t("sessions.discoveries")}</h3>
+      <SessionDiscoveries session={draft} />
+    </section>
+    {draft.status !== "played" && <PartyActions campaignId={draft.campaignId} sessionId={draft.id}
+      disabled={dirty || mutation.busy} changed={refreshJournal} />}
+    <Suspense fallback={null}><SessionClosure session={draft} path={path}
+      disabled={dirty || mutation.busy} changed={changed} reload={reload} /></Suspense>
+  </div>;
 }
 
 export function ManageSessions() { return <SessionsPage table={false} />; }

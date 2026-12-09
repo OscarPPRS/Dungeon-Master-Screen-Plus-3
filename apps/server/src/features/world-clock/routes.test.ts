@@ -152,3 +152,46 @@ describe("living world", () => {
     }
   });
 });
+
+it("advances rest hours across midnight and rolls back travel when a clock version is stale", async () => {
+  const calendar = world + "/calendar";
+  const sessionId = randomUUID();
+  const sessions = campaignPath + "/sessions";
+  expect((await post(sessions, { id: sessionId, name: "Return to the bridge" })).statusCode).toBe(201);
+  expect((await post(calendar, { action: "configure", months,
+    date: { year: 7, month: 1, day: 2 }, version: 0 })).statusCode).toBe(200);
+  const faction = await entity("faction");
+  const clocks = world + "/entities/" + faction.id + "/clocks";
+  const id = randomUUID();
+  expect((await post(clocks, { id, name: "Patrol departs", segments: 3 })).statusCode).toBe(201);
+  const action = calendar + "/activity";
+  const rest = await post(action, { activity: "longRest", version: 1, sessionId, minutes: 480,
+    language: "es", clocks: [{ id, version: 0 }] });
+  expect(rest.statusCode, rest.body).toBe(200);
+  expect(rest.json()).toMatchObject({ currentDate: "2 Ember 7 · 08:00", version: 2 });
+  const places = await Promise.all(["Hill", "Bridge"].map(name =>
+    post(campaignPath + "/entities", { type: "location", name, data: { kind: "landmark" } })));
+  const [origin, destination] = places.map(response => response.json<Entity>());
+  const travel = { activity: "travel", originId: origin!.id, destinationId: destination!.id,
+    version: 2, sessionId, minutes: 1020, clocks: [{ id, version: 0 }] };
+  expect((await post(action, travel)).statusCode).toBe(409);
+  expect((await app.inject(calendar)).json()).toEqual(rest.json());
+  const travelled = await post(action, { ...travel, clocks: [{ id, version: 1 }] });
+  expect(travelled.statusCode, travelled.body).toBe(200);
+  expect(travelled.json()).toMatchObject({ currentDate: "1 Mist 7 · 01:00", version: 3 });
+  expect((await app.inject(clocks)).json()).toMatchObject({ items: [{ id, filled: 2 }] });
+  const session = (await app.inject(sessions + "/" + sessionId)).json();
+  expect(session.log.map((entry: { text: string }) => entry.text)).toEqual([
+    "Descanso largo · 8 horas", "Travel from Hill to Bridge · 17 hours",
+  ]);
+  const last = (await app.inject(world + "/events")).json().items[0];
+  expect(last).toMatchObject({
+    kind: "party_activity", detail: { activity: "travel", minutes: 1020, sessionId },
+  });
+  const undone = await post(world + "/events/" + last.id + "/undo", {});
+  expect(undone.statusCode, undone.body).toBe(200);
+  expect((await app.inject(calendar)).json()).toMatchObject({ currentDate: "2 Ember 7 · 08:00", version: 4 });
+  expect((await app.inject(clocks)).json()).toMatchObject({ items: [{ id, filled: 1 }] });
+  expect((await app.inject(sessions + "/" + sessionId)).json().log).toEqual(session.log.slice(0, 1));
+  expect((await post(world + "/events/" + last.id + "/undo", {})).statusCode).toBe(409);
+});

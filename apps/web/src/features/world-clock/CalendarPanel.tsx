@@ -44,7 +44,7 @@ export function CalendarPanel({ campaignId, compact }: { campaignId: string; com
       <RequestStatus result={result} />
       <MutationError error={mutation.error} reload={refresh} />
       {calendar && <CalendarForms key={calendar.version + ":" + revision} calendar={calendar} busy={mutation.busy} submit={submit} />}
-      <History path={base} revision={revision} />
+      <History path={base} revision={revision} onUndo={refresh} />
     </div>
   </details>;
 }

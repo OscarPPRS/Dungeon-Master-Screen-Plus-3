@@ -1,4 +1,7 @@
+import { discoveries } from "./discoveries.js";
+import { randomUUID } from "node:crypto";
 import { API_BASE, ROUTES, SyncFields } from "@dmsp/shared";
+import type { Statement } from "better-sqlite3";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { recordChange, type Db } from "../../db/db.js";
@@ -16,15 +19,26 @@ const Prep = z.object({
   opposition: Note,
   rewards: Note,
 }).strict();
+const Outcome = z.object({
+  summary: Note.trim().min(1),
+  xp: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  xpNote: Note.default(""),
+  treasure: Note.default(""),
+  consequences: Note.default(""),
+});
 const State = z.object({
   name: z.string().trim().min(1).max(120),
-  status: z.enum(["draft", "ready"]),
+  status: z.enum(["draft", "ready", "played"]),
   prep: Prep,
+  outcome: Outcome.optional(),
+  carry: z.array(z.string()).optional(),
   revealed: z.array(z.object({ id: z.string().max(512), at: z.string().datetime() })).optional(),
   log: z.array(z.object({ id: Id, at: z.string().datetime(), text: Note })).optional(),
 });
-const Create = State.partial({ status: true, prep: true }).extend({ id: Id });
-const Update = State.extend({ version: Version });
+const Create = State.pick({ name: true, prep: true }).partial({ prep: true }).extend({
+  id: Id, status: z.enum(["draft", "ready"]).optional(),
+});
+const Update = State.omit({ carry: true, outcome: true }).extend({ status: z.enum(["draft", "ready"]), version: Version });
 const emptyPrep = {
   characters: "", opening: "", scenes: "", discoveries: "", locations: "", npcs: "", opposition: "", rewards: "",
 } satisfies z.infer<typeof Prep>;
@@ -38,6 +52,7 @@ const DeleteQuery = z.object({ version: z.string().regex(/^\d+$/).transform(Numb
 
 type Summary = SyncFields & { campaignId: string } & Omit<z.infer<typeof State>, "prep">;
 type Row = Omit<Summary, "name" | "status"> & { data: string };
+const updateSession = "UPDATE sessions SET data = ?, version = ?, updated_at = ? WHERE id = ?";
 const columns = "id, campaign_id AS campaignId, created_at AS createdAt, updated_at AS updatedAt, version, deleted_at AS deletedAt";
 
 function hydrate({ data, ...fields }: Row) {
@@ -54,6 +69,26 @@ function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
   return result.data;
 }
 
+export function sessionJournal(db: Db, campaignId: string, id: string) {
+  const row = db.prepare(`SELECT ${columns}, data FROM sessions
+    WHERE campaign_id = ? AND id = ? AND deleted_at IS NULL`).get(campaignId, id) as Row | undefined;
+  if (!row) fail(404, "not_found", "Session not found.");
+  const current = hydrate(row);
+  if (current.status === "played") fail(409, "session_closed", "Session is closed.");
+  const update = db.prepare(updateSession);
+  return {
+    log: current.log ?? [],
+    write: (log: NonNullable<typeof current.log>) => persist(db, update, current, { log }),
+  };
+}
+
+function persist(db: Db, update: Statement<unknown[]>, current: ReturnType<typeof hydrate>, patch: Partial<z.infer<typeof State>>) {
+  const { name, status, prep, revealed, log, outcome, carry } = current;
+  update.run(JSON.stringify({ name, status, prep, revealed, log, outcome, carry, ...patch }),
+    current.version + 1, new Date().toISOString(), current.id);
+  recordChange(db, "sessions", current.id, current.version + 1);
+}
+
 const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
   const path = API_BASE + ROUTES.sessions;
   const campaign = db.prepare("SELECT id FROM campaigns WHERE id = ? AND deleted_at IS NULL");
@@ -63,7 +98,7 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     WHERE campaign_id = ? AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT ?`);
   const insert = db.prepare(`INSERT INTO sessions (id, campaign_id, created_at, updated_at, version, data)
     VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(id) DO NOTHING`);
-  const update = db.prepare("UPDATE sessions SET data = ?, version = ?, updated_at = ? WHERE id = ?");
+  const update = db.prepare(updateSession);
   const remove = db.prepare("UPDATE sessions SET deleted_at = ?, updated_at = ?, version = ? WHERE id = ?");
 
   function requireCampaign(campaignId: string) {
@@ -117,8 +152,60 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     const { version, ...state } = parse(Update, request.body);
     return db.transaction(() => {
       const current = requireVersion(campaignId, id, version);
-      update.run(JSON.stringify({ revealed: current.revealed, log: current.log, ...state }), version + 1, new Date().toISOString(), id);
-      recordChange(db, "sessions", id, version + 1);
+      if (current.status === "played") fail(409, "session_closed", "Session is closed.");
+      persist(db, update, current, state);
+      return requireSession(campaignId, id);
+    }).immediate();
+  });
+
+  app.post(path + "/:id/close", request => {
+    const { campaignId, id } = parse(Params, request.params);
+    const { version, outcome, nextName } = parse(z.object({
+      version: Version, outcome: Outcome, nextName: State.shape.name.default("Next session"),
+    }), request.body);
+    return db.transaction(() => {
+      const current = requireVersion(campaignId, id, version);
+      if (current.status === "played") fail(409, "session_closed", "Session is closed.");
+      const carried = new Set(current.carry);
+      const revealed = new Set(current.revealed?.map(entry => entry.id));
+      const clues = discoveries(current.prep.discoveries).filter(clue => !carried.has(clue.id) && !revealed.has(clue.id));
+      if (clues.length) {
+        const nextId = db.prepare(`SELECT id FROM sessions WHERE campaign_id = ? AND id != ?
+          AND deleted_at IS NULL AND json_extract(data, '$.status') = 'draft'
+          ORDER BY (created_at < ?) ASC, created_at ASC, id ASC LIMIT 1`).pluck().get(campaignId, id, current.createdAt) as string | undefined;
+        const next = nextId ? requireSession(campaignId, nextId) : undefined;
+        const existing = next?.prep.discoveries ?? "";
+        const counts = new Map<string, number>();
+        for (const clue of discoveries(existing)) counts.set(clue.text, (counts.get(clue.text) ?? 0) + 1);
+        const additions = clues.filter(clue => {
+          const count = counts.get(clue.text) ?? 0;
+          counts.set(clue.text, count - 1);
+          return count <= 0;
+        }).map(clue => "- " + clue.text);
+        const prep = { ...(next?.prep ?? emptyPrep), discoveries: [existing, additions.join("\n")].filter(Boolean).join("\n") };
+        parse(Prep, prep);
+        if (next) {
+          if (additions.length) persist(db, update, next, { prep });
+        } else {
+          const draftId = randomUUID();
+          const now = new Date().toISOString();
+          insert.run(draftId, campaignId, now, now, JSON.stringify({ name: nextName, status: "draft", prep }));
+          recordChange(db, "sessions", draftId, 0);
+        }
+        for (const clue of clues) carried.add(clue.id);
+      }
+      persist(db, update, current, { status: "played", outcome, carry: [...carried] });
+      return requireSession(campaignId, id);
+    }).immediate();
+  });
+
+  app.post(path + "/:id/reopen", request => {
+    const { campaignId, id } = parse(Params, request.params);
+    const { version } = parse(z.object({ version: Version }), request.body);
+    return db.transaction(() => {
+      const current = requireVersion(campaignId, id, version);
+      if (current.status !== "played") fail(409, "session_open", "Session is already open.");
+      persist(db, update, current, { status: "ready" });
       return requireSession(campaignId, id);
     }).immediate();
   });
@@ -128,6 +215,7 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     const { version } = parse(DeleteQuery, request.query);
     return db.transaction(() => {
       const current = requireVersion(campaignId, id, version);
+      if (current.status === "played") fail(409, "session_closed", "Session is closed.");
       const now = new Date().toISOString();
       remove.run(now, now, version + 1, id);
       recordChange(db, "sessions", id, version + 1);

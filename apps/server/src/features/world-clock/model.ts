@@ -1,4 +1,4 @@
-﻿import { SyncFields } from "@dmsp/shared";
+﻿import { MapMarker, SyncFields } from "@dmsp/shared";
 import { z } from "zod";
 import { Months } from "./calendar.js";
 
@@ -20,6 +20,11 @@ export const Clock = SyncFields.merge(ClockState).extend({
   entityId: Id,
 });
 
+export const PartyMapMove = z.object({
+  previous: MapMarker.nullable(),
+  destination: MapMarker,
+});
+
 const DateChange = z.object({ before: z.string().nullable(), after: z.string().nullable() });
 const ClockChange = z.object({ before: ClockState.nullable(), after: ClockState.nullable() });
 export const WorldEvent = SyncFields.extend({
@@ -34,6 +39,16 @@ export const WorldEvent = SyncFields.extend({
     detail: DateChange.extend({ previousMonths: Months.nullable(), months: Months.nullable() }),
   }),
   z.object({ kind: z.literal("date_advanced"), detail: DateChange.extend({ days: z.number().int().positive() }) }),
+  z.object({ kind: z.literal("party_activity"), detail: DateChange.extend({
+    activity: z.enum(["travel", "shortRest", "longRest"]), minutes: z.number().int().positive(),
+    sessionId: Id, originId: Id.optional(), destinationId: Id.optional(), pace: z.string().optional(), note: z.string().optional(),
+    undo: z.object({
+      version: Version, date: z.string(), entryId: Id,
+      clocks: z.array(z.object({ id: Id, version: Version })),
+      map: PartyMapMove.optional(),
+    }).optional(),
+  }) }),
+  z.object({ kind: z.literal("party_activity_undone"), detail: DateChange.extend({ activityId: Id }) }),
   z.object({ kind: z.literal("clock_created"), detail: ClockChange }),
   z.object({ kind: z.literal("clock_adjusted"), detail: ClockChange }),
   z.object({ kind: z.literal("clock_archived"), detail: ClockChange }),
