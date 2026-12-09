@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { DiceTray, DiceTrayProvider } from "../features/reference/dice/index.js";
 import { campaignKey } from "../features/world/requests.js";
 import { CampaignScope, scopedLink, useCampaignScope, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
@@ -94,7 +95,7 @@ function CampaignShell({ mode }: { mode: ShellMode }) {
             <Icon name="warning" /> {t("shell.campaignListUnavailable")}
           </span>}
         </div>
-        <main className="shell-main"><Outlet /></main>
+        <main className="shell-main"><DiceTrayProvider><Outlet /><DiceTray /></DiceTrayProvider></main>
         {searchOpen && <Suspense fallback={<span className="shell-search-loading" role="status">{t("world.loading")}</span>}>
           <CommonSearch mode={mode} onClose={() => { setSearchOpen(false); requestAnimationFrame(() => searchButton.current?.focus()); }} />
         </Suspense>}
