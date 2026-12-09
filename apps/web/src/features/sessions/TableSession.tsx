@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
@@ -19,7 +19,7 @@ export function formatLogTime(at: string) {
 
 export function TableSession({ session }: { session: Session }) {
   const { campaignId } = session;
-  const [online] = useState(() => [session]);
+  const online = useMemo(() => [session], [session]);
   const live = useLiveRecords<Session>(campaignId, "sessions", online);
   const current = live.records[session.id] ?? session;
   const populated = steps.filter(step => current.prep[step].trim());

@@ -72,7 +72,7 @@ export function CombatActions({ selected, targetCount, amount, setAmount, half, 
     const expiresOn = duration === "manual" ? undefined : {
       combatantId: source,
       at: duration === "source" ? "end" as const : "start" as const,
-      round: Math.max(1, encounter.round + 1),
+      round: encounter.round === 0 && duration === "round" ? 2 : encounter.round + 1,
     };
     return { ...row, conditions: [...row.conditions, {
       id: freshRecord().id, name: t(`combat.condition.${kind}`), kind, turns: null, expiresOn,
@@ -95,6 +95,7 @@ export function CombatActions({ selected, targetCount, amount, setAmount, half, 
             const hp = Math.min(row.maxHp, points);
             return {
               ...row, hp,
+              ...(hp === 0 && { concentration: undefined }),
               ...(row.kind !== "pc" && row.kind !== "lair" && { defeated: hp === 0 }),
               ...(hp > 0 && { defeated: false, deathSaves: { successes: 0, failures: 0 } }),
             };

@@ -91,7 +91,11 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
       const log = mergeLog(remote, record);
       const remoteWins = remote.updatedAt >= record.updatedAt && !create;
       if (remoteWins && !log.added) return { saved: remote, wrote: false };
-      const recordToSave = { ...(remoteWins ? remote : record), ...(log.entries.length && { log: log.entries }), version: remote.version };
+      const winner = remoteWins ? remote : record;
+      const snapshot = table === "sessions"
+        ? { ...remote, revealed: (winner as LiveRecord & { revealed?: unknown }).revealed }
+        : winner;
+      const recordToSave = { ...snapshot, ...(log.entries.length && { log: log.entries }), version: remote.version };
       return {
         saved: await request<LiveRecord>(path, { method: "PUT", body: JSON.stringify(recordToSave) }),
         wrote: !remoteWins,
