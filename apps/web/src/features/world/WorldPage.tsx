@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign, type Entity, type EntityType, type NameCulture } from "@dmsp/shared";
+import { Chip, EmptyState, PageHeader } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { RequestStatus, typeLabel, typeOrder } from "./controls.js";
 import { EntityEditor } from "./EntityEditor.js";
@@ -22,13 +23,7 @@ export default function WorldPage() {
   }, [fromUrl, campaign]);
 
   return <section className="world-feature">
-    <header className="world-heading">
-      <h1>{t("nav.world")}</h1>
-      <div className="world-context">
-        {campaign?.data && <strong>{campaign.data.name}</strong>}
-        <Link to="/manage/campaigns">{t("campaigns.choose")}</Link>
-      </div>
-    </header>
+    <PageHeader title={t("nav.world")} icon="world" />
     {campaignId ? <RequestStatus result={campaign} /> : <p>{t("world.noCampaign")}</p>}
     {campaign?.data && <CampaignWorld key={campaign.data.id} campaignId={campaign.data.id} />}
   </section>;
@@ -45,6 +40,8 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
   const navigate = useNavigate();
   const [query, setQuery] = useSearchParams();
   const culturesTab = query.get("tab") === "cultures";
+  const selected = useRequest<Entity>(entityId ? entitiesPath(campaignId) + "/" + encodeURIComponent(entityId) : null);
+  const [parent, setParent] = useState<string | null>(null);
   const [creating, setCreating] = useState<EntityType | null>(null);
   const [revision, setRevision] = useState(0);
   const [cultureRevision, setCultureRevision] = useState(0);
@@ -55,6 +52,11 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
   const open = (id?: string) => {
     setCreating(null);
     navigate(worldUrl(campaignId, id));
+  };
+  const start = (type: EntityType, parentId?: string | null) => {
+    const entity = selected?.data;
+    setParent(parentId ?? (entity?.type === "location" ? entity.id : entity?.parentId ?? null));
+    setCreating(type);
   };
   const editorContext = { campaignId, cultures, refreshCultures };
 
@@ -78,26 +80,25 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
       {cultureRequest?.data && <NameCultures campaignId={campaignId} cultures={cultures} refresh={refreshCultures} />}
     </> : <div className="world-columns">
       <WorldDirectory campaignId={campaignId} current={creating ? undefined : entityId} revision={revision}
-        onCreate={setCreating} onNavigate={() => setCreating(null)} />
+        onCreate={creating ? undefined : start} />
       <div className="world-detail">
         {creating ? <>
-          <label className="world-field world-panel">{t("world.type")}
-            <select value={creating} onChange={event => setCreating(event.target.value as EntityType)}>
-              {typeOrder.map(option => <option key={option} value={option}>{typeLabel(option)}</option>)}
-            </select>
-          </label>
-          <EntityEditor key={creating} {...editorContext} type={creating}
+          <EntityEditor {...editorContext} type={creating} parentId={parent}
+            typePicker={<div className="world-type-strip" role="group" aria-label={t("world.type")}>
+              {typeOrder.map(type => <Chip key={type} entity={type} selected={type === creating}
+                onClick={() => setCreating(type)}>{typeLabel(type)}</Chip>)}
+            </div>}
             onSave={entity => { refresh(); open(entity.id); }} onCancel={() => setCreating(null)} />
         </> : entityId ? <ManageEntry key={entityId} {...editorContext} entityId={entityId} revision={revision}
-          readerCultures={cultureRequest?.data} refresh={refresh} onDelete={() => { refresh(); open(); }} />
-          : <p className="world-panel world-muted">{t("world.selectEntity")}</p>}
+          onAddHere={id => start("location", id)} readerCultures={cultureRequest?.data} refresh={refresh} onDelete={() => { refresh(); open(); }} />
+          : <EmptyState icon="world" title={t("world.selectEntity")} />}
       </div>
     </div>}
   </>;
 }
 
-function ManageEntry({ entityId, revision, readerCultures, refresh, onDelete, ...editor }: EntryEditorContext & {
-  entityId: string; revision: number; readerCultures?: NameCulture[]; refresh: () => void; onDelete: () => void;
+function ManageEntry({ entityId, revision, readerCultures, refresh, onDelete, onAddHere, ...editor }: EntryEditorContext & {
+  entityId: string; revision: number; readerCultures?: NameCulture[]; onAddHere: (id: string) => void; refresh: () => void; onDelete: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const record = useRequest<Entity>(entitiesPath(editor.campaignId) + "/" + encodeURIComponent(entityId), revision);
@@ -105,6 +106,6 @@ function ManageEntry({ entityId, revision, readerCultures, refresh, onDelete, ..
   const entity = record.data;
   if (editing) return <EntityEditor key={entity.version} {...editor} type={entity.type} record={entity}
     onSave={() => { setEditing(false); refresh(); }} onCancel={() => setEditing(false)} onDelete={onDelete} reload={refresh} />;
-  return <WorldEntry entity={entity} revision={revision} cultures={readerCultures}
+  return <WorldEntry entity={entity} onAddHere={() => onAddHere(entity.id)} revision={revision} cultures={readerCultures}
     action={<button className="world-primary" type="button" onClick={() => setEditing(true)}>{t("world.reader.edit")}</button>} />;
 }

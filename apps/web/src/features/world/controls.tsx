@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { EntityType } from "@dmsp/shared";
 import { t, type MessageKey } from "../../core/i18n.js";
+import { EmptyState, Skeleton } from "../../core/ui/index.js";
 import { conflict, errorText } from "./requests.js";
 
 export const typeOrder: EntityType[] = ["location", "npc", "faction", "shop", "item", "monster", "threat", "pc", "document"];
@@ -10,9 +11,9 @@ export const fieldLabel = (name: string) => t(`world.field.${name}` as MessageKe
 export const optionLabel = (name: string) => t(`world.option.${name}` as MessageKey);
 
 export function RequestStatus({ result, empty }: { result?: { error?: string }; empty?: boolean }) {
-  if (!result) return <p role="status">{t("world.loading")}</p>;
+  if (!result) return <div role="status" aria-label={t("world.loading")}><Skeleton /></div>;
   if (result.error) return <p role="alert">{result.error}</p>;
-  return empty ? <p className="world-muted">{t("world.empty")}</p> : null;
+  return empty ? <EmptyState icon="compass" title={t("world.empty")} /> : null;
 }
 
 export function useMutation() {

@@ -1,4 +1,5 @@
 ﻿import { useState, type FormEvent, type ReactNode } from "react";
+import { Badge, Button, useConfirm } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { save, useRequest } from "../world/requests.js";
@@ -15,7 +16,7 @@ type CalendarAction =
 
 const firstDay = { year: 1, month: 1, day: 1 };
 
-export function CalendarPanel({ campaignId }: { campaignId: string }) {
+export function CalendarPanel({ campaignId, compact }: { campaignId: string; compact?: boolean }) {
   const base = worldClockPath(campaignId);
   const path = base + "/calendar";
   const [revision, setRevision] = useState(0);
@@ -32,9 +33,14 @@ export function CalendarPanel({ campaignId }: { campaignId: string }) {
     });
   }
 
-  return <details className="world-panel">
-    <summary>{t("clock.calendar")}{" · "}{calendar?.currentDate ?? t("clock.noDate")}</summary>
-    <div className="world-stack">
+  return <details className={compact ? "world-calendar-compact" : "world-panel"}>
+    <summary><Badge icon="sessions">{calendar?.currentDate ?? t("clock.noDate")}</Badge></summary>
+    <div className={compact ? "world-stack world-panel world-calendar-popover" : "world-stack"}>
+      {calendar?.months && <div className="world-row">
+        {[1, 7].map(days => <Button key={days} disabled={mutation.busy}
+          aria-label={t("clock.advance") + " " + days + " " + t("clock.days")}
+          onClick={() => submit({ action: "advance", days })}>+{days}</Button>)}
+      </div>}
       <RequestStatus result={result} />
       <MutationError error={mutation.error} reload={refresh} />
       {calendar && <CalendarForms key={calendar.version + ":" + revision} calendar={calendar} busy={mutation.busy} submit={submit} />}
@@ -46,6 +52,7 @@ export function CalendarPanel({ campaignId }: { campaignId: string }) {
 function CalendarForms({ calendar, busy, submit }: {
   calendar: Calendar; busy: boolean; submit: (action: CalendarAction) => void;
 }) {
+  const [dialog, confirm] = useConfirm();
   const [configure, setConfigure] = useState(false);
   const [freeDate, setFreeDate] = useState(calendar.currentDate ?? "");
   const [days, setDays] = useState(1);
@@ -55,6 +62,7 @@ function CalendarForms({ calendar, busy, submit }: {
     cancel={() => setConfigure(false)} saveCalendar={(months, date) => submit({ action: "configure", months, date })} />;
 
   return <>
+    {dialog}
     {calendar.months ? <>
       <form className="world-row" onSubmit={submitForm(() => submit({ action: "advance", days }))}>
         <NumberField label={t("clock.days")} value={days} change={setDays} max={1000000} />
@@ -73,8 +81,8 @@ function CalendarForms({ calendar, busy, submit }: {
       <button type="button" disabled={busy} onClick={() => setConfigure(true)}>
         {t(calendar.months ? "clock.editCalendar" : "clock.useCalendar")}
       </button>
-      {calendar.months && <button type="button" disabled={busy} onClick={() => {
-        if (window.confirm(t("clock.switchFree"))) submit({ action: "free_date", date: calendar.currentDate ?? "" });
+      {calendar.months && <button type="button" disabled={busy} onClick={async () => {
+        if (await confirm({ title: t("clock.switchFree"), tone: "danger" })) submit({ action: "free_date", date: calendar.currentDate ?? "" });
       }}>{t("clock.useFree")}</button>}
     </div>
   </>;
