@@ -367,10 +367,11 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
           targetNames={ordered.filter(row => targets.includes(row.id)).map(row => row.name)}
           changeHp={delta => void changeHp(targets.length ? targets : [selected.id], delta)}
           clear={() => setTargets([])}
-          update={change => void apply(before => ({
+          update={(change, message) => void apply(before => ({
             ...before, combatants: before.combatants.map(row =>
               (targets.length ? targets.includes(row.id) : row.id === selected.id) ? change(row, before) : row),
-          }))} />}
+          }), message && (targets.length ? ordered.filter(row => targets.includes(row.id)).map(row => row.name).join(", ")
+            : selected.name) + " · " + message)} />}
         <CombatantCard key={selected.id} row={selected} active={selected.id === active?.id}
           editable={!encounter.finished} running={running} update={change => editRow(selected.id, change)}
           remove={() => void apply(before => removeCombatant(before, selected.id),

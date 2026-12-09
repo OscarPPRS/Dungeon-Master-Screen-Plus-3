@@ -58,7 +58,7 @@ export function NumberPad({ value, setValue, signed = false, max = 999999, label
 export function CombatActions({ selected, targetNames, amount, setAmount, half, setHalf, changeHp, clear, update }: {
   selected: Combatant; targetNames: string[]; amount: string; setAmount: (value: string) => void;
   half: boolean; setHalf: (value: boolean) => void; changeHp: (delta: number) => void; clear: () => void;
-  update: (change: RowChange) => void;
+  update: (change: RowChange, message?: string) => void;
 }) {
   const [sheet, setSheet] = useState<"conditions">();
   const [duration, setDuration] = useState<ConditionDuration>("round");
@@ -90,8 +90,8 @@ export function CombatActions({ selected, targetNames, amount, setAmount, half, 
       <Chip selected={half} onClick={() => setHalf(!half)}>{t("combat.half")}</Chip>
     </div>
     <div className="combat-actions-more">
-      <Button disabled={invalid} onClick={() => { update(row => setHp(row, points)); done(); }}>{t("combat.setHp")}</Button>
-      <Button disabled={invalid} onClick={() => { update(row => ({ ...row, tempHp: points })); done(); }}>{t("combat.tempHp")}</Button>
+      <Button disabled={invalid} onClick={() => { update(row => setHp(row, points), t("combat.setHp") + " " + points); done(); }}>{t("combat.setHp")}</Button>
+      <Button disabled={invalid} onClick={() => { update(row => ({ ...row, tempHp: points }), t("combat.tempHp") + " " + points); done(); }}>{t("combat.tempHp")}</Button>
       <Button icon="warning" onClick={() => setSheet("conditions")}>{t("combat.conditions")}</Button>
     </div>
     {sheet === "conditions" && <CombatSheet title={t("combat.conditions")} close={() => setSheet(undefined)}>
@@ -102,10 +102,10 @@ export function CombatActions({ selected, targetNames, amount, setAmount, half, 
       <div className="combat-condition-grid">
         {conditions.map(kind => <Chip key={kind} icon={conditionIcons[kind]}
           selected={!targetCount && selected.conditions.some(effect => effect.kind === kind)}
-          onClick={() => update((row, state) => toggleCondition(row, state, kind))}>{t(`combat.condition.${kind}`)}</Chip>)}
+          onClick={() => update((row, state) => toggleCondition(row, state, kind), t(`combat.condition.${kind}`))}>{t(`combat.condition.${kind}`)}</Chip>)}
         <Chip icon="flame" selected={!targetCount && !!selected.concentration} onClick={() => update(row => ({
           ...row, concentration: row.concentration ? undefined : { spell: t("combat.concentrating") },
-        }))}>{t("combat.concentrating")}</Chip>
+        }), t("combat.concentrating"))}>{t("combat.concentrating")}</Chip>
       </div>
     </CombatSheet>}
   </section>;
