@@ -172,6 +172,34 @@ const mapRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
         fail(400, "invalid_reference", "Select another available map from this campaign.");
       }
     });
+  const visibleGroups = db.prepare(`SELECT * FROM map_markers
+    WHERE campaign_id = ? AND map_id = ? AND kind = 'party' AND hidden = 0 AND deleted_at IS NULL
+      AND (map_version_id IS NULL OR map_version_id = ?)`);
+  const Regroup = z.object({
+    keep: Id,
+    mapVersionId: Id,
+    groups: z.array(z.object({ id: Id, version: z.number().int().nonnegative() })).min(2),
+  });
+  const regroup = db.transaction((campaignId: string, mapId: string, body: z.infer<typeof Regroup>) => {
+    requireCampaign(db, campaignId);
+    if (!liveMap(db, campaignId, mapId) || !db.prepare(
+      "SELECT 1 FROM map_versions WHERE campaign_id = ? AND map_id = ? AND id = ? AND deleted_at IS NULL",
+    ).get(campaignId, mapId, body.mapVersionId)) fail(404, "not_found", "Map version not found.");
+    const groups = visibleGroups.all(campaignId, mapId, body.mapVersionId) as Row[];
+    const expected = new Map(body.groups.map(group => [group.id, group.version]));
+    if (expected.size !== groups.length || !expected.has(body.keep) ||
+        groups.some(group => expected.get(group.id) !== group.version)) {
+      fail(409, "version_conflict", "The party markers have changed.");
+    }
+    const now = new Date().toISOString();
+    const removed = groups.filter(group => group.id !== body.keep);
+    for (const group of removed) deleteRecord(db, "map_markers", group, now);
+    return { removed: removed.map(group => group.id) };
+  });
+  app.post(path + "/:mapId/markers/regroup", async req => {
+    const { campaignId, mapId } = parse(Params.extend({ mapId: Id }), req.params);
+    return regroup(campaignId, mapId, parse(Regroup, req.body));
+  });
   app.get(path + "/:mapId/markers/:id/entity", async req => {
     const { campaignId, mapId, id } = parse(Params, req.params);
     requireCampaign(db, campaignId);

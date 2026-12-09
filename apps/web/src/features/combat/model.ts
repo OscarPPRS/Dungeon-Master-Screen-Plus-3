@@ -103,7 +103,12 @@ export function addCombatant(encounter: Encounter, row: Combatant): Encounter {
   };
 }
 
+export function tracksHp(row: Combatant) {
+  return row.kind !== "pc" || row.maxHp > 0;
+}
+
 export function adjustHp(row: Combatant, delta: number): Combatant {
+  if (!tracksHp(row)) return row;
   const damage = Math.max(0, -delta);
   const absorbed = Math.min(row.tempHp ?? 0, damage);
   const hp = Math.max(0, Math.min(row.maxHp, row.hp + delta + absorbed));
@@ -111,7 +116,7 @@ export function adjustHp(row: Combatant, delta: number): Combatant {
     ...row,
     hp,
     ...(row.tempHp !== undefined && { tempHp: row.tempHp - absorbed }),
-    ...(hp > 0 && delta > 0 && { defeated: false, deathSaves: { successes: 0, failures: 0 } }),
+    ...(hp > 0 && delta > 0 && { defeated: false, ...(row.deathSaves && { deathSaves: { successes: 0, failures: 0 } }) }),
     ...(hp === 0 && row.kind !== "pc" && row.kind !== "lair" && { defeated: true }),
     ...(row.concentration && damage > 0 && {
       concentration: hp === 0 ? undefined : { ...row.concentration, dc: Math.max(row.concentration.dc ?? 0, concentrationDc(damage)) },
@@ -141,7 +146,7 @@ export function setHp(row: Combatant, points: number): Combatant {
     ...row, hp,
     ...(hp === 0 && { concentration: undefined }),
     ...(row.kind !== "pc" && row.kind !== "lair" && { defeated: hp === 0 }),
-    ...(hp > 0 && { defeated: false, deathSaves: { successes: 0, failures: 0 } }),
+    ...(hp > 0 && { defeated: false, ...(row.deathSaves && { deathSaves: { successes: 0, failures: 0 } }) }),
   };
 }
 
@@ -153,11 +158,10 @@ export function applyHp(encounter: Encounter, ids: readonly string[], delta: num
   return { ...encounter, combatants: encounter.combatants.map(row => ids.includes(row.id) ? adjustHp(row, delta) : row) };
 }
 
-export function combatSummary(encounter: Encounter) {
+export function combatSummary(encounter: Encounter, activePcCount: number) {
   const defeated = encounter.combatants.filter(row => row.kind !== "pc" && row.kind !== "lair" && isDefeated(row));
   const xp = defeated.reduce((sum, row) => sum + (row.xp ?? 0), 0);
-  const pcs = encounter.combatants.filter(row => row.kind === "pc").length;
-  return { defeated, xp, perPc: pcs ? Math.floor(xp / pcs) : 0, rounds: encounter.round };
+  return { defeated, xp, perPc: activePcCount ? Math.floor(xp / activePcCount) : undefined, rounds: encounter.round };
 
 }
 

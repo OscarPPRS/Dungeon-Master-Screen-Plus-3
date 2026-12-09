@@ -156,6 +156,9 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
   const [draftPosition, setDraftPosition] = useState<Pick<MapMarker, "x" | "y">>();
   const [file, setFile] = useState<File>();
   const [thumbnail, setThumbnail] = useState("");
+  const [partyMode, setPartyMode] = useState<"move" | "split">();
+  const [partyId, setPartyId] = useState("");
+  const [partyLabel, setPartyLabel] = useState("");
   const [partyTarget, setPartyTarget] = useState<Pick<MapMarker, "x" | "y">>();
   const [draftEntity, setDraftEntity] = useState("");
   const [draftLabel, setDraftLabel] = useState("");
@@ -175,17 +178,18 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
-    if (!placing && !drawer && !partyTarget) return;
+    if (!placing && !drawer && !partyTarget && !partyMode) return;
     function cancel(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       setDrawer(undefined);
       setDraftPosition(undefined);
       setPartyTarget(undefined);
+      setPartyMode(undefined);
       setPlacing(false);
     }
     window.addEventListener("keydown", cancel);
     return () => window.removeEventListener("keydown", cancel);
-  }, [placing, drawer, partyTarget]);
+  }, [placing, drawer, partyTarget, partyMode]);
 
   const entitySearch = useRequest<Entity[]>(draftPosition
     ? entitiesPath(campaignId) + "?" + new URLSearchParams({ q: draftEntity.trim() }) : null, 0, true, 120);
@@ -363,12 +367,58 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
   const visible = markers.filter(marker => (marker.mapVersionId == null || marker.mapVersionId === versionId) &&
     (!table || !marker.hidden));
   const largeImage = version && Math.max(version.width, version.height) > 4096;
-  const party = visible.find(marker => marker.kind === "party");
+  const groups = visible.filter(marker => marker.kind === "party")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const party = groups.find(marker => marker.id === partyId) ?? groups[0];
+
+  function placeParty(position: Pick<MapMarker, "x" | "y">) {
+    if (busy) return;
+    if (party && partyMode !== "split") {
+      moveMarker(party, position);
+    } else {
+      const base = t("map.kind.party");
+      let label = base;
+      for (let index = 2; markers.some(marker => marker.kind === "party" && marker.label === label); index++) {
+        label = `${base} ${index}`;
+      }
+      void run(async () => {
+        const marker = await save<MapMarker>(markersPath, "POST", {
+          ...freshRecord(), ...position, campaignId, mapId: map.id, kind: "party",
+          mapVersionId: null, entityId: null, childMapId: null, icon: "", hidden: false,
+          label: partyLabel.trim() || label,
+        });
+        setMarkers(previous => [...previous, marker]);
+        setPartyId(marker.id);
+        setPartyLabel("");
+      });
+    }
+    setPartyTarget(undefined);
+    setPartyMode(undefined);
+  }
+
+  async function regroup() {
+    if (!party || groups.length < 2 || !version) return;
+    if (!await confirm({ title: t("map.regroup"), message: t("map.regroupConfirm").replace("{name}", nameOf(party)) })) return;
+    void run(async () => {
+      const { removed } = await api<{ removed: string[] }>(markersPath + "/regroup", {
+        method: "POST",
+        body: JSON.stringify({
+          keep: party.id, mapVersionId: version.id,
+          groups: groups.map(({ id, version }) => ({ id, version })),
+        }),
+      });
+      setMarkers(previous => previous.filter(marker => !removed.includes(marker.id)));
+      setPartyId(party.id);
+      setPartyMode(undefined);
+      setPartyTarget(undefined);
+    });
+  }
   const nameOf = (marker: MapMarker) => markerName(marker, entities.get(marker.entityId ?? "")?.name);
   function chooseVersion(id: string) {
     setVersionId(id);
     setImageError(false);
     setDraftPosition(undefined);
+    setPartyMode(undefined);
     setPartyTarget(undefined);
     closeMarker();
   }
@@ -377,10 +427,10 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
     {confirmDialog}
     <div ref={canvasArea} className="atlas-map" tabIndex={-1}>
       {version && <MapCanvas imageUrl={API_BASE + assets + "/" + version.assetId} version={version}
-        markers={markers} table={table} placing={placing} moving={moving} busy={busy} add={addMarker}
+        markers={markers} table={table} placing={placing || Boolean(partyMode)} moving={moving} busy={busy} add={table ? placeParty : addMarker}
         entities={entities} viewKey={viewKey} move={moveMarker} select={select} target={target}
         places={() => setDrawer(drawer === "places" ? undefined : "places")}
-        partyTarget={position => { if (party) setPartyTarget(position); }}
+        partyTarget={position => { if (!partyMode) setPartyTarget(position); }}
         selectedId={selected?.id} draft={draftPosition} imageError={() => setImageError(true)} />}
       <div className="atlas-tools atlas-surface">
         {switcher}
@@ -391,6 +441,22 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
         {version && versions.length > 4 && <select aria-label={t("map.version")} value={versionId} disabled={busy} onChange={event => chooseVersion(event.target.value)}>
           {versions.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
         </select>}
+        {table && version && <>
+          {groups.length > 1 && <select aria-label={t("map.kind.party")} value={party?.id} disabled={busy}
+            onChange={event => setPartyId(event.target.value)}>
+            {groups.map(marker => <option key={marker.id} value={marker.id}>{nameOf(marker)}</option>)}
+          </select>}
+          <Button icon="users" disabled={busy} aria-pressed={partyMode === "move"} onClick={() => {
+            setPartyMode(partyMode === "move" ? undefined : "move");
+            setPartyTarget(undefined);
+            setPartyLabel("");
+          }}>{t("map.moveParty")}</Button>
+          {party && <Button disabled={busy} aria-pressed={partyMode === "split"} onClick={() => {
+            setPartyMode(partyMode === "split" ? undefined : "split");
+            setPartyTarget(undefined);
+          }}>{t("map.splitParty")}</Button>}
+          {groups.length > 1 && <Button disabled={busy} onClick={() => void regroup()}>{t("map.regroup")}</Button>}
+        </>}
         {!table && <IconButton icon="settings" label={t("map.manage")} aria-expanded={drawer === "manage"}
           onClick={() => setDrawer(drawer === "manage" ? undefined : "manage")} />}
         {!table && version && <IconButton icon="pin" label={t("map.addMarker")} disabled={busy} pressed={placing}
@@ -398,7 +464,7 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
         {!table && version && <IconButton icon="drag-handle" label={t("map.movePins")} pressed={moving}
           onClick={() => { setMoving(!moving); setPlacing(false); setDraftPosition(undefined); }} />}
       </div>
-      {(error || imageError || !version || placing || partyTarget || largeImage) && <div className="atlas-status atlas-surface">
+      {(error || imageError || !version || placing || partyMode || partyTarget || largeImage) && <div className="atlas-status atlas-surface">
         {error && <EmptyState compact title={error} icon="warning" action={!version && <Button onClick={() => {
           setLoading(true);
           setError("");
@@ -410,10 +476,13 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
           action={!table && <Button onClick={() => setDrawer("manage")}>{t("map.upload")}</Button>} />}
         {largeImage && !placing && <p role="status">{t("map.largeImage")}</p>}
         {placing && <p role="status">{t("map.placeMarker")}</p>}
-        {partyTarget && party && <Button icon="users" disabled={busy} onClick={() => {
-          moveMarker(party, partyTarget);
-          setPartyTarget(undefined);
-        }}>{t("map.movePartyHere")}</Button>}
+        {partyMode && <p role="status">{t("map.placeParty")}</p>}
+        {partyMode === "split" && <label>{t("map.partyName")}
+          <input value={partyLabel} maxLength={120} onChange={event => setPartyLabel(event.target.value)} />
+        </label>}
+        {partyTarget && <Button icon="users" disabled={busy} onClick={() => placeParty(partyTarget)}>
+          {t("map.movePartyHere")}
+        </Button>}
       </div>}
       {drawer && <aside className="atlas-drawer atlas-surface anim-slide-end" aria-label={t(drawer === "manage" ? "map.manage" : "map.places")}>
         <header><h2>{t(drawer === "manage" ? "map.manage" : "map.places")}</h2>

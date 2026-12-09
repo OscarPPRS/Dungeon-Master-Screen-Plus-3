@@ -39,6 +39,8 @@ export const campaignPreparation: TableDataPreparation = {
         const live = await openLiveStore(campaignId);
         try {
           await live.flush();
+          const { prepareBookCache } = await import("../features/reference/book-cache.js");
+          await prepareBookCache(await sync.read());
         } finally {
           live.close();
         }

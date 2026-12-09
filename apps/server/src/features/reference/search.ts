@@ -1,7 +1,9 @@
+import { referenceAlias } from "@dmsp/data-5e/aliases";
 import type { BookDb } from "@dmsp/data-5e";
 import type { BookKind, BookRecord } from "@dmsp/shared";
 
 type Summary = Pick<BookRecord, "ref" | "kind" | "name" | "source" | "facets">;
+type SearchItem = Summary & { alternatives?: Summary[]; alias?: string; heading?: string };
 type Row = Omit<Summary, "facets"> & { facets: string };
 
 const kindRank = `CASE r.kind
@@ -15,6 +17,15 @@ export function referenceSearch(db: BookDb) {
   const browse = db.prepare(`
     SELECT ${columns} FROM records r WHERE ${filter}
     ORDER BY r.name COLLATE NOCASE, r.ref LIMIT @limit OFFSET @offset
+  `);
+  const aliasRecords = db.prepare(`
+    SELECT ${columns} FROM records r
+    WHERE r.name = @name COLLATE NOCASE AND r.kind = @kind
+      AND (@heading IS NULL OR EXISTS (
+        SELECT 1 FROM json_tree(r.raw, '$.entries') entry
+        WHERE entry.key = 'name' AND entry.value = @heading COLLATE NOCASE
+      ))
+    ORDER BY upper(r.source) IN ('PHB', 'MM', 'DMG') DESC, r.ref
   `);
   const ranked = `
     SELECT ${columns}, lower(trim(r.name)) AS group_name,
@@ -45,7 +56,16 @@ export function referenceSearch(db: BookDb) {
   const decode = ({ facets, ref, kind, name, source }: Row): Summary =>
     ({ ref, kind, name, source, facets: JSON.parse(facets) });
 
-  return (query: string, kinds: BookKind[], limit: number, preferredRef: string | null, offset = 0, grouped = false): Array<Summary & { alternatives?: Summary[] }> => {
+  return (query: string, kinds: BookKind[], limit: number, preferredRef: string | null, offset = 0, grouped = false): SearchItem[] => {
+    const alias = referenceAlias(query, kinds);
+    if (alias) {
+      const rows = (aliasRecords.all({ name: alias.english, kind: alias.kind, heading: alias.heading ?? null }) as Row[])
+        .map(row => ({ ...decode(row), alias: alias.spanish, heading: alias.heading }));
+      if (rows.length) {
+        if (grouped) return offset ? [] : [{ ...rows[0]!, alternatives: rows.slice(1) }];
+        return rows.slice(offset, offset + limit);
+      }
+    }
     const args = { kinds: kinds.length ? JSON.stringify(kinds) : null, limit, offset };
     const tokens = query.match(/[\p{L}\p{N}\p{M}]+/gu);
     if (query && !tokens) return [];

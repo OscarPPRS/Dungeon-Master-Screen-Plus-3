@@ -63,7 +63,7 @@ test("prepared session opens in Table and survives reload with the device offlin
   await page.getByRole("button", { name: "Prepare Table app" }).tap();
   await expect(page.getByText("App files verified. Table routes can open offline.")).toBeVisible();
   await page.getByRole("button", { name: "Prepare selected campaign and session" }).tap();
-  await expect(page.getByText("Notes for this selection are saved on this device.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Notes are saved on this device.", { exact: false })).toBeVisible();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await context.setOffline(true);
   await page.reload();
@@ -117,3 +117,57 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 750, height: 1200
     await expect.poll(async () => (await send<Encounter>(detailPath)).combatants[0]?.hp).toBe(11);
   });
 }
+test("Table reference opens prepared creatures and searches recent records and Spanish aliases offline", async ({ page, request, context }, info) => {
+  const send = api(request);
+  const campaign = await send<Campaign>("/campaigns", "POST", { name: "Offline reference test" }, 201);
+  await send<Encounter>(`/campaigns/${campaign.id}/combats`, "POST", {
+    id: randomUUID(), name: "Demo encounter", combatants: [{
+      id: randomUUID(), name: "Hobgoblin", initiative: 9, hp: 11, maxHp: 11, ref: "creature/hobgoblin|mm",
+    }],
+  }, 201);
+  await send(`/campaigns/${campaign.id}/sessions`, "POST", {
+    id: randomUUID(), name: "Demo session", prep: {
+      characters: "", opening: "", scenes: "", discoveries: "", locations: "",
+      npcs: "", opposition: "@[Goblin](5e:creature/goblin|mm)", rewards: "",
+    },
+  }, 201);
+  const reference = "/table/reference?";
+  await page.goto(reference + new URLSearchParams({ ref: "spell/fire-bolt|phb", campaign: campaign.id }));
+  await expect(page.getByRole("heading", { name: "Fire Bolt" })).toBeVisible();
+
+  await page.getByLabel("Offline preparation · Server connected").tap();
+  await page.getByRole("button", { name: "Prepare Table app" }).tap();
+  await expect(page.getByText("App files verified. Table routes can open offline.")).toBeVisible();
+  await page.getByRole("button", { name: "Prepare selected campaign", exact: true }).tap();
+  await expect(page.getByText(/Notes are saved on this device/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.getByRole("combobox", { name: "Language" }).selectOption("es");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await page.goto(reference + new URLSearchParams({ campaign: campaign.id }));
+  await expect(page.getByText(/Fichas \(4\).*Criaturas \(2\).*Estados \(1\)/)).toBeVisible();
+  const bytes = await page.evaluate(async () => {
+    const cache = await caches.open("dmsp-book-v1");
+    return (await Promise.all((await cache.keys()).map(async key =>
+      (await (await cache.match(key))!.arrayBuffer()).byteLength))).reduce((sum, size) => sum + size, 0);
+  });
+  info.annotations.push({ type: "book-cache-size", description: `${bytes} bytes` });
+  expect(bytes).toBeLessThan(16 * 1024 * 1024);
+
+  await context.setOffline(true);
+  await page.goto(reference + new URLSearchParams({ ref: "creature/hobgoblin|mm", campaign: campaign.id }));
+  await expect(page.getByRole("heading", { name: "Hobgoblin" })).toBeVisible();
+  await expect(page.getByText("Disponible sin conexión", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText("Longsword", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: /Volver/ }).tap();
+
+  const search = page.getByRole("searchbox", { name: "Buscar en los libros" });
+  await search.fill("derribado");
+  await expect(page.getByRole("button", { name: /Prone.*Derribado/ })).toBeVisible();
+  await search.fill("trasgo");
+  await page.getByRole("button", { name: /Goblin.*Trasgo/ }).tap();
+  await expect(page.getByRole("heading", { name: "Goblin" })).toBeVisible();
+  await page.getByRole("button", { name: /Volver/ }).tap();
+  await search.fill("fire bolt");
+  await page.getByRole("button", { name: /Fire Bolt/ }).tap();
+  await expect(page.getByRole("heading", { name: "Fire Bolt" })).toBeVisible();
+});

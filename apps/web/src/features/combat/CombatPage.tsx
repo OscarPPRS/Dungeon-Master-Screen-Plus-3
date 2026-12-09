@@ -9,7 +9,7 @@ import { freshRecord } from "../map/requests.js";
 import { campaignKey, entitiesPath, useRequest } from "../world/requests.js";
 import { CombatantCard, CombatHp, CombatInitiative, CombatPortrait } from "./CombatantCard.js";
 import { CreaturePicker } from "./CreaturePicker.js";
-import { addCombatant, applyHp, initiativeOrder, isDefeated, nextTurn, removeCombatant, rollInitiative, type Combatant, type Encounter } from "./model.js";
+import { addCombatant, applyHp, initiativeOrder, isDefeated, nextTurn, removeCombatant, rollInitiative, tracksHp, type Combatant, type Encounter } from "./model.js";
 import { CombatActions, CombatSheet, PartyInitiative, conditionIcon, conditionLabel } from "./CombatActions.js";
 import { CombatSummary, formatLogTime } from "./CombatSummary.js";
 import "./combat.css";
@@ -119,8 +119,9 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
   const [sheet, setSheet] = useState<"party" | "menu">();
   const saved = useSavedCampaign(encounter.campaignId);
   const partyRequest = useRequest<Entity[]>(entitiesPath(encounter.campaignId), 0, true);
-  const party = (partyRequest?.data ?? Object.values(saved?.records ?? {}).filter(item => item.table === "entities")
-    .map(item => item.record as unknown as Entity)).filter((row): row is EntityOf<"pc"> => row.type === "pc" && row.deletedAt === null && row.data.active);
+  const campaignPcs = (partyRequest?.data ?? Object.values(saved?.records ?? {}).filter(item => item.table === "entities")
+    .map(item => item.record as unknown as Entity)).filter((row): row is EntityOf<"pc"> => row.type === "pc" && row.deletedAt === null);
+  const party = campaignPcs.filter(row => row.data.active);
   const press = useRef<{ timer: number; x: number; y: number; fired: boolean }>();
   const roster = useRef<HTMLOListElement>(null);
   const [selection, setSelection] = useState<string>();
@@ -206,8 +207,10 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
   }
 
   function changeHp(ids: string[], delta: number) {
-    const names = latest().combatants.filter(row => ids.includes(row.id)).map(row => row.name).join(", ");
-    return apply(before => applyHp(before, ids, delta),
+    const targets = latest().combatants.filter(row => ids.includes(row.id) && tracksHp(row));
+    if (!targets.length) return Promise.resolve(false);
+    const names = targets.map(row => row.name).join(", ");
+    return apply(before => applyHp(before, targets.map(row => row.id), delta),
       names + " · " + (delta < 0 ? "−" : "+") + Math.abs(delta) + " " + t("combat.hp"));
   }
 
@@ -284,7 +287,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
         {encounterTools}
       </div>
       {rosterTools}
-      {!encounter.finished && <AddCombatants encounter={encounter} apply={apply} />}
+      {!encounter.finished && <AddCombatants encounter={encounter} campaignPcs={campaignPcs} apply={apply} />}
     </>}
     {sheet === "menu" && <CombatSheet title={t("combat.menu")} close={() => setSheet(undefined)}>
       <div className="combat-menu">
@@ -292,7 +295,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
         {rosterTools}
         <details>
           <summary>{t("combat.add")}</summary>
-          <AddCombatants encounter={encounter} apply={apply} />
+          <AddCombatants encounter={encounter} campaignPcs={campaignPcs} apply={apply} />
         </details>
         <details>
           <summary>{t("combat.encounter")}</summary>
@@ -356,7 +359,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
               label={t("combat.target") + " " + row.name} aria-pressed={targeted} onClick={() => toggleTarget(row.id)} />}
             {!encounter.finished && isDefeated(row) && <Button onClick={() =>
               void editRow(row.id, current => ({ ...current, defeated: false, hp: Math.max(current.hp, Math.min(1, current.maxHp)),
-                deathSaves: { successes: 0, failures: 0 } }))}>{t("combat.restore")}</Button>}
+                ...(current.deathSaves && { deathSaves: { successes: 0, failures: 0 } }) }))}>{t("combat.restore")}</Button>}
           </li>;
         })}
       </ol>
@@ -378,7 +381,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
             t("combat.removed").replace("{name}", selected.name))} />
       </aside>}
     </div>}
-    {encounter.finished && <CombatSummary encounter={encounter} />}
+    {encounter.finished && <CombatSummary encounter={encounter} activePcCount={party.length} />}
     {!!encounter.log?.length && <details className="combat-log">
       <summary>{t("combat.log")}</summary>
       <ol>{[...encounter.log].reverse().map((entry, index) => <li key={entry.id ?? index}>
@@ -387,13 +390,18 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
   </div>;
 }
 
-function AddCombatants({ encounter, apply }: {
+function AddCombatants({ encounter, campaignPcs, apply }: {
   encounter: Encounter;
+  campaignPcs: EntityOf<"pc">[];
   apply: (change: (before: Encounter) => Encounter, message?: string) => Promise<boolean>;
 }) {
   const [name, setName] = useState("");
   const [initiative, setInitiative] = useState("0");
   const [hp, setHp] = useState("");
+  const [isPc, setIsPc] = useState(false);
+  const [pcId, setPcId] = useState("");
+  const [ac, setAc] = useState("");
+  const availablePcs = campaignPcs.filter(pc => !encounter.combatants.some(row => row.id === pc.id));
   const [ref, setRef] = useState<string>();
   const [quantity, setQuantity] = useState(1);
   const [stats, setStats] = useState<Pick<Combatant, "dexMod" | "xp" | "ac" | "legendary">>({});
@@ -404,11 +412,11 @@ function AddCombatants({ encounter, apply }: {
     if (!name.trim()) return;
     const maxHp = Number(hp);
     const combatant: Combatant = {
-      id: freshRecord().id, name: name.trim(), initiative: Number(initiative), hp: maxHp, maxHp, ref, conditions: [], ...stats,
-      ...(ref && { kind: "monster" as const }),
+      id: pcId || freshRecord().id, name: name.trim(), initiative: Number(initiative), hp: maxHp, maxHp, ref, conditions: [], ...stats,
+      ...(isPc ? { kind: "pc", ac: Number(ac) } : ref ? { kind: "monster" } : {}),
     };
     const message = t("combat.added").replace("{name}", quantity > 1 ? combatant.name + " × " + quantity : combatant.name);
-    if (await apply(before => Array.from({ length: Math.min(quantity, 100 - before.combatants.length) }, (_, index) => ({
+    if (await apply(before => before.combatants.some(row => row.id === combatant.id) ? before : Array.from({ length: Math.min(quantity, 100 - before.combatants.length) }, (_, index) => ({
       ...combatant, id: index === 0 ? combatant.id : freshRecord().id,
       name: quantity === 1 ? combatant.name : combatant.name.slice(0, 114) + " " + (index + 1),
       ...(ref && initiative === "0" && { initiative: rollInitiative(stats.dexMod) }),
@@ -418,18 +426,41 @@ function AddCombatants({ encounter, apply }: {
       setStats({});
       setQuantity(1);
       setHp("");
+      setIsPc(false);
+      setPcId("");
+      setAc("");
       setInitiative("0");
     }
   }
 
   return <div className="combat-add">
-    <CreaturePicker disabled={encounter.finished} select={creature => {
+    {!isPc && <CreaturePicker disabled={encounter.finished} select={creature => {
       setName(creature.name);
       setHp(creature.hp === undefined ? "" : String(creature.hp));
       setRef(creature.ref);
       setStats(creature.stats);
-    }} />
+    }} />}
     <form className="combat-row" onSubmit={add}>
+      <label><input type="checkbox" checked={isPc} onChange={event => {
+        setIsPc(event.target.checked);
+        setRef(undefined);
+        setStats({});
+        setPcId("");
+        setQuantity(1);
+      }} /> {t("combat.isPc")}</label>
+      {isPc && availablePcs.length > 0 && <label>{t("combat.existingPc")}
+        <select value={pcId} onChange={event => {
+          const pc = availablePcs.find(row => row.id === event.target.value);
+          setPcId(pc?.id ?? "");
+          setName(pc?.name ?? "");
+          setAc(pc?.data.ac === undefined ? "" : String(pc.data.ac));
+          setHp(pc?.data.maxHp === undefined ? "" : String(pc.data.maxHp));
+          setQuantity(1);
+        }}>
+          <option value="">{t("combat.manual")}</option>
+          {availablePcs.map(pc => <option key={pc.id} value={pc.id}>{pc.name}</option>)}
+        </select>
+      </label>}
       <label>{t("combat.manual")}
         <input required maxLength={120} value={name} onChange={event => setName(event.target.value)} />
       </label>
@@ -437,12 +468,15 @@ function AddCombatants({ encounter, apply }: {
         <input required type="number" min={-999} max={999} value={initiative} onChange={event => setInitiative(event.target.value)} />
       </label>
       <label>{t("combat.maxHp")}
-        <input required type="number" min={0} max={999999} value={hp} onChange={event => setHp(event.target.value)} />
+        <input required={!isPc} type="number" min={isPc ? 1 : 0} max={999999} value={hp} onChange={event => setHp(event.target.value)} />
       </label>
-      <label>{t("combat.quantity")}
+      {isPc && <label>{t("combat.ac")}
+        <input required type="number" min={0} max={999999} value={ac} onChange={event => setAc(event.target.value)} />
+      </label>}
+      {!pcId && <label>{t("combat.quantity")}
         <input type="number" min={1} max={Math.max(1, 100 - count)} required value={quantity}
           onChange={event => setQuantity(event.target.valueAsNumber || 1)} />
-      </label>
+      </label>}
       <Button type="submit" variant="primary" icon="plus" disabled={count >= 100}>{t("combat.add")}</Button>
     </form>
     {ref && <div className="combat-row">

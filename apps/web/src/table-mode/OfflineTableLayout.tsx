@@ -86,7 +86,7 @@ function DataStatus({ scope, connected, provider }: {
   const progress = availability?.state === "preparing" ? availability.percent : undefined;
   return <>
     <p>{t(scope.sessionId ? "tableOffline.data.session" : "tableOffline.data.campaign")}</p>
-    <p role="status">{t(`tableOffline.data.${state}`)}</p>
+    <p role="status">{t(state === "ready" ? "tableOffline.data.savedNotes" : `tableOffline.data.${state}`)}</p>
     {state === "preparing" && <progress max={100} value={progress} aria-label={t("tableOffline.data.preparing")} />}
     <button type="button" disabled={!connected || state === "checking" || state === "preparing"} onClick={() => void prepare()}>
       {t(scope.sessionId ? "tableOffline.prepareSession" : "tableOffline.prepareCampaign")}

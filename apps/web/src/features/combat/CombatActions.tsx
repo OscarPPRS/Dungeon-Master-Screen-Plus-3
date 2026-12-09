@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../../core/i18n.js";
 import { Button, Chip, IconButton, type IconName } from "../../core/ui/index.js";
 import { freshRecord } from "../map/requests.js";
-import { addCondition, setHp, type Combatant, type Condition, type ConditionDuration, type Encounter } from "./model.js";
+import { addCondition, setHp, tracksHp, type Combatant, type Condition, type ConditionDuration, type Encounter } from "./model.js";
 
 export const conditions = ["prone", "frightened", "grappled", "restrained", "poisoned", "stunned", "incapacitated",
   "paralyzed", "petrified", "blinded", "deafened", "charmed", "invisible", "unconscious", "exhaustion"] as const;
@@ -90,8 +90,8 @@ export function CombatActions({ selected, targetNames, amount, setAmount, half, 
       <Chip selected={half} onClick={() => setHalf(!half)}>{t("combat.half")}</Chip>
     </div>
     <div className="combat-actions-more">
-      <Button disabled={invalid} onClick={() => { update(row => setHp(row, points), t("combat.setHp") + " " + points); done(); }}>{t("combat.setHp")}</Button>
-      <Button disabled={invalid} onClick={() => { update(row => ({ ...row, tempHp: points }), t("combat.tempHp") + " " + points); done(); }}>{t("combat.tempHp")}</Button>
+      <Button disabled={invalid || !tracksHp(selected)} onClick={() => { update(row => setHp(row, points), t("combat.setHp") + " " + points); done(); }}>{t("combat.setHp")}</Button>
+      <Button disabled={invalid || !tracksHp(selected)} onClick={() => { update(row => ({ ...row, tempHp: points }), t("combat.tempHp") + " " + points); done(); }}>{t("combat.tempHp")}</Button>
       <Button icon="warning" onClick={() => setSheet("conditions")}>{t("combat.conditions")}</Button>
     </div>
     {sheet === "conditions" && <CombatSheet title={t("combat.conditions")} close={() => setSheet(undefined)}>
