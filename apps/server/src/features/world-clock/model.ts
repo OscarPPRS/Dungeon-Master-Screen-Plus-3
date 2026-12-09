@@ -34,6 +34,10 @@ export const WorldEvent = SyncFields.extend({
     detail: DateChange.extend({ previousMonths: Months.nullable(), months: Months.nullable() }),
   }),
   z.object({ kind: z.literal("date_advanced"), detail: DateChange.extend({ days: z.number().int().positive() }) }),
+  z.object({ kind: z.literal("party_activity"), detail: DateChange.extend({
+    activity: z.enum(["travel", "shortRest", "longRest"]), minutes: z.number().int().positive(),
+    sessionId: Id, originId: Id.optional(), destinationId: Id.optional(), pace: z.string().optional(), note: z.string().optional(),
+  }) }),
   z.object({ kind: z.literal("clock_created"), detail: ClockChange }),
   z.object({ kind: z.literal("clock_adjusted"), detail: ClockChange }),
   z.object({ kind: z.literal("clock_archived"), detail: ClockChange }),

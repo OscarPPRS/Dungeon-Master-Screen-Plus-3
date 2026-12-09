@@ -46,6 +46,14 @@ export const ShopData = z.object({
   wealth: Wealth.nullable().default(null),
   inventory: z.array(InventoryLine).default([]),
   menu: z.array(InventoryLine).default([]),
+  lastSale: z.object({
+    version: SyncFields.shape.version,
+    index: z.number().int().nonnegative(),
+    quantity: z.number().int().positive(),
+    unitPriceCp: z.number().int().nonnegative(),
+    buyer: z.string().optional(),
+    journal: z.object({ sessionId: Id, entryId: Id }).optional(),
+  }).optional(),
 });
 
 export const NpcData = z.object({

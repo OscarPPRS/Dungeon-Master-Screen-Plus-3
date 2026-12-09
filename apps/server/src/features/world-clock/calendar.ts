@@ -26,7 +26,7 @@ export function validateDate(months: Months, date: WorldDate) {
 }
 
 export function readDate(value: string | null, months: Months): WorldDate {
-  const parts = value?.match(/^(\d+)\/(\d+)\/(\d+)$/);
+  const parts = value?.match(/^(\d+)\/(\d+)\/(\d+)(?:\/(\d{1,4}))?$/);
   const date = WorldDate.safeParse(parts && { year: Number(parts[1]), month: Number(parts[2]), day: Number(parts[3]) });
   if (!date.success) invalid("Set a valid world date before advancing time");
   validateDate(months, date.data);
@@ -37,10 +37,25 @@ export function encodeDate({ year, month, day }: WorldDate) {
   return [year, month, day].join("/");
 }
 
+export function minuteOfDay(value: string | null) {
+  return Number(value?.split("/")[3] ?? 0);
+}
+
+export function advanceTime(months: Months, value: string | null, minutes: number) {
+  const total = minuteOfDay(value) + minutes;
+  const date = advanceDate(months, readDate(value, months), Math.floor(total / 1440));
+  const minute = total % 1440;
+  return encodeDate(date) + (minute ? "/" + minute : "");
+}
+
 export function dateLabel(months: Months | null, value: string | null) {
   if (!months) return value;
   const date = readDate(value, months);
-  return [date.day, validateDate(months, date).name, date.year].join(" ");
+  const label = [date.day, validateDate(months, date).name, date.year].join(" ");
+  const minute = minuteOfDay(value);
+  if (!minute) return label;
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return label + " · " + pad(Math.floor(minute / 60)) + ":" + pad(minute % 60);
 }
 
 export function advanceDate(months: Months, date: WorldDate, days: number): WorldDate {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { API_BASE, ROUTES, type Campaign } from "@dmsp/shared";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { discoveries } from "./discoveries.js";
 import { buildApp } from "../../core/app.js";
 import { openDb } from "../../db/db.js";
 
@@ -90,4 +91,36 @@ it("paginates summaries and isolates reads and writes by campaign", async () => 
   expect((await app.inject(other + "/" + ids[0])).statusCode).toBe(404);
   expect((await app.inject({ method: "DELETE", url: other + "/" + ids[0] + "?version=0" })).statusCode).toBe(404);
   expect((await app.inject({ method: "POST", url: other, payload: { id: ids[0], name: "Test session" } })).statusCode).toBe(409);
+});
+
+it("closes and reopens a session while carrying only unrevealed clues once", async () => {
+  const path = await campaignPath();
+  const id = randomUUID();
+  const draftId = randomUUID();
+  const draft = (await app.inject({ method: "POST", url: path, payload: { id, name: "Old session" } })).json();
+  const notes = "- Already known\n- Hidden gate\n- Hidden gate";
+  const updated = (await app.inject({ method: "PUT", url: path + "/" + id, payload: {
+    ...draft, prep: { ...draft.prep, discoveries: notes }, status: "ready",
+    revealed: discoveries(notes).slice(0, 2).map(clue => ({ id: clue.id, at: new Date().toISOString() })),
+    log: [{ id: randomUUID(), at: new Date().toISOString(), text: "Combat ended." }],
+  } })).json();
+  await app.inject({ method: "POST", url: path, payload: { id: draftId, name: "Existing draft",
+    prep: { ...draft.prep, opening: "Arrive at the coast.", discoveries: "- Distant bells" } } });
+  const url = path + "/" + id;
+  const outcome = { summary: "Found a map.", xp: 100, xpNote: "", treasure: "Map · 10 gp", consequences: "" };
+  const close = (version: number) => app.inject({ method: "POST", url: url + "/close",
+    payload: { version, outcome, nextName: "Next session" } });
+  const closed = await close(updated.version);
+  expect(closed.statusCode, closed.body).toBe(200);
+  expect(closed.json()).toMatchObject({ status: "played", outcome, log: updated.log, revealed: updated.revealed });
+  expect((await app.inject(path + "/" + draftId)).json()).toMatchObject({
+    name: "Existing draft", version: 1, prep: { opening: "Arrive at the coast.", discoveries: "- Distant bells\n- Hidden gate" },
+  });
+  const { version } = closed.json();
+  expect((await app.inject({ method: "PUT", url, payload: { ...updated, version } })).statusCode).toBe(409);
+  expect((await app.inject({ method: "DELETE", url: url + "?version=" + version })).statusCode).toBe(409);
+  const reopened = await app.inject({ method: "POST", url: url + "/reopen", payload: { version } });
+  expect(reopened.json()).toMatchObject({ status: "ready", outcome });
+  expect((await close(reopened.json().version)).statusCode).toBe(200);
+  expect((await app.inject(path + "/" + draftId)).json()).toMatchObject({ version: 1 });
 });

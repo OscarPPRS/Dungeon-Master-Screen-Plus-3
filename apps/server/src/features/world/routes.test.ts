@@ -185,3 +185,35 @@ describe("world API", () => {
     expect(db.prepare("SELECT seq FROM change_log WHERE record_id = ?").get(id)).toBeUndefined();
   });
 });
+
+it("records and undoes finite and unlimited stock sales without changing listed prices", async () => {
+  const shop = await createEntity({ type: "shop", name: "Bridge supplies", data: {
+    businessType: "General store", inventory: [
+      { name: "Rope", ref: null, priceCp: 200, quantity: 3 },
+      { name: "Torch", ref: null, priceCp: 10, quantity: null },
+    ],
+  } });
+  const sessionId = randomUUID();
+  const sessions = `${campaigns}/${campaign.id}/sessions`;
+  expect((await app.inject({ method: "POST", url: sessions, payload: { id: sessionId, name: "Market day" } })).statusCode).toBe(201);
+  const path = entities + "/" + shop.id + "/sales";
+  const send = (payload: object, url = path) => app.inject({ method: "POST", url, payload });
+  const sale = { version: 0, index: 0, quantity: 2, unitPriceCp: 150, buyer: "Iria", sessionId, language: "es" };
+  expect((await send({ ...sale, quantity: 4 })).statusCode).toBe(400);
+  const sold = await send(sale);
+  expect(sold.statusCode, sold.body).toBe(200);
+  expect(sold.json()).toMatchObject({ version: 1, data: { inventory: [
+    { priceCp: 200, quantity: 1 }, { quantity: null },
+  ] } });
+  expect((await send(sale)).statusCode).toBe(409);
+  expect((await app.inject(sessions + "/" + sessionId)).json()).toMatchObject({
+    log: [{ text: "Iria compra 2 × Rope a 1 po 5 pp" }],
+  });
+  const undo = (version: number) => send({ version }, path + "/undo");
+  expect((await undo(1)).json()).toMatchObject({ version: 2, data: { inventory: [{ quantity: 3 }, { quantity: null }] } });
+  expect((await undo(1)).statusCode).toBe(409);
+  expect((await app.inject(sessions + "/" + sessionId)).json()).toMatchObject({ log: [] });
+  expect((await send({ ...sale, sessionId: undefined, version: 2, index: 1, quantity: 99 })).json())
+    .toMatchObject({ version: 3, data: { inventory: [{ quantity: 3 }, { quantity: null }] } });
+  expect((await undo(3)).json()).toMatchObject({ version: 4, data: { inventory: [{ quantity: 3 }, { quantity: null }] } });
+});

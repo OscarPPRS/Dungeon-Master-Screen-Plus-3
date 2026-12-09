@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Button, Chip } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { BodyEditor } from "../world/BodyEditor.js";
@@ -48,17 +48,15 @@ export default function SessionClosure({ session, path, disabled, changed, reloa
       <Button disabled={mutation.busy} onClick={() => submit("reopen")}>{t("sessions.reopen")}</Button>
     </> : open ? <form className="world-stack" onSubmit={event => { event.preventDefault(); submit("close"); }}>
       <fieldset className="world-plain world-stack" disabled={disabled || mutation.busy}>
-        <h3>{t("sessions.outcome")}</h3>
-        <BodyEditor campaignId={session.campaignId} body={outcome.summary} onChange={summary => update({ summary })} />
+        <BodyEditor label={t("sessions.outcome")} campaignId={session.campaignId} body={outcome.summary} onChange={summary => update({ summary })} />
         <label className="world-field">{t("sessions.partyXp")}
           <input type="number" min={0} required value={outcome.xp} onChange={event => update({ xp: Number(event.target.value) })} />
         </label>
         <label className="world-field">{t("sessions.xpNote")}
           <input maxLength={20000} value={outcome.xpNote} onChange={event => update({ xpNote: event.target.value })} />
         </label>
-        <h3>{t("sessions.treasure")}</h3>
         <p>{t("sessions.treasureHint")}</p>
-        <BodyEditor campaignId={session.campaignId} body={outcome.treasure} onChange={treasure => update({ treasure })} />
+        <BodyEditor label={t("sessions.treasure")} campaignId={session.campaignId} body={outcome.treasure} onChange={treasure => update({ treasure })} />
         <label className="world-field">{t("sessions.consequences")}
           <textarea maxLength={20000} value={outcome.consequences} onChange={event => update({ consequences: event.target.value })} />
         </label>

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Encounter } from "../apps/web/src/features/combat/model.js";
-import { type Campaign } from "@dmsp/shared";
+import { newSyncFields, type Campaign, type Entity, type MapMarker } from "@dmsp/shared";
 import { api, expect, test } from "./harness.js";
 
 test("Table sends a generated encounter to combat and persists damage and turn", async ({ page, request }) => {
@@ -117,3 +117,103 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 750, height: 1200
     await expect.poll(async () => (await send<Encounter>(detailPath)).combatants[0]?.hp).toBe(11);
   });
 }
+test("Manage closes a played session with its Table journal and carries an unrevealed clue", async ({ page, request }) => {
+  const send = api(request);
+  const campaign = await send<Campaign>("/campaigns", "POST", { name: "Campaign for session closure" }, 201);
+  const id = randomUUID();
+  const sessions = `/campaigns/${campaign.id}/sessions`;
+  const draft = await send<{ prep: Record<string, string>; version: number }>(sessions, "POST", { id, name: "Old watchtower" }, 201);
+  await send(sessions + "/" + id, "PUT", { ...draft, name: "Old watchtower", status: "ready",
+    prep: { ...draft.prep, discoveries: "- The door is barred\n- A second entrance" } });
+  await page.addInitScript(() => localStorage.setItem("dmsp.language", "es"));
+  const query = `?campaign=${campaign.id}&session=${id}`;
+  await page.goto("/table/notes" + query);
+  const reveal = page.getByRole("button", { name: "Revelar", exact: true }).first();
+  const wrote = () => page.waitForResponse(response => response.request().method() === "PUT" &&
+    response.url().endsWith(sessions + "/" + id) && response.ok());
+  await Promise.all([wrote(), reveal.click()]);
+  await page.locator(".session-live textarea").fill("Dos guardias huyeron.");
+  await Promise.all([wrote(), page.locator(".session-live form").getByRole("button", { name: "Añadir nota" }).click()]);
+  await page.goto("/manage/sessions" + query);
+  await expect(page.getByText("Dos guardias huyeron.")).toBeVisible();
+  await expect(page.locator(".session-discoveries li").first().locator("time")).toBeVisible();
+  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await page.getByLabel("Resumen del resultado").fill("La torre es **segura**.");
+  await page.getByLabel("PX del grupo").fill("200");
+  await page.getByLabel("Botín encontrado").fill("- Una llave (10 po)");
+  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Jugada" })).toBeVisible();
+  await expect(page.getByText("Una llave (10 po)")).toBeVisible();
+  await expect(page.getByText("PX del grupo · 200")).toBeVisible();
+  await expect(page.getByLabel("Título de la sesión")).toHaveCount(0);
+  const next = await send<{ items: { id: string; status: string }[] }>(sessions);
+  const nextId = next.items.find(session => session.status === "draft")?.id;
+  expect(nextId).toBeTruthy();
+  const nextDraft = await send<{ prep: { discoveries: string } }>(sessions + "/" + nextId);
+  expect(nextDraft.prep.discoveries).toBe("- A second entrance");
+  await page.getByRole("button", { name: "Reabrir", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Cerrar sesión", exact: true })).toBeVisible();
+});
+
+test("Spanish party actions advance the world and a Table shop sale can be undone in Manage", async ({ page, request }) => {
+  const send = api(request);
+  const campaign = await send<Campaign>("/campaigns", "POST", { name: "Campaign for party activities" }, 201);
+  const base = `/campaigns/${campaign.id}`;
+  const id = randomUUID();
+  await send(base + "/sessions", "POST", { id, name: "Market road", status: "ready" }, 201);
+  const calendar = base + "/world/calendar";
+  await send(calendar, "POST", { action: "configure", months: [{ name: "Bruma", days: 30 }],
+    date: { year: 1, month: 1, day: 1 }, version: 0 });
+  const locate = (name: string) => send<Entity>(base + "/entities", "POST", { type: "location", name, data: { kind: "settlement" } }, 201);
+  const origin = await locate("Mirador");
+  const destination = await locate("Pinar");
+  const map = await send<{ id: string }>(base + "/maps", "POST", { ...newSyncFields(), campaignId: campaign.id, name: "Ruta" }, 201);
+  const markerPath = base + "/maps/" + map.id + "/markers";
+  const marker = (kind: "entity" | "party", x: number, entityId: string | null) =>
+    send<MapMarker>(markerPath, "POST", { ...newSyncFields(), campaignId: campaign.id, mapId: map.id, kind, x, y: 0.4, entityId }, 201);
+  const party = await marker("party", 0.1, null);
+  await marker("entity", 0.2, origin.id);
+  await marker("entity", 0.8, destination.id);
+  const shop = await send<Entity>(base + "/entities", "POST", { name: "Tienda del Pinar", type: "shop", data: {
+    businessType: "Almacén", inventory: [{ name: "Cuerda", quantity: 3, priceCp: 100, ref: null }],
+  } }, 201);
+  await page.addInitScript(() => localStorage.setItem("dmsp.language", "es"));
+  const query = `?campaign=${campaign.id}&session=${id}`;
+  const confirm = () => page.getByRole("dialog").getByRole("button", { name: "Confirmar", exact: true }).click();
+
+  await page.goto("/manage/sessions" + query);
+  await page.getByRole("button", { name: "Viajar", exact: true }).click();
+  await page.getByRole("combobox", { name: "Origen", exact: true }).fill("Mirador");
+  await page.getByRole("option", { name: /Mirador/ }).click();
+  await page.getByRole("combobox", { name: "Destino", exact: true }).fill("Pinar");
+  await page.getByRole("option", { name: /Pinar/ }).click();
+  await page.getByRole("spinbutton", { name: "Duración", exact: true }).fill("2");
+  await page.locator("form").getByRole("button", { name: "Viajar", exact: true }).click();
+  await confirm();
+  await expect(page.getByText("Viaje de Mirador a Pinar · 2 horas")).toBeVisible();
+  expect(await send<MapMarker>(markerPath + "/" + party.id)).toMatchObject({ x: 0.8, version: 1 });
+
+  await page.goto("/table/notes" + query);
+  await page.getByRole("button", { name: "Descanso largo", exact: true }).click();
+  await page.locator(".session-live form").getByRole("button", { name: "Descanso largo", exact: true }).click();
+  await confirm();
+  await expect(page.getByText("Descanso largo · 8 horas")).toBeVisible();
+  expect(await send(calendar)).toMatchObject({ currentDate: "1 Bruma 1 · 10:00" });
+
+  const destinationUrl = `/world/${shop.id}?campaign=${campaign.id}`;
+  await page.goto("/table" + destinationUrl);
+  await page.getByRole("button", { name: "Vender Cuerda", exact: true }).click();
+  await expect(page.getByLabel("Comprador (opcional)")).toBeVisible();
+  await page.getByLabel("Comprador (opcional)").fill("Lina");
+  await page.getByLabel("Cantidad vendida").fill("2");
+  await page.getByLabel("Precio pactado por unidad").fill("1.5");
+  await page.getByRole("button", { name: "Vender", exact: true }).click();
+  await expect(page.getByText("Venta registrada.")).toBeVisible();
+  expect(await send(base + "/sessions/" + id)).toMatchObject({ log: expect.arrayContaining([
+    expect.objectContaining({ text: "Lina compra 2 × Cuerda a 1 po 5 pp" }),
+  ]) });
+  await page.goto("/manage" + destinationUrl);
+  await page.getByRole("button", { name: "Deshacer última venta" }).click();
+  await expect(page.getByText("Venta deshecha.")).toBeVisible();
+  expect(await send(base + "/entities/" + shop.id)).toMatchObject({ data: { inventory: [{ quantity: 3, priceCp: 100 }] } });
+});

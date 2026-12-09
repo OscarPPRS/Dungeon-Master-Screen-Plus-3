@@ -6,6 +6,7 @@ import {
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { ancestry, effectiveZone } from "./zones.js";
+import { sessionJournal } from "../sessions/index.js";
 import type { Db } from "../../db/db.js";
 import { invalid, notFound, worldRepository, WorldError } from "./repository.js";
 
@@ -197,6 +198,75 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
     const { id } = input(Params, params);
     return active(repo.entities, id, campaignScope(params));
   }
+
+  const salesPath = ROUTES.entities + "/:id/sales";
+  const Sale = z.object({
+    version: Version,
+    index: z.number().int().nonnegative(),
+    quantity: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    unitPriceCp: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    sessionId: Id.optional(),
+    buyer: z.string().trim().max(120).optional(),
+    language: z.enum(["en", "es"]).default("en"),
+  });
+
+  function shop(params: unknown, version: number) {
+    const current = requestedEntity(params);
+    if (current.type !== "shop") notFound();
+    ensureVersion(version, current.version);
+    return current;
+  }
+
+  app.post(salesPath, request => {
+    const { version, index, quantity, unitPriceCp, sessionId, buyer, language } = input(Sale, request.body);
+    return write(() => {
+      const current = shop(request.params, version);
+      const inventory = [...current.data.inventory];
+      const line = inventory[index];
+      if (!line || (line.quantity !== null && line.quantity < quantity)) invalid("Insufficient stock");
+      if (line.quantity !== null) inventory[index] = { ...line, quantity: line.quantity - quantity };
+
+      let journal;
+      if (sessionId) {
+        const session = sessionJournal(db, current.campaignId, sessionId);
+        const { id, createdAt: at } = newSyncFields();
+        const spanish = language === "es";
+        const coins = [[Math.floor(unitPriceCp / 100), spanish ? "po" : "gp"],
+          [Math.floor(unitPriceCp / 10) % 10, spanish ? "pp" : "sp"], [unitPriceCp % 10, spanish ? "pc" : "cp"]];
+        const price = coins.filter(([amount]) => amount).map(coin => coin.join(" ")).join(" ") || (spanish ? "0 pc" : "0 cp");
+        const customer = buyer || (spanish ? "El grupo" : "The party");
+        const text = spanish ? `${customer} compra ${quantity} × ${line.name} a ${price}`
+          : `${customer} buys ${quantity} × ${line.name} at ${price}`;
+        session.write([...session.log, { id, at, text }]);
+        journal = { sessionId, entryId: id };
+      }
+      const fields = nextVersion(current);
+      return repo.entities.save({ ...current, ...fields, data: { ...current.data, inventory,
+        lastSale: { version: fields.version, index, quantity, unitPriceCp, buyer, journal },
+      } }, false);
+    });
+  });
+
+  app.post(salesPath + "/undo", request => {
+    const { version } = input(z.object({ version: Version }), request.body);
+    return write(() => {
+      const current = shop(request.params, version);
+      const { lastSale, ...data } = current.data;
+      if (!lastSale || lastSale.version !== version) {
+        throw new WorldError(409, "version_conflict", "The last sale can no longer be undone.");
+      }
+      const inventory = [...data.inventory];
+      const line = inventory[lastSale.index];
+      if (!line) invalid("Inventory line no longer exists");
+      if (line.quantity !== null) inventory[lastSale.index] = { ...line, quantity: line.quantity + lastSale.quantity };
+      if (lastSale.journal) {
+        const { sessionId, entryId } = lastSale.journal;
+        const session = sessionJournal(db, current.campaignId, sessionId);
+        session.write(session.log.filter(entry => entry.id !== entryId));
+      }
+      return repo.entities.save({ ...current, ...nextVersion(current), data: { ...data, inventory } }, false);
+    });
+  });
 
   app.get(ROUTES.backlinks, (request) => {
     const { id, campaignId } = requestedEntity(request.params);

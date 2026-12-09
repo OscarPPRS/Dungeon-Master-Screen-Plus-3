@@ -1,10 +1,13 @@
 import { priceParts } from "./entityForm.js";
 import type { Entity, EntityOf, NameCulture } from "@dmsp/shared";
-import type { ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { Button } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { fieldLabel, optionLabel } from "./controls.js";
 import { culturesPath, entitiesPath, useRequest, worldUrl } from "./requests.js";
+
+const ShopSale = lazy(() => import("./ShopSale.js"));
 
 export interface EntryContext {
   campaignId: string;
@@ -24,7 +27,7 @@ export function EntryDetails({ entity, context, cultures, npcPart }: {
           ownerId: related(entity.data.ownerId),
           wealth: entity.data.wealth && optionLabel(entity.data.wealth),
         }} />
-        <Stock context={context} title={fieldLabel("inventory")} items={entity.data.inventory} />
+        <ShopInventory key={entity.id + ":" + entity.version} entity={entity} context={context} />
         {!!entity.data.menu.length && <Stock context={context} title={fieldLabel("menu")} items={entity.data.menu} />}
       </>;
     case "npc": {
@@ -125,15 +128,32 @@ function Reference({ campaignId, reference, table, children = t("nav.reference")
   return <Link to={href}>{children}</Link>;
 }
 
-function Stock({ title, items, context }: { title: string; items: EntityOf<"shop">["data"]["inventory"]; context: EntryContext }) {
+function ShopInventory({ entity, context }: { entity: EntityOf<"shop">; context: EntryContext }) {
+  const [current, setCurrent] = useState(entity);
+  const [index, setIndex] = useState<number>();
+  const canUndo = current.data.lastSale?.version === current.version;
+  return <>
+    <Stock context={context} title={fieldLabel("inventory")} items={current.data.inventory}
+      sell={row => setIndex(row)} />
+    {(index !== undefined || canUndo) && <Suspense fallback={null}>
+      <ShopSale key={current.version + ":" + index} shop={current} index={index} cancel={() => setIndex(undefined)}
+        changed={updated => { setCurrent(updated); setIndex(undefined); }} />
+    </Suspense>}
+  </>;
+}
+
+function Stock({ title, items, context, sell }: {
+  title: string; items: EntityOf<"shop">["data"]["inventory"]; context: EntryContext; sell?: (index: number) => void;
+}) {
   return <section className="world-panel world-stock world-stack">
     <h3>{title}</h3>
     {items.length ? <table aria-label={title}>
-      <colgroup><col /><col className="world-stock-number" /><col className="world-stock-number" /></colgroup>
+      <colgroup><col /><col className="world-stock-number" /><col className="world-stock-number" />{sell && <col />}</colgroup>
       <thead><tr>
         <th scope="col">{fieldLabel("name")}</th>
         <th scope="col">{t("world.stockPrice")}</th>
         <th scope="col">{t("world.stockQuantity")}</th>
+        {sell && <th scope="col"><span className="world-visually-hidden">{t("shop.sell")}</span></th>}
       </tr></thead>
       <tbody>{items.map((item, index) => <tr key={index}>
         <td>
@@ -143,6 +163,8 @@ function Stock({ title, items, context }: { title: string; items: EntityOf<"shop
         </td>
         <td>{formatStockPrice(item.priceCp)}</td>
         <td>{item.quantity ?? t("world.stockUnlimited")}</td>
+        {sell && <td><Button disabled={item.quantity === 0} onClick={() => sell(index)}
+          aria-label={t("shop.sell") + " " + item.name}>{t("shop.sell")}</Button></td>}
       </tr>)}</tbody>
     </table> : <p className="world-muted">{t("world.stockEmpty")}</p>}
   </section>;

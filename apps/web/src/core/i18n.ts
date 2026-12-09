@@ -715,6 +715,14 @@ const en = {
   "map.imageVersions": "Image versions",
   "map.maps": "Maps",
   "map.newMap": "New map",
+  "shop.sell": "Sell",
+  "shop.quantity": "Quantity sold",
+  "shop.price": "Agreed unit price",
+  "shop.buyer": "Buyer (optional)",
+  "shop.noLog": "Skip the session journal",
+  "shop.undoSale": "Undo last sale",
+  "shop.saleSaved": "Sale recorded.",
+  "shop.saleUndone": "Sale undone.",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -1,6 +1,8 @@
+import { PartyActions } from "../world-clock/PartyActions.js";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign, type SyncFields } from "@dmsp/shared";
+import { api } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
 import type { CampaignSyncState, SessionData } from "../../sync/index.js";
@@ -75,6 +77,12 @@ function CampaignSessions({ campaignId, table, saved, creating, closeCreate }: {
   const explicitId = query.get("session");
   const currentId = explicitId ?? (table ? sessions.find(row => row.status === "ready")?.id ?? sessions[0]?.id : undefined);
 
+  useEffect(() => {
+    if (currentId && sessions.some(row => row.id === currentId && row.status !== "played")) {
+      localStorage.setItem("dmsp.activeSession." + campaignId, currentId);
+    }
+  }, [campaignId, currentId, result?.data]);
+
   function refresh() {
     setRevision(value => value + 1);
   }
@@ -124,11 +132,11 @@ function SessionDetail({ path, table, cached, onSave, onRemove }: {
 }) {
   const [revision, setRevision] = useState(0);
   const mounted = useMounted();
-  const result = useRequest<Session>(path, revision);
+  const result = useRequest<Session>(path, revision, false, 0, table);
   const session = result?.data ?? cached;
   if (!session) return <RequestStatus result={result} />;
   return table
-    ? <TableSession session={session} />
+    ? <TableSession session={session} reload={() => { setRevision(value => value + 1); onSave(); }} />
     : <SessionEditor key={revision} session={session} path={path} onSave={onSave} onRemove={() => {
       if (mounted.current) onRemove();
       else onSave();
@@ -149,7 +157,7 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
   const tooLong = steps.some(key => draft.prep[key].length > 20000);
 
   function edit(changes: Partial<Session>) {
-    setDraft({ ...draft, ...changes });
+    setDraft(current => ({ ...current, ...changes }));
     setSaved(false);
     setDirty(true);
   }
@@ -172,8 +180,26 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
     return () => window.clearTimeout(timer);
   }, [draft, dirty, mutation.busy, mutation.error]);
 
+  useEffect(() => {
+    if (dirty || mutation.busy) return;
+    const controller = new AbortController();
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void api<Session>(path, { signal: controller.signal }).then(updated => {
+        if (!controller.signal.aborted) setDraft(current => updated.version > current.version ? updated : current);
+      }).catch(() => {});
+    };
+    const interval = window.setInterval(refresh, 5000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [path, dirty, mutation.busy]);
+
   function changed(updated: Session) {
-    setDraft(updated);
+    setDraft(current => updated.version > current.version ? updated : current);
     onSave();
   }
 
@@ -224,6 +250,8 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
       <h3>{t("sessions.discoveries")}</h3>
       <SessionDiscoveries session={draft} />
     </section>
+    {draft.status !== "played" && <PartyActions campaignId={draft.campaignId} sessionId={draft.id}
+      disabled={dirty || mutation.busy} changed={reload} />}
     <Suspense fallback={null}><SessionClosure session={draft} path={path}
       disabled={dirty || mutation.busy} changed={changed} reload={reload} /></Suspense>
   </div>;

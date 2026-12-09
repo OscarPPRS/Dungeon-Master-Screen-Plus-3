@@ -1,3 +1,4 @@
+import { PartyActions } from "../world-clock/PartyActions.js";
 import { discoveries } from "./discoveries.js";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
@@ -18,7 +19,7 @@ export function formatLogTime(at: string) {
   return new Intl.DateTimeFormat(getLanguage(), { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(at));
 }
 
-export function TableSession({ session }: { session: Session }) {
+export function TableSession({ session, reload }: { session: Session; reload: () => void }) {
   const { campaignId } = session;
   const online = useMemo(() => [session], [session]);
   const live = useLiveRecords<Session>(campaignId, "sessions", online);
@@ -130,6 +131,8 @@ export function TableSession({ session }: { session: Session }) {
         <SessionLog session={current} table />
       </Card>
     </div>
+    {current.status !== "played" && <PartyActions campaignId={campaignId} sessionId={current.id}
+      disabled={live.pending > 0 || live.status !== "idle"} changed={reload} />}
     <Link to={"/manage/sessions?" + sessionQuery(campaignId, session.id)}>{t("sessions.openManage")}</Link>
     {entityId && <EntitySheet key={entityId} campaignId={campaignId} id={entityId}
       cached={activeRecord(cached, "entities", entityId) as Entity | undefined} close={() => setEntityId(undefined)} />}
