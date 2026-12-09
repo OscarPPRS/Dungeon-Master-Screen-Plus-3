@@ -167,3 +167,6 @@
   .world-filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .world-field .world-field-error { color: var(--danger-text); }
+
+.world-delete-entry > summary { display: grid; place-items: center; min-inline-size: var(--hit); }
+.world-editor-overflow { position: absolute; inset-inline-end: 0; inset-block-end: 100%; white-space: nowrap; }

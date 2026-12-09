@@ -5,7 +5,7 @@ import {
 } from "@dmsp/shared";
 import { Link, useBlocker } from "react-router-dom";
 import { api } from "../../core/api.js";
-import { Button, Chip, IconButton, useConfirm, useToast } from "../../core/ui/index.js";
+import { Button, Chip, Icon, IconButton, useConfirm, useToast } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { errorText as assetErrorText, paths, uploadAsset } from "../map/requests.js";
 import { BodyEditor } from "./BodyEditor.js";
@@ -250,15 +250,20 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
         <div className="world-row world-editor-actions">
           <Button type="submit" variant="primary" disabled={!draft.name.trim()}>{t("world.save")}</Button>
           {onCancel && <Button onClick={() => void cancel()}>{t("world.cancel")}</Button>}
-          {record && detailPath && onDelete && <IconButton className="world-delete-entry" icon="delete" label={t("world.deleteEntity")} onClick={async () => {
-            if (!await confirm({ title: t("world.confirmDelete"), message: record.name, tone: "danger",
-              confirmLabel: t("world.deleteEntity") })) return;
-            void mutation.run(async () => {
-              await remove(detailPath, record.version);
-              finished.current = true;
-              if (mounted.current) onDelete();
-            });
-          }} />}
+          {record && detailPath && onDelete && <details className="world-overflow world-delete-entry">
+            <summary aria-label={t("world.actions")}><Icon name="more" /></summary>
+            <div className="world-panel world-editor-overflow">
+              <Button icon="delete" variant="danger" onClick={async () => {
+                if (!await confirm({ title: t("world.confirmDelete"), message: record.name, tone: "danger",
+                  confirmLabel: t("world.deleteEntity") })) return;
+                void mutation.run(async () => {
+                  await remove(detailPath, record.version);
+                  finished.current = true;
+                  if (mounted.current) onDelete();
+                });
+              }}>{t("world.deleteEntity")}</Button>
+            </div>
+          </details>}
         </div>
       </fieldset>
       </FieldErrors.Provider>
