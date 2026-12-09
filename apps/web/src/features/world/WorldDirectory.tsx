@@ -127,7 +127,7 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate,
     <header className="world-directory-heading">
       <h2>{t("world.reader.directory")}</h2>
       {onCreate && <div className="world-row world-new-entry">
-        <Button type="button" variant="primary" icon="plus" onClick={() => onCreate(type || "location")}>{t("world.newEntity")}</Button>
+        <Button type="button" variant="primary" icon="plus" onClick={() => onCreate(type || "location")}>{t("world.newEntry")}</Button>
         <details className="world-overflow">
           <summary aria-label={t("world.type")}><Icon name="chevron-down" /></summary>
           <div className="world-panel world-stack world-type-menu">

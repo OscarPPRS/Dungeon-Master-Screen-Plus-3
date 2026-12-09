@@ -276,7 +276,7 @@ const en = {
   "world.zoneSetup": "To link a random table or a name culture, enable its override under Zone profile and choose it here. Locations below this one inherit the setting.",
   "world.noCampaign": "Set a current campaign to open its world.",
   "world.entities": "Entities",
-  "world.newEntity": "New entity",
+  "world.newEntry": "New entry",
   "world.filter": "Filter by type",
   "world.all": "All",
   "world.placeTree": "Place tree",
@@ -589,6 +589,18 @@ const en = {
   "world.tree": "Tree",
   "world.stockDc": "DC",
   "world.connections": "Connections",
+  // UI-C: campaign home, shell menu, World editors
+  "home.quickAdd": "Quick add",
+  "home.addNpcLabel": "New NPC",
+  "home.addPlace": "Place",
+  "home.addPlaceLabel": "New place",
+  "shell.more": "More options",
+  "shell.leaveTable": "Leave the table?",
+  "shell.leaveTableMessage": "You'll switch to Prepare. Combat and session notes stay saved.",
+  "shell.leave": "Leave",
+  "world.moveTo": "Move to…",
+  "world.moveToTitle": "Move “{name}” to…",
+  "world.moveRoot": "Top level (no parent)",
 } as const;
 
 export type MessageKey = keyof typeof en;

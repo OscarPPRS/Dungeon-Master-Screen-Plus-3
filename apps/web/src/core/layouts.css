@@ -268,6 +268,9 @@
 .campaign-cover figcaption { display: flex; align-items: center; justify-content: center; gap: var(--gap-sm); color: var(--text-muted); font-size: var(--font-small); padding: var(--gap-sm); }
 .campaign-home .campaign-home-links { margin-top: var(--space); }
 .campaign-home-links .ui-card-title { font-size: var(--font-heading); }
+.campaign-facts, .campaign-quick-add { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap-sm); }
+.campaign-recent { margin-top: var(--space); }
+.campaign-recent h2 { font: 600 var(--font-title)/1.2 var(--font-display); margin: 0 0 var(--gap); }
 
 /* Common search dialog */
 .shell-search {

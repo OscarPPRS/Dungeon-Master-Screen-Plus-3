@@ -150,7 +150,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
             <Link to={worldUrl(campaignId, place.id)}>{place.name}</Link>
           </li>)}</ol>
         </nav>}
-        <h2>{record?.name ?? t("world.newEntity")}</h2>
+        <h2>{record?.name ?? t("world.newEntry")}</h2>
         <Chip entity={type}>{typeLabel(type)}</Chip>
         {typePicker}
       </div>

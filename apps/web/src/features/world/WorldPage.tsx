@@ -64,6 +64,17 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
   const editorContext = { campaignId, cultures, refreshCultures };
 
   useEffect(() => { setCreating(null); setEditing(false); }, [entityId, culturesTab]);
+  // Quick add from the campaign home: /manage/world?new=npc opens the editor with that type.
+  const quickAdd = query.get("new");
+  useEffect(() => {
+    if (!quickAdd) return;
+    if ((typeOrder as readonly string[]).includes(quickAdd)) { setParent(null); setCreating(quickAdd as EntityType); }
+    setQuery(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete("new");
+      return next;
+    }, { replace: true });
+  }, [quickAdd, setQuery]);
 
   function showCultures(show: boolean) {
     const next = new URLSearchParams(query);

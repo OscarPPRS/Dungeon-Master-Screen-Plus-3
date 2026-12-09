@@ -1,11 +1,11 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import type { CampaignMap, MapVersion } from "@dmsp/shared";
+import { ROUTES, type CampaignMap, type Entity, type MapVersion } from "@dmsp/shared";
 import { paths } from "../features/map/requests.js";
-import { entityImageUrl, useRequest } from "../features/world/requests.js";
+import { entitiesPath, entityImageUrl, useRequest, worldUrl } from "../features/world/requests.js";
 import { scopedLink, useCurrentCampaign, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
-import { Card, CardGrid, EmptyState, Icon, Skeleton, type IconName } from "./ui/index.js";
+import { Badge, Card, CardGrid, EmptyState, Icon, Skeleton, entityIcon, type IconName } from "./ui/index.js";
 
 const links: Record<ShellMode, Array<[string, MessageKey, MessageKey, IconName]>> = {
   manage: [
@@ -25,6 +25,7 @@ export default function CampaignHome({ mode }: { mode: ShellMode }) {
   const { campaign, campaignId, loading } = scope;
   const table = mode === "table";
   const mapLink = scopedLink("/" + mode + "/map", scope);
+  const overview = useRequest<Overview>(campaign ? entitiesPath(campaign.id) + "/overview" : null)?.data;
   const campaignsLink = <Link className="ui-button ui-primary campaign-action" to="/manage/campaigns">
     <Icon name="campaigns" />{t("nav.campaigns")}
   </Link>;
@@ -46,8 +47,15 @@ export default function CampaignHome({ mode }: { mode: ShellMode }) {
         {!campaign && <div role="status" className="campaign-loading">
           <span className="sr-only">{t("world.loading")}</span><Skeleton lines={2} />
         </div>}
+        {campaign && <CampaignFacts key={campaign.id} campaignId={campaign.id} overview={overview} />}
         {campaignId && <div className="campaign-actions">
           <Link className="ui-button ui-primary campaign-action" to={mapLink}><Icon name="map" />{t("home.openMap")}</Link>
+          {!table && campaign && <div className="campaign-quick-add" role="group" aria-label={t("home.quickAdd")}>
+            <Link className="ui-button ui-secondary campaign-action" to={worldUrl(campaign.id) + "&new=npc"}
+              aria-label={t("home.addNpcLabel")}><Icon name="plus" />{t("world.type.npc")}</Link>
+            <Link className="ui-button ui-secondary campaign-action" to={worldUrl(campaign.id) + "&new=location"}
+              aria-label={t("home.addPlaceLabel")}><Icon name="plus" />{t("home.addPlace")}</Link>
+          </div>}
         </div>}
       </div>
       {campaign && <MapCover key={campaign.id} campaignId={campaign.id} />}
@@ -58,6 +66,32 @@ export default function CampaignHome({ mode }: { mode: ShellMode }) {
         title={<Link className="ui-card-link" to={scopedLink("/" + mode + "/" + path, scope)}>{t(label)}</Link>}>
         <p>{t(detail)}</p>
       </Card>)}
+    </CardGrid>
+    {campaign && overview && <RecentlyEdited campaignId={campaign.id} recent={overview.recent} table={table} />}
+  </section>;
+}
+
+type Overview = { count: number; recent: Entity[] };
+
+function CampaignFacts({ campaignId, overview }: { campaignId: string; overview?: Overview }) {
+  const calendar = useRequest<{ currentDate: string | null }>(
+    ROUTES.world.replace(":campaignId", encodeURIComponent(campaignId)) + "/calendar");
+  const date = calendar?.data?.currentDate;
+  if (!date && !overview) return null;
+  return <div className="campaign-facts">
+    {date && <Badge icon="calendar" className="anim-pop">{date}</Badge>}
+    {overview && <Badge icon="world">{t("campaigns.entryCount").replace("{number}", String(overview.count))}</Badge>}
+  </div>;
+}
+
+function RecentlyEdited({ campaignId, recent, table }: { campaignId: string; recent: Entity[]; table: boolean }) {
+  if (!recent.length) return null;
+  return <section className="campaign-recent" aria-labelledby="campaign-recent-title">
+    <h2 id="campaign-recent-title">{t("world.recent")}</h2>
+    <CardGrid as="ul" min="12rem">{recent.slice(0, 6).map((entry, index) => <Card as="li" key={entry.id}
+      interactive entity={entry.type} icon={entityIcon(entry.type)} style={{ "--i": index } as CSSProperties}
+      meta={t(("world.type." + entry.type) as MessageKey)}
+      title={<Link className="ui-card-link" to={worldUrl(campaignId, entry.id, table)}>{entry.name}</Link>} />)}
     </CardGrid>
   </section>;
 }

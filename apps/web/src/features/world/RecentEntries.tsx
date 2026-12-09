@@ -8,7 +8,7 @@ export function RecentEntries({ campaignId, revision, onCreate, table }: { campa
   const overview = useRequest<{ recent: Entity[] }>(entitiesPath(campaignId) + "/overview", revision);
   return <section className="world-stack">
     <EmptyState icon="compass" title={t("world.selectEntity")}
-      action={onCreate && <Button icon="plus" onClick={onCreate}>{t("world.newEntity")}</Button>} />
+      action={onCreate && <Button icon="plus" onClick={onCreate}>{t("world.newEntry")}</Button>} />
     {!!overview?.data?.recent.length && <>
       <h2>{t("world.recent")}</h2>
       <CardGrid as="ul" min="12rem">{overview.data.recent.map(entry => <Card as="li" key={entry.id}
