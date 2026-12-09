@@ -799,4 +799,5 @@ export const es: Partial<Record<MessageKey, string>> = {
   "world.moveTo": "Mover a…",
   "world.moveToTitle": "Mover «{name}» a…",
   "world.moveRoot": "Nivel superior (sin padre)",
+  "world.moveIntoSelf": "Un lugar no puede ir dentro de sí mismo.",
 };

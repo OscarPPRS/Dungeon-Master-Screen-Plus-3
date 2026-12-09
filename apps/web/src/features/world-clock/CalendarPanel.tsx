@@ -1,5 +1,5 @@
-﻿import { useState, type FormEvent, type ReactNode } from "react";
-import { Badge, Button, DragHandle, Sortable, arrayMove, useConfirm } from "../../core/ui/index.js";
+﻿import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { Badge, Button, DragHandle, IconButton, Sortable, arrayMove, useConfirm } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { save, useRequest } from "../world/requests.js";
@@ -99,6 +99,10 @@ function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar 
     setMonths(months.map((month, position) => position === index ? { ...month, ...patch } : month));
   }
   return <form className="world-stack" onSubmit={submitForm(() => saveCalendar(months.map(({ name, days }) => ({ name, days })), date))}>
+    <div className="world-grid-rows" style={{ "--grid-cols": "minmax(0, 2fr) minmax(5rem, 1fr)" } as CSSProperties}>
+    <div className="world-grid-edit world-grid-head" aria-hidden="true">
+      <span /><span>{t("clock.monthName")}</span><span>{t("clock.monthDays")}</span><span />
+    </div>
     <Sortable items={months} getKey={month => month.key} getLabel={month => month.name || t("clock.month")}
       disabled={busy} onReorder={(from, to) => {
         const selected = months[date.month - 1];
@@ -106,18 +110,20 @@ function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar 
         setMonths(next);
         if (selected) setDate({ ...date, month: next.indexOf(selected) + 1 });
       }}
-      renderItem={(month, { index, handle }) => <div className="world-row">
+      renderItem={(month, { index, handle }) => <div className="world-grid-edit">
       <DragHandle {...handle} />
       <Label label={t("clock.monthName")}><input required maxLength={80} value={month.name}
         onChange={event => editMonth(index, { name: event.target.value })} /></Label>
       <NumberField label={t("clock.monthDays")} max={1000} value={month.days} change={days => editMonth(index, { days })} />
-      <Button disabled={busy || months.length === 1} onClick={() => {
+      <IconButton icon="delete" label={t("world.remove") + (month.name ? " · " + month.name : "")}
+        disabled={busy || months.length === 1} onClick={() => {
         const next = months.filter((_, position) => position !== index);
         const selected = Math.min(next.length, date.month - Number(index + 1 < date.month));
         setMonths(next);
         setDate({ ...date, month: selected, day: Math.min(date.day, next[selected - 1]!.days || 1) });
-      }}>{t("world.remove")}</Button>
+      }} />
     </div>} />
+    </div>
     <Button icon="plus" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30, key: crypto.randomUUID() }])}>
       {t("clock.addMonth")}
     </Button>
@@ -144,7 +150,7 @@ function DateFields({ months, date, change }: { months: Month[]; date: WorldDate
 }
 
 export function Label({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="world-field">{label}{children}</label>;
+  return <label className="world-field"><span className="world-field-label">{label}</span>{children}</label>;
 }
 
 export function NumberField({ label, value, change, min = 1, max }: {

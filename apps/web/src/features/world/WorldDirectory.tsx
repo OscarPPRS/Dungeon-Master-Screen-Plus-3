@@ -3,8 +3,9 @@ import type { Entity, EntityType } from "@dmsp/shared";
 import { Link } from "react-router-dom";
 import { readStored, writeStored } from "../../core/ui/theme.js";
 import { t } from "../../core/i18n.js";
-import { Button, Card, CardGrid, Chip, Icon, ViewToggle, entityIcon, useToast, useViewMode } from "../../core/ui/index.js";
+import { Button, Card, CardGrid, Chip, Icon, IconButton, ViewToggle, entityIcon, useToast, useViewMode } from "../../core/ui/index.js";
 import { RequestStatus, typeGroup, typeLabel, typeOrder } from "./controls.js";
+import { EntityPicker } from "./EntityPicker.js";
 import { EntityPortrait } from "./EntityPortrait.js";
 import { entitiesPath, errorText, save, sortedByName, useRequest, worldUrl } from "./requests.js";
 
@@ -27,6 +28,8 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate,
   const [view, setView] = useViewMode(table ? "world.tableDirectory" : "world.directory", "list");
   const [grouped, setGrouped] = useState(() => readStored(storage + ".grouped") === "yes");
   const [dropTarget, setDropTarget] = useState<string>();
+  // Drag and drop needs a mouse; "Move to…" is the touch and keyboard path (and the only way back to the top level).
+  const [moving, setMoving] = useState<string>();
   const toast = useToast();
   const path = entitiesPath(campaignId);
   const list = useRequest<Entity[]>(path, revision, true, 0, true);
@@ -61,13 +64,19 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate,
       }}>{entity.name}</Link>;
   }
 
-  async function move(entry: Entity, target: Entity) {
-    if (entry.id === target.id || entry.parentId === target.id) return;
+  async function move(entry: Entity, target: Entity | null) {
+    if (entry.parentId === (target?.id ?? null)) return;
+    for (let place: Entity | undefined = target ?? undefined; place; place = place.parentId ? byId.get(place.parentId) : undefined) {
+      if (place.id === entry.id) {
+        toast.error(t("world.moveIntoSelf"));
+        return;
+      }
+    }
     try {
       const entryPath = path + "/" + entry.id;
-      const updated = await save<Entity>(entryPath, { ...entry, parentId: target.id }, true);
+      const updated = await save<Entity>(entryPath, { ...entry, parentId: target?.id ?? null }, true);
       onMove?.();
-      toast.success(t("world.moved").replace("{entry}", entry.name).replace("{place}", target.name), {
+      toast.success(t("world.moved").replace("{entry}", entry.name).replace("{place}", target?.name ?? t("world.moveRoot")), {
         action: { label: t("world.undoMove"), onClick: async () => {
           try {
             await save(entryPath, { ...updated, parentId: entry.parentId }, true);
@@ -86,7 +95,19 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate,
     return <ul className="world-tree">{groups.get(parent)?.map(entity => {
       const children = groups.get(entity.id);
       const content = <><Icon name={entityIcon(entity.type)} />{link(entity)}
-        {entity.type === "location" && <small>{children?.length ?? 0}</small>}</>;
+        {entity.type === "location" && <small>{children?.length ?? 0}</small>}
+        {onMove && <IconButton variant="ghost" icon="move" className="world-tree-move"
+          label={t("world.moveToTitle").replace("{name}", entity.name)} aria-expanded={moving === entity.id}
+          onClick={event => { event.preventDefault(); setMoving(moving === entity.id ? undefined : entity.id); }} />}</>;
+      const mover = moving === entity.id && <div className="world-panel world-stack world-tree-mover">
+        <strong>{t("world.moveToTitle").replace("{name}", entity.name)}</strong>
+        <EntityPicker campaignId={campaignId} value={null} onChange={() => undefined} types={["location"]} excludeId={entity.id}
+          label={t("world.moveTo")} autoFocus onSelect={target => { setMoving(undefined); void move(entity, target); }} />
+        <div className="world-row">
+          {entity.parentId && <Button icon="world" onClick={() => { setMoving(undefined); void move(entity, null); }}>{t("world.moveRoot")}</Button>}
+          <Button variant="ghost" onClick={() => setMoving(undefined)}>{t("world.cancel")}</Button>
+        </div>
+      </div>;
       return <li key={entity.id} className={dropTarget === entity.id ? "world-drop-target" : undefined}
         onDragOver={onMove && entity.type === "location" ? event => {
           if (!event.dataTransfer.types.includes(worldDragType)) return;
@@ -104,8 +125,8 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate,
           const entry = byId.get(event.dataTransfer.getData(worldDragType));
           if (entry) void move(entry, entity);
         } : undefined}>
-        {children ? <details open><summary>{content}</summary>{branch(entity.id)}</details>
-          : <div className="world-tree-row">{content}</div>}
+        {children ? <details open><summary>{content}</summary>{mover}{branch(entity.id)}</details>
+          : <><div className="world-tree-row">{content}</div>{mover}</>}
       </li>;
     })}</ul>;
   }

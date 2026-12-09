@@ -601,6 +601,7 @@ const en = {
   "world.moveTo": "Move to…",
   "world.moveToTitle": "Move “{name}” to…",
   "world.moveRoot": "Top level (no parent)",
+  "world.moveIntoSelf": "A place can't go inside itself.",
 } as const;
 
 export type MessageKey = keyof typeof en;
