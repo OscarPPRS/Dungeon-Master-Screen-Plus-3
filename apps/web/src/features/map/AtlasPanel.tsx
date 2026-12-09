@@ -3,6 +3,8 @@ import { LinkedRecord } from "../reference/LinkedRecord.js";
 import { t } from "../../core/i18n.js";
 import { atlasText } from "./atlas-text.js";
 
+import { IconButton } from "../../core/ui/index.js";
+
 type Card = { reference: string; label: string; trigger: HTMLElement | null };
 
 export function AtlasPanel({ title, children, close }: {
@@ -64,7 +66,7 @@ export function AtlasPanel({ title, children, close }: {
     open(reference, link.textContent?.trim() || t("reference.detail"), link);
   }
 
-  return <dialog ref={panel} className="atlas-panel" aria-labelledby="atlas-panel-title"
+  return <dialog ref={panel} className="atlas-panel anim-slide-end" aria-labelledby="atlas-panel-title"
     onCancel={event => { event.preventDefault(); back(); }}
     onKeyDown={event => {
       if (event.key === "Escape" && !event.defaultPrevented) {
@@ -74,10 +76,9 @@ export function AtlasPanel({ title, children, close }: {
       }
     }}>
     <header>
-      <button type="button" onClick={back}>
-        {card ? atlasText("backToEntry", previousTitle) : atlasText("backToMap")}
-      </button>
       <h2 id="atlas-panel-title" tabIndex={-1} ref={titleRef}>{card?.label ?? title}</h2>
+      <IconButton icon={card ? "back" : "close"} onClick={back}
+        label={card ? atlasText("backToEntry", previousTitle) : atlasText("backToMap")} />
     </header>
     <div className="atlas-panel-scroll" hidden={!!card} onClickCapture={followReference}>{children}</div>
     {cards.map(({ reference }, index) => <div key={index} className="atlas-panel-scroll reference-linked"

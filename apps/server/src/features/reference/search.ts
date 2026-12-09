@@ -4,7 +4,11 @@ import type { BookKind, BookRecord } from "@dmsp/shared";
 type Summary = Pick<BookRecord, "ref" | "kind" | "name" | "source" | "facets">;
 type Row = Omit<Summary, "facets"> & { facets: string };
 
-// Keep the importer's FTS ranking across all selected kinds and read only summary columns.
+const kindRank = `CASE r.kind
+  WHEN 'creature' THEN 0 WHEN 'spell' THEN 1 WHEN 'condition' THEN 2
+  WHEN 'item' THEN 3 WHEN 'rule' THEN 4 WHEN 'section' THEN 5
+  WHEN 'race' THEN 8 WHEN 'language' THEN 9 ELSE 7 END`;
+
 export function referenceSearch(db: BookDb) {
   const columns = "r.ref, r.kind, r.name, r.source, r.facets";
   const filter = "(@kinds IS NULL OR r.kind IN (SELECT value FROM json_each(@kinds)))";
@@ -12,24 +16,49 @@ export function referenceSearch(db: BookDb) {
     SELECT ${columns} FROM records r WHERE ${filter}
     ORDER BY r.name COLLATE NOCASE, r.ref LIMIT @limit OFFSET @offset
   `);
-  const search = db.prepare(`
-    SELECT ${columns} FROM record_search JOIN records r ON r.id = record_search.rowid
+  const ranked = `
+    SELECT ${columns}, lower(trim(r.name)) AS group_name,
+      r.name = @query COLLATE NOCASE AS exact_name,
+      r.id IN (SELECT rowid FROM record_search WHERE record_search MATCH @nameMatch) AS matching_name,
+      r.ref = @preferredRef AS preferred,
+      ${kindRank} AS kind_rank,
+      upper(r.source) IN ('PHB', 'MM', 'DMG') AS core_source,
+      bm25(record_search, 10.0, 1.0) AS relevance
+    FROM record_search JOIN records r ON r.id = record_search.rowid
     WHERE record_search MATCH @match AND ${filter}
-    ORDER BY r.name = @query COLLATE NOCASE DESC,
-      r.id IN (SELECT rowid FROM record_search WHERE record_search MATCH @nameMatch) DESC,
-      r.ref = @preferredRef DESC,
-      bm25(record_search, 10.0, 1.0), r.name COLLATE NOCASE, r.ref
-    LIMIT @limit OFFSET @offset
+  `;
+  const order = "exact_name DESC, matching_name DESC, preferred DESC, kind_rank, core_source DESC, relevance, name COLLATE NOCASE, ref";
+  const search = db.prepare(`
+    WITH matches AS MATERIALIZED (${ranked})
+    SELECT ref, kind, name, source, facets FROM matches ORDER BY ${order} LIMIT @limit OFFSET @offset
   `);
+  const groups = db.prepare(`
+    WITH matches AS MATERIALIZED (${ranked}), grouped AS (
+      SELECT *, row_number() OVER (PARTITION BY group_name ORDER BY ${order}) AS position FROM matches
+    ), page AS MATERIALIZED (
+      SELECT * FROM grouped WHERE position = 1 ORDER BY ${order} LIMIT @limit OFFSET @offset
+    )
+    SELECT g.ref, g.kind, g.name, g.source, g.facets, g.group_name
+    FROM page JOIN grouped g USING (group_name)
+    ORDER BY ${order.split(", ").map(column => "page." + column).join(", ")}, g.position
+  `);
+  const decode = ({ facets, ref, kind, name, source }: Row): Summary =>
+    ({ ref, kind, name, source, facets: JSON.parse(facets) });
 
-  return (query: string, kinds: BookKind[], limit: number, preferredRef: string | null, offset = 0): Summary[] => {
+  return (query: string, kinds: BookKind[], limit: number, preferredRef: string | null, offset = 0, grouped = false): Array<Summary & { alternatives?: Summary[] }> => {
     const args = { kinds: kinds.length ? JSON.stringify(kinds) : null, limit, offset };
     const tokens = query.match(/[\p{L}\p{N}\p{M}]+/gu);
     if (query && !tokens) return [];
     const match = tokens?.map(token => `"${token}"*`).join(" AND ");
-    const rows = (match
-      ? search.all({ ...args, query, match, preferredRef, nameMatch: `name : (${match})` })
-      : browse.all(args)) as Row[];
-    return rows.map(row => ({ ...row, facets: JSON.parse(row.facets) }));
+    if (!match) return (browse.all(args) as Row[]).map(decode);
+    const searchArgs = { ...args, query, match, preferredRef, nameMatch: `name : (${match})` };
+    if (!grouped) return (search.all(searchArgs) as Row[]).map(decode);
+    const results = new Map<string, Summary & { alternatives: Summary[] }>();
+    for (const row of groups.all(searchArgs) as Array<Row & { group_name: string }>) {
+      const existing = results.get(row.group_name);
+      if (existing) existing.alternatives.push(decode(row));
+      else results.set(row.group_name, { ...decode(row), alternatives: [] });
+    }
+    return [...results.values()];
   };
 }

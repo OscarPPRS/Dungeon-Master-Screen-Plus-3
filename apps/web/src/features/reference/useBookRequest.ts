@@ -4,7 +4,7 @@ import { t } from "../../core/i18n.js";
 
 type RequestState<T> = { path: string; data?: T; error?: string };
 
-export function useBookRequest<T>(path: string | null, delay = 0) {
+export function useBookRequest<T>(path: string | null, delay = 0, retain = false) {
   const [state, setState] = useState<RequestState<T>>();
   useEffect(() => {
     if (!path) return;
@@ -28,5 +28,6 @@ export function useBookRequest<T>(path: string | null, delay = 0) {
       controller.abort();
     };
   }, [path, delay]);
-  return state?.path === path ? state : undefined;
+  return state?.path === path ? { ...state, stale: false }
+    : path && retain && state?.data ? { ...state, stale: true } : undefined;
 }

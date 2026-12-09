@@ -137,7 +137,10 @@ function Spellcasting({ value, options }: { value: unknown; options: RenderOptio
 
 function NamedEntries({ value, options }: { value: unknown; options: RenderOptions }) {
   const entry = object(value);
-  return <Entries entries={Object.keys(entry).length ? { ...entry, type: "item" } : value} {...options} />;
+  const content = entry.entries ?? entry.entry;
+  const attackDamage = JSON.stringify(content ?? "").match(/\{@(?:hit|d20) [^}]*\}.*?\{@damage ([^}|]+)[^}]*\}/)?.[1];
+  return <Entries entries={Object.keys(entry).length ? { ...entry, type: "item" } : value}
+    {...options} rollEntry={text(entry.name)} attackDamage={attackDamage} />;
 }
 
 function Section({ title, value, intro, options }: {
@@ -173,6 +176,7 @@ export function CreatureStatBlock({ creature, ...options }: {
     ["Armor Class", armorClass(creature.ac)],
     ["Hit Points", text(hp.special) || join([average, formula && "({@dice " + formula + "})"], " ")],
     ["Speed", speed(creature.speed)],
+    ["Challenge", cr && cr + (xp == null ? "" : " (" + xp.toLocaleString("en-US") + " XP)")],
   ];
   const details = [
     ["Saving Throws", bonuses(creature.save, key => key.toUpperCase())],
@@ -183,7 +187,6 @@ export function CreatureStatBlock({ creature, ...options }: {
     ["Condition Immunities", defenses(creature.conditionImmune, "conditionImmune", "; ")],
     ["Senses", senses],
     ["Languages", join(array(creature.languages).map(text)) || "\u2014"],
-    ["Challenge", cr && cr + (xp == null ? "" : " (" + xp.toLocaleString("en-US") + " XP)")],
     ["Proficiency Bonus", proficiency],
   ];
   const legendaryCount = text(creature.legendaryActions ?? 3);
@@ -192,23 +195,21 @@ export function CreatureStatBlock({ creature, ...options }: {
     + " legendary actions, choosing from the options below. Only one legendary action option can be used at a time"
     + " and only at the end of another creature's turn. " + actor
     + " regains spent legendary actions at the start of its turn.");
-  const rows = (items: string[][]) => <dl className="r5e-stats">{items.map(([label, value]) =>
+  const rows = (items: string[][], className = "r5e-stats") => <dl className={className}>{items.map(([label, value]) =>
     value && <div key={label}><dt>{label}</dt>{" "}<dd><Inline value={value} {...options} /></dd></div>)}</dl>;
   return <article className="r5e r5e-creature">
     <header><h2>{name}</h2>{description && <p className="r5e-subtitle"><Inline value={description} {...options} /></p>}</header>
+    {rows(basics, "r5e-key-stats")}
     <div className="r5e-creature-columns">
-      <div>
-        {rows(basics)}
+      <div className="r5e-creature-core">
         <dl className="r5e-abilities">{Object.keys(abilities).map(key => {
           const score = creature[key];
           return <div key={key}><dt><abbr title={abilityName(key)}>{key.toUpperCase()}</abbr></dt>
             <dd>{typeof score === "number" ? score + " (" + signed(Math.floor((score - 10) / 2)) + ")" : "\u2014"}</dd></div>;
         })}</dl>
         {rows(details)}
-        {array(creature.trait).map((entry, index) => <NamedEntries key={index} value={entry} options={options} />)}
-        {array(creature.spellcasting).map((entry, index) => <Spellcasting key={index} value={entry} options={options} />)}
       </div>
-      <div>
+      <div className="r5e-creature-actions">
         {[
           ["Actions", creature.action, creature.actionHeader],
           ["Bonus Actions", creature.bonus, creature.bonusHeader],
@@ -217,6 +218,10 @@ export function CreatureStatBlock({ creature, ...options }: {
           ["Mythic Actions", creature.mythic, creature.mythicHeader],
         ].map(([title, value, intro]) =>
           <Section key={text(title)} title={text(title)} value={value} intro={intro} options={options} />)}
+      </div>
+      <div className="r5e-creature-traits">
+        {array(creature.trait).map((entry, index) => <NamedEntries key={index} value={entry} options={options} />)}
+        {array(creature.spellcasting).map((entry, index) => <Spellcasting key={index} value={entry} options={options} />)}
       </div>
     </div>
   </article>;

@@ -91,7 +91,7 @@
 .r5e-stats dt { font-weight: 700; }
 .r5e-abilities {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(3em, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.25em;
   margin: 0.6em 0;
   padding: 0.45em 0;
@@ -105,3 +105,21 @@
 @media (width < 900px) {
   .r5e-creature-columns { grid-template-columns: minmax(0, 1fr); gap: 0.5em; }
 }
+
+.r5e-key-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: var(--gap-sm, .5em);
+  padding: var(--gap-sm, .5em);
+  background: var(--texture-raised, none), var(--surface-2);
+  border-radius: var(--radius);
+}
+.r5e-key-stats dt { font-weight: 700; font-size: .85em; }
+.r5e-key-stats dd { margin: 0; font-size: 1.15em; }
+.r5e-creature-traits:empty { display: none; }
+@media (width >= 900px) {
+  .r5e-creature-actions { grid-column: 2; grid-row: 1 / span 2; }
+  .r5e-creature-traits { grid-column: 1; }
+}
+.r5e-entries h4 { font-size: 1.06em; }
+.r5e-entries h5, .r5e-entries h6 { font-size: 1em; }

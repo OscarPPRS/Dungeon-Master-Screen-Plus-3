@@ -1,12 +1,15 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { ROUTES, type BookKind, type BookRecord } from "@dmsp/shared";
 import { useBookRequest } from "./useBookRequest.js";
 import { t } from "../../core/i18n.js";
 import { BookView } from "./BookView.js";
+import { Badge, Button, CardGrid, Chip, EmptyState, Icon, IconButton, PageHeader, Skeleton, type IconName } from "../../core/ui/index.js";
+import { DiceScope } from "./dice/index.js";
 import "./reference.css";
 
 type Summary = Pick<BookRecord, "ref" | "kind" | "name" | "source" | "facets">;
+type SearchItem = Summary & { alternatives?: Summary[] };
 type QuickLink = { ref: string; name: string; heading?: string };
 type Quick = { conditions: QuickLink[]; rules: QuickLink[] };
 
@@ -25,7 +28,12 @@ function facet({ kind, facets }: Summary) {
     const fractions: Record<number, string> = { 0.125: "1/8", 0.25: "1/4", 0.5: "1/2" };
     return `${t("reference.cr")} ${fractions[facets.cr] ?? facets.cr}`;
   }
-  if (kind === "item" && typeof facets.rarity === "string") return facets.rarity;
+  if (kind === "item" && typeof facets.rarity === "string") {
+    const rarity = facets.rarity.toLowerCase();
+    if (rarity === "common" || rarity === "uncommon" || rarity === "rare" || rarity === "very rare" ||
+      rarity === "legendary" || rarity === "artifact") return t(`reference.rarity.${rarity}`);
+    return facets.rarity;
+  }
   if (kind === "spell" && typeof facets.level === "number") {
     return facets.level === 0 ? t("reference.cantrip") : `${t("reference.level")} ${facets.level}`;
   }
@@ -44,12 +52,22 @@ function findHeading(value: unknown, heading: string): Record<string, unknown> |
   }
 }
 
+function chapterHeadings(value: unknown, depth = 0): string[] {
+  if (depth > 1 || !value || typeof value !== "object") return [];
+  if (Array.isArray(value)) return value.flatMap(entry => chapterHeadings(entry, depth));
+  const entry = value as Record<string, unknown>;
+  return [
+    ...(typeof entry.name === "string" ? [entry.name] : []),
+    ...chapterHeadings(entry.entries ?? entry.items, depth + 1),
+  ];
+}
+
 export function ManageReference() {
-  return <ReferencePage table={false} />;
+  return <DiceScope><ReferencePage table={false} /></DiceScope>;
 }
 
 export function TableReference() {
-  return <ReferencePage table />;
+  return <DiceScope><ReferencePage table /></DiceScope>;
 }
 
 function ReferencePage({ table }: { table: boolean }) {
@@ -57,37 +75,58 @@ function ReferencePage({ table }: { table: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
+  const detailPanel = useRef<HTMLElement>(null);
+  const [reading, setReading] = useState({ progress: 0, canGoUp: false });
   const recordHeading = useRef<HTMLHeadingElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const lastTrigger = useRef<HTMLElement | null>(null);
-  const [offset, setOffset] = useState(0);
+  const page = Number(params.get("page"));
+  const offset = Number.isSafeInteger(page) && page > 1 && page <= 100000 ? (page - 1) * 50 : 0;
   const browser = useRef<HTMLDivElement>(null);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState(filters[0]!);
+  const query = params.get("q")?.slice(0, 256) ?? "";
+  const filter = filters.find(entry => entry.label === params.get("kind")) ?? filters[0]!;
+  const [recent, setRecent] = useState<QuickLink[]>(() => {
+    try { return JSON.parse(localStorage.getItem("dmsp.reference.recent") ?? "[]"); }
+    catch { return []; }
+  });
   const ref = params.get("ref");
   const heading = params.get("heading");
-  const browse = !table || Boolean(query.trim()) || filter.kinds.length > 0;
-  const searchParams = new URLSearchParams({ q: query.trim(), limit: "50", offset: String(offset) });
+  const browse = Boolean(query.trim()) || filter.kinds.length > 0;
+  const searchParams = new URLSearchParams({ q: query.trim(), limit: "50", offset: String(offset), group: "name" });
   if (filter.kinds.length) searchParams.set("kind", filter.kinds.join(","));
-  const search = useBookRequest<{ items: Summary[]; hasMore: boolean }>(browse ? `${ROUTES.book}/search?${searchParams}` : null, 180);
-  const quick = useBookRequest<Quick>(table ? ROUTES.book + "/quick" : null);
+  const search = useBookRequest<{ items: SearchItem[]; hasMore: boolean }>(browse ? `${ROUTES.book}/search?${searchParams}` : null, 180, true);
+  const quick = useBookRequest<Quick>(browse ? null : ROUTES.book + "/quick");
   const detail = useBookRequest<BookRecord>(ref
     ? `${ROUTES.book}/record?${new URLSearchParams({ ref })}` : null);
   const record = detail?.data;
+  const contents = record?.kind === "section"
+    ? [...new Set(chapterHeadings((record.raw as Record<string, unknown>)?.entries))] : [];
   const subsection = heading && record ? findHeading(record.raw, heading) : undefined;
   const view = record && subsection && heading
     ? { ...record, name: heading, raw: { entries: subsection.entries ?? subsection.items ?? subsection.entry } }
     : record;
+
+  useEffect(() => {
+    if (!record) return;
+    setRecent(previous => {
+      const next = [{ ref: record.ref, name: record.name }, ...previous.filter(link => link.ref !== record.ref)].slice(0, 8);
+      try { localStorage.setItem("dmsp.reference.recent", JSON.stringify(next)); }
+      catch { /* The current session can still show recent records. */ }
+      return next;
+    });
+  }, [record]);
 
   useLayoutEffect(() => {
     if (navigationType === "POP" && lastTrigger.current?.isConnected && !ref) {
       lastTrigger.current.focus();
     } else if (ref) {
       recordHeading.current?.focus();
-    } else if (navigationType !== "POP") {
+    } else if (navigationType !== "POP" && document.activeElement === document.body) {
       searchInput.current?.focus();
     }
   }, [location.key, navigationType, ref]);
+
+  useLayoutEffect(() => { setReading({ progress: 0, canGoUp: false }); }, [ref, heading]);
 
   function back() {
     if (location.state?.fromRecord || location.state?.fromBrowser) navigate(-1);
@@ -106,60 +145,91 @@ function ReferencePage({ table }: { table: boolean }) {
   }
 
   function showResults(nextOffset: number) {
-    setOffset(nextOffset);
+    updateSearch({ page: nextOffset ? String(nextOffset / 50 + 1) : "" });
     browser.current?.scrollTo({ top: 0 });
+  }
+
+  function updateSearch(values: Record<string, string>) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    if (table && ref && ("q" in values || "kind" in values)) {
+      next.delete("ref");
+      next.delete("heading");
+    }
+    setParams(next, { replace: true, state: location.state });
   }
 
   function renderQuick(title: string, links: QuickLink[]) {
     if (!links.length) return null;
     return <section>
       <h2>{title}</h2>
-      <div className="reference-quick">
+      <CardGrid className="reference-quick" min="9rem">
         {links.map(link => <button key={link.heading ?? link.ref} type="button"
           aria-current={link.ref === ref && (link.heading ?? null) === heading ? "true" : undefined}
           onClick={() => showRecord(link.ref, link.heading)}>{link.name}</button>)}
-      </div>
+      </CardGrid>
     </section>;
   }
 
   return (
     <section className={`reference${table ? " reference-table" : ""}`}>
-      <h1>{t("nav.reference")}</h1>
-      <div className="reference-layout">
+      {!table && <PageHeader title={t("nav.reference")} icon="book" />}
+      <div className="reference-layout" data-reading={table && !!ref}>
         <div className="reference-browser" ref={browser}>
-          <label htmlFor="reference-query">{t("reference.search")}</label>
-          <input ref={searchInput} id="reference-query" type="search" value={query} maxLength={256}
-            autoComplete="off" onChange={event => { setQuery(event.target.value); setOffset(0); }} />
-          <div className="reference-filters" role="group" aria-label={t("reference.filters")}>
-            {filters.map(choice => <button type="button" key={choice.label} aria-pressed={choice === filter}
-              onClick={() => { setFilter(choice); setOffset(0); }}>{t(`reference.${choice.label}`)}</button>)}
+          <div className="reference-search-bar">
+            <label className="sr-only" htmlFor="reference-query">{t("reference.search")}</label>
+            <div className="reference-query">
+              <Icon name="search" />
+              <input ref={searchInput} id="reference-query" type="search" value={query} maxLength={256}
+                placeholder={t("reference.search")} autoComplete="off"
+                onChange={event => updateSearch({ q: event.target.value, page: "" })} />
+              {query && <IconButton icon="close" label={t("reference.clearSearch")} onClick={() => {
+                updateSearch({ q: "", page: "" });
+                searchInput.current?.focus();
+              }} />}
+            </div>
+            <div className="reference-filters reference-filter-strip" role="group" aria-label={t("reference.filters")}>
+              {filters.map(choice => <Chip key={choice.label} selected={choice === filter}
+                onClick={() => updateSearch({ kind: choice === filters[0] ? "" : choice.label, page: "" })}>
+                {t(`reference.${choice.label}`)}</Chip>)}
+            </div>
           </div>
-          {browse && <section aria-label={t("reference.results")}>
-            {search?.error ? <p role="alert">{search.error}</p>
-              : !search?.data ? <p role="status">{t("reference.loading")}</p>
-              : !search.data.items.length ? <p role="status">{t("reference.noResults")}</p>
-              : <ul className="reference-results">
+          {browse && (!table || !ref) && <section aria-label={t("reference.results")} aria-busy={!search || search.stale}
+            className={search?.stale ? "reference-stale" : undefined}>
+            {search?.error ? <EmptyState compact title={search.error} icon="warning" />
+              : !search?.data ? <Skeleton />
+              : !search.data.items.length ? <EmptyState compact title={t("reference.noResults")} icon="search" />
+              : <CardGrid as="ul" view="list" animate={false} className="reference-results">
                 {search.data.items.map(item => {
                   const keyFacet = facet(item);
+                  const icon: IconName = ({ creature: "skull", spell: "flame", condition: "shield", item: "gem" } as const)
+                    [item.kind as "creature" | "spell" | "condition" | "item"] ?? "book";
                   return <li key={item.ref}>
-                    <button type="button" aria-current={ref === item.ref && !heading ? "true" : undefined}
-                      onClick={() => showRecord(item.ref)}>
+                    <Button aria-current={ref === item.ref && !heading ? "true" : undefined} onClick={() => showRecord(item.ref)}>
                       <strong>{item.name}</strong>
-                      <span className="reference-meta">
-                        {t(`reference.kind.${item.kind}`)} · {item.source}{keyFacet && ` · ${keyFacet}`}
-                      </span>
-                    </button>
+                      <Badge icon={icon} className={`reference-kind is-${item.kind}`}>{t(`reference.kind.${item.kind}`)}</Badge>
+                      <span className="reference-meta">{item.source}{keyFacet && ` · ${keyFacet}`}</span>
+                    </Button>
+                    {!!item.alternatives?.length && <details className="reference-sources">
+                      <summary>{t("reference.sources").replace("{count}", String(new Set(item.alternatives.map(other => other.source)).size))}</summary>
+                      {item.alternatives.map(other => <Chip key={other.ref} selected={ref === other.ref}
+                        onClick={() => showRecord(other.ref)}>{other.source} · {t(`reference.kind.${other.kind}`)}</Chip>)}
+                    </details>}
                   </li>;
                 })}
-              </ul>}
+              </CardGrid>}
             {(offset > 0 || search?.data?.hasMore) && <div className="reference-filters">
               <button type="button" disabled={offset === 0} onClick={() => showResults(offset - 50)}>{t("reference.previous")}</button>
               <span>{t("reference.page")} {offset / 50 + 1}</span>
-              <button type="button" disabled={!search?.data?.hasMore} onClick={() => showResults(offset + 50)}>{t("reference.next")}</button>
+              <button type="button" disabled={search?.stale || !search?.data?.hasMore} onClick={() => showResults(offset + 50)}>{t("reference.next")}</button>
             </div>}
           </section>}
-          {table && !browse && (quick?.error ? <p role="alert">{quick.error}</p>
-            : !quick?.data ? <p role="status">{t("reference.loading")}</p>
+          {!browse && !table && renderQuick(t("reference.recent"), recent)}
+          {!browse && (!table || !ref) && (quick?.error ? <EmptyState compact title={quick.error} icon="warning" />
+            : !quick?.data ? <Skeleton />
             : <>
               {renderQuick(t("reference.conditions"), quick.data.conditions)}
               {renderQuick(t("reference.quickRules"), quick.data.rules)}
@@ -167,23 +237,39 @@ function ReferencePage({ table }: { table: boolean }) {
             </>)}
         </div>
         <section className="reference-detail" aria-label={t("reference.detail")} key={`${ref}:${heading}`}
+          ref={detailPanel}
           hidden={table && !ref}
+          onScroll={event => {
+            if (!contents.length) return;
+            const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+            setReading({
+              progress: scrollTop / Math.max(1, scrollHeight - clientHeight),
+              canGoUp: scrollTop > 2 * clientHeight,
+            });
+          }}
           onKeyDown={event => {
             if (ref && event.key === "Escape") {
               event.preventDefault();
               back();
             }
           }}>
-          {ref && <h2 className="reference-reading-label" ref={recordHeading} tabIndex={-1}>{t("reference.detail")}</h2>}
-          {ref && <div className="reference-filters">
-            <button type="button" onClick={back}>
-              {t(location.state?.fromRecord ? "reference.backToRecord" : "reference.close")}
-            </button>
+          {ref && <h2 className="sr-only" ref={recordHeading} tabIndex={-1}>{t("reference.detail")}</h2>}
+          {ref && <div className="reference-filters reference-record-tools">
+            <IconButton icon="back" label={t("reference.back")} onClick={back} />
+            {!!contents.length && <select aria-label={t("reference.contents")} value={heading ?? ""}
+              onChange={event => showRecord(ref, event.target.value || undefined, true)}>
+              <option value="">{t("reference.contents")}</option>
+              {contents.map(name => <option key={name}>{name}</option>)}
+            </select>}
+            {!!contents.length && <progress className="reference-progress" max={1} value={reading.progress}
+              aria-label={t("reference.progress")} />}
             {subsection && <button type="button" onClick={() => showRecord(ref, undefined, true)}>{t("reference.fullChapter")}</button>}
           </div>}
           {detail?.error ? <p role="alert">{detail.error}</p>
             : view ? <BookView record={view} onRef={target => showRecord(target, undefined, true)} />
-            : <p role="status">{t(ref ? "reference.loading" : "reference.selectRecord")}</p>}
+            : ref ? <Skeleton /> : <EmptyState compact title={t("reference.selectRecord")} icon="book" />}
+          {reading.canGoUp && <IconButton className="reference-top" icon="chevron-up"
+            label={t("reference.top")} onClick={() => detailPanel.current?.scrollTo({ top: 0 })} />}
         </section>
       </div>
     </section>

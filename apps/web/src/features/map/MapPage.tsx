@@ -1,14 +1,17 @@
-﻿import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
-import { API_BASE, type CampaignMap, type MapMarker, type MapVersion } from "@dmsp/shared";
+﻿import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { API_BASE, type CampaignMap, type Entity, type MapMarker, type MapVersion } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
-import { MapCanvas } from "./MapCanvas.js";
+import { MapCanvas, pinIcon } from "./MapCanvas.js";
 import { MarkerPanel } from "./MarkerPanel.js";
 import { TableWorldEntry } from "../world/TableWorldEntry.js";
 import { errorText, freshRecord, listAll, paths, save, uploadAsset } from "./requests.js";
 import { AtlasPanel } from "./AtlasPanel.js";
 import { atlasText, markerName } from "./atlas-text.js";
+import { Button, EmptyState, Icon, IconButton, PageHeader, Skeleton, useConfirm, useToast } from "../../core/ui/index.js";
+import { entitiesPath, useRequest } from "../world/requests.js";
+import { readMapView } from "./view-state.js";
 import "./map.css";
 
 const bySort = (a: CampaignMap | MapVersion, b: CampaignMap | MapVersion) => a.sort - b.sort || a.name.localeCompare(b.name);
@@ -22,12 +25,14 @@ export default function MapPage({ table = false }: { table?: boolean }) {
   useEffect(() => {
     if (fromUrl) localStorage.setItem("dmsp.campaignId", fromUrl);
   }, [fromUrl]);
-  if (!campaignId) return <p>{t("map.noCampaign")}</p>;
+  if (!campaignId) return <EmptyState title={t("map.chooseCampaign")} icon="map" action={<Link to="/manage/campaigns">{t("nav.campaigns")}</Link>} />;
   return <CampaignMaps key={campaignId + ":" + table} campaignId={campaignId} table={table} />;
 }
 
 function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolean }) {
   const { maps: path } = paths(campaignId);
+  const [confirmDialog, confirm] = useConfirm();
+  const [revision, retry] = useState(0);
   const [maps, setMaps] = useState<CampaignMap[]>([]);
   const [trail, setTrail] = useState<string[]>([]);
   const [name, setName] = useState("");
@@ -49,7 +54,7 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
       setLoading(false);
     });
     return () => controller.abort();
-  }, [path]);
+  }, [path, revision]);
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -79,7 +84,7 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
 
   const map = maps.find(record => record.id === trail.at(-1));
   async function deleteMap(record: CampaignMap) {
-    if (busy || !window.confirm(t("map.confirmDeleteMap") + "\n\n" + record.name)) return;
+    if (busy || !await confirm({ title: t("map.deleteMap"), message: t("map.confirmDeleteMap") + " " + record.name, tone: "danger" })) return;
     setError("");
     setBusy(true);
     try {
@@ -94,49 +99,65 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
       setBusy(false);
     }
   }
-  return (
-    <section className="map-feature">
-      <h1>{t("nav.map")}</h1>
-      {error && <p role="alert">{error}</p>}
-      <div className="map-row">
-        <label>{t("map.selectMap")}
-          <select value={map?.id ?? ""} disabled={loading || busy || maps.length === 0} onChange={event => setTrail([event.target.value])}>
-            {!map && <option value="">{t("map.none")}</option>}
-            {maps.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
-          </select>
-        </label>
-      </div>
-      {!table && <details className="atlas-management">
-        <summary>{atlasText("manageMaps")}</summary>
-        <div className="map-row">
-          {map && <button type="button" disabled={busy} onClick={() => void deleteMap(map)}>
-            {t("map.deleteMap")}
-          </button>}
-          <form className="map-row" onSubmit={create}>
-            <label>{t("map.mapName")}<input required value={name} onChange={event => setName(event.target.value)} /></label>
-            <button type="submit" disabled={busy || loading}>{t("map.create")}</button>
-          </form>
-        </div>
-      </details>}
-      {trail.length > 1 && <nav className="map-row map-breadcrumb" aria-label={t("map.breadcrumb")}>
-        {trail.map((id, index) => id === map?.id
-          ? <span key={id} aria-current="page">{map.name}</span>
-          : <button key={id} onClick={() => setTrail(trail.slice(0, index + 1))}>{maps.find(record => record.id === id)?.name}</button>)}
-      </nav>}
-      {loading && <p role="status">{t("map.loading")}</p>}
-      {!loading && !error && !map && <p>{t("map.noMaps")}</p>}
-      {map && <MapDetail key={map.id} map={map} maps={maps} table={table} openMap={openMap} />}
-    </section>
-  );
+  const switcher = <nav className="map-breadcrumb map-row" aria-label={t("map.breadcrumb")}>
+    {trail.slice(0, -1).map((id, index) => <span className="map-crumb" key={id}>
+      <Button onClick={() => setTrail(trail.slice(0, index + 1))}>{maps.find(record => record.id === id)?.name}</Button>
+      <Icon name="chevron-right" />
+    </span>)}
+    <select aria-label={t("map.selectMap")} value={map?.id ?? ""} disabled={loading || busy}
+      onChange={event => setTrail([event.target.value])}>
+      {maps.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
+    </select>
+  </nav>;
+  const management = <>
+    <form className="map-row" onSubmit={create}>
+      <label>{t("map.mapName")}<input required value={name} onChange={event => setName(event.target.value)} /></label>
+      <Button type="submit" icon="plus" disabled={busy || loading}>{t("map.create")}</Button>
+    </form>
+    {map && <details className="atlas-more">
+      <summary aria-label={t("map.mapActions")} title={t("map.mapActions")}><Icon name="more" /></summary>
+      <Button icon="delete" variant="danger" disabled={busy} onClick={() => void deleteMap(map)}>{t("map.deleteMap")}</Button>
+    </details>}
+  </>;
+  return <section className={map ? "map-feature atlas-open" : "map-feature"}>
+    {!map && <PageHeader icon="map" title={t("nav.map")} />}
+    {confirmDialog}
+    {error && <EmptyState compact title={error} icon="warning" action={<Button onClick={() => {
+      setLoading(true);
+      setError("");
+      retry(revision + 1);
+    }}>{t("map.retry")}</Button>} />}
+    {loading && <Skeleton />}
+    {!loading && !error && !map && <EmptyState title={t(table ? "map.tableEmpty" : "map.manageEmpty")}
+      icon="map" action={!table && management} />}
+    {map && <MapDetail key={map.id} map={map} maps={maps} table={table} openMap={openMap}
+      switcher={switcher} management={management} />}
+  </section>;
 }
 
-function MapDetail({ map, maps, table, openMap }: {
+function MapDetail({ map, maps, table, openMap, switcher, management }: {
+  switcher: ReactNode; management: ReactNode;
   map: CampaignMap; maps: CampaignMap[]; table: boolean; openMap: (id: string) => void;
 }) {
   const { campaignId } = map;
   const { maps: mapPath, assets } = paths(campaignId);
   const versionsPath = mapPath + "/" + map.id + "/versions";
   const markersPath = mapPath + "/" + map.id + "/markers";
+  const toast = useToast();
+  const [confirmDialog, confirm] = useConfirm();
+  const viewKey = `dmsp.map.view.${campaignId}.${map.id}`;
+  const [drawer, setDrawer] = useState<"manage" | "places">();
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [target, setTarget] = useState<{ marker: MapMarker }>();
+  const [moving, setMoving] = useState(false);
+  const [draftPosition, setDraftPosition] = useState<Pick<MapMarker, "x" | "y">>();
+  const [file, setFile] = useState<File>();
+  const [thumbnail, setThumbnail] = useState("");
+  const [partyTarget, setPartyTarget] = useState<Pick<MapMarker, "x" | "y">>();
+  const [draftEntity, setDraftEntity] = useState("");
+  const [draftLabel, setDraftLabel] = useState("");
+  const [entities, setEntities] = useState(new Map<string, Entity>());
+  const [revision, retry] = useState(0);
   const [versions, setVersions] = useState<MapVersion[]>([]);
   const [markers, setMarkers] = useState<MapMarker[]>([]);
   const [versionId, setVersionId] = useState("");
@@ -151,6 +172,38 @@ function MapDetail({ map, maps, table, openMap }: {
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
+    if (!placing && !drawer && !partyTarget) return;
+    function cancel(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      setDrawer(undefined);
+      setDraftPosition(undefined);
+      setPartyTarget(undefined);
+      setPlacing(false);
+    }
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [placing, drawer, partyTarget]);
+
+  const entitySearch = useRequest<Entity[]>(draftPosition
+    ? entitiesPath(campaignId) + "?" + new URLSearchParams({ q: draftEntity.trim() }) : null, 0, true, 120);
+  const linkedIds = [...new Set(markers.flatMap(marker => marker.entityId && (!table || !marker.hidden) ? [marker.entityId] : []))].sort().join(",");
+  useEffect(() => {
+    if (!file) { setThumbnail(""); return; }
+    const url = URL.createObjectURL(file);
+    setThumbnail(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const id of linkedIds.split(",").filter(Boolean)) {
+      void api<Entity>(entitiesPath(campaignId) + "/" + encodeURIComponent(id), { signal: controller.signal }).then(entity => {
+        if (!controller.signal.aborted) setEntities(previous => new Map(previous).set(id, entity));
+      }, () => {});
+    }
+    return () => controller.abort();
+  }, [campaignId, linkedIds]);
+
+  useEffect(() => {
     const controller = new AbortController();
     Promise.all([listAll<MapVersion>(versionsPath, controller.signal), listAll<MapMarker>(markersPath, controller.signal)])
       .then(([newVersions, newMarkers]) => {
@@ -158,7 +211,8 @@ function MapDetail({ map, maps, table, openMap }: {
         const sorted = newVersions.sort(bySort);
         setVersions(sorted);
         setMarkers(newMarkers);
-        setVersionId(sorted[0]?.id ?? "");
+        const saved = readMapView(viewKey);
+        setVersionId(sorted.find(version => version.id === saved?.versionId)?.id ?? sorted[0]?.id ?? "");
         setLoading(false);
       }, reason => {
         if (controller.signal.aborted) return;
@@ -166,7 +220,7 @@ function MapDetail({ map, maps, table, openMap }: {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [versionsPath, markersPath]);
+  }, [versionsPath, markersPath, viewKey, revision]);
 
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -192,8 +246,7 @@ function MapDetail({ map, maps, table, openMap }: {
     event.preventDefault();
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const file = fields.get("file");
-    const name = String(fields.get("name") ?? "").trim();
+    const name = String(fields.get("name") ?? "").trim() || (file instanceof File ? file.name.replace(/\.[^.]+$/, "") : "");
     if (!(file instanceof File) || !file.size || !name) return;
     void run(async () => {
       const asset = await uploadAsset(assets, file);
@@ -209,20 +262,49 @@ function MapDetail({ map, maps, table, openMap }: {
       setVersionId(version.id);
       setImageError(false);
       form.reset();
+      setFile(undefined);
     });
   }
 
   function addMarker(position: Pick<MapMarker, "x" | "y">) {
-    if (!version) return;
+    if (!version || draftPosition || busy) return;
+    closeMarker();
+    setDraftEntity("");
+    setDraftLabel("");
+    setDraftPosition(position);
+  }
+
+  function savePin(entity?: Entity) {
+    if (!version || !draftPosition) return;
     void run(async () => {
       const marker = await save<MapMarker>(markersPath, "POST", {
-        ...freshRecord(), ...position, campaignId, mapId: map.id, kind: "note",
-        mapVersionId: version.id,
-        entityId: null, label: "", icon: "", childMapId: null, hidden: false,
+        ...freshRecord(), ...draftPosition, campaignId, mapId: map.id, kind: entity ? "entity" : "note",
+        mapVersionId: version.id, entityId: entity?.id ?? null,
+        label: draftLabel.trim() || entity?.name || "", icon: "", childMapId: null, hidden: false,
       });
+      if (entity) setEntities(previous => new Map(previous).set(entity.id, entity));
       setMarkers(previous => [...previous, marker]);
-      setPlacing(false);
-      select(marker);
+      setDraftPosition(undefined);
+      toast.success(t("map.pinSaved"), { action: { label: t("map.undo"), onClick: () => {
+        void deleteRecord(markersPath + "/" + marker.id, marker.version).then(
+          () => setMarkers(previous => previous.filter(record => record.id !== marker.id)),
+          reason => toast.error(errorText(reason)),
+        );
+      } } });
+    });
+  }
+
+  function moveMarker(marker: MapMarker, position: Pick<MapMarker, "x" | "y">) {
+    void run(async () => {
+      const path = markersPath + "/" + marker.id;
+      const updated = await save(path, "PUT", { ...marker, ...position });
+      setMarkers(previous => previous.map(record => record.id === updated.id ? updated : record));
+      if (marker.kind === "party") toast.success(t("map.partyMoved"), { action: { label: t("map.undo"), onClick: () => {
+        void save(path, "PUT", { ...updated, x: marker.x, y: marker.y }).then(
+          restored => setMarkers(previous => previous.map(record => record.id === restored.id ? restored : record)),
+          reason => toast.error(errorText(reason)),
+        );
+      } } });
     });
   }
 
@@ -242,6 +324,7 @@ function MapDetail({ map, maps, table, openMap }: {
   }
 
   function select(marker: MapMarker, origin?: HTMLElement) {
+    if (table && marker.kind === "party") return;
     trigger.current = origin ?? null;
     setSelectedId(marker.id);
   }
@@ -259,8 +342,8 @@ function MapDetail({ map, maps, table, openMap }: {
   }, [selectedId]);
 
   const version = versions.find(record => record.id === versionId);
-  function deleteVersion(record: MapVersion) {
-    if (!window.confirm(t("map.confirmDeleteVersion") + "\n\n" + record.name)) return;
+  async function deleteVersion(record: MapVersion) {
+    if (!await confirm({ title: t("map.deleteVersion"), message: t("map.confirmDeleteVersion") + " " + record.name, tone: "danger" })) return;
     void run(async () => {
       await deleteRecord(versionsPath + "/" + record.id, record.version);
       const remaining = versions.filter(item => item.id !== record.id);
@@ -276,55 +359,123 @@ function MapDetail({ map, maps, table, openMap }: {
     (record.mapVersionId == null || record.mapVersionId === versionId) && (!table || !record.hidden));
   const visible = markers.filter(marker => (marker.mapVersionId == null || marker.mapVersionId === versionId) &&
     (!table || !marker.hidden));
-  return <>
-    <div className="map-row">
-      {version && <label>{t("map.version")}
-        <select value={versionId} disabled={busy} onChange={event => { setVersionId(event.target.value); setImageError(false); closeMarker(); }}>
+  const largeImage = version && Math.max(version.width, version.height) > 4096;
+  const party = visible.find(marker => marker.kind === "party");
+  const nameOf = (marker: MapMarker) => markerName(marker, entities.get(marker.entityId ?? "")?.name);
+  function chooseVersion(id: string) {
+    setVersionId(id);
+    setImageError(false);
+    setDraftPosition(undefined);
+    setPartyTarget(undefined);
+    closeMarker();
+  }
+
+  return <div className="atlas-layout">
+    {confirmDialog}
+    <div ref={canvasArea} className="atlas-map" tabIndex={-1}>
+      {version && <MapCanvas imageUrl={API_BASE + assets + "/" + version.assetId} version={version}
+        markers={markers} table={table} placing={placing} moving={moving} busy={busy} add={addMarker}
+        entities={entities} viewKey={viewKey} move={moveMarker} select={select} target={target}
+        places={() => setDrawer(drawer === "places" ? undefined : "places")}
+        partyTarget={position => { if (party) setPartyTarget(position); }}
+        selectedId={selected?.id} imageError={() => setImageError(true)} />}
+      <div className="atlas-tools atlas-surface">
+        {switcher}
+        {version && !table && versions.length <= 4 && <div className="atlas-versions" role="group" aria-label={t("map.version")}>
+          {versions.map(record => <Button key={record.id} aria-pressed={versionId === record.id}
+            disabled={busy} onClick={() => chooseVersion(record.id)}>{record.name}</Button>)}
+        </div>}
+        {version && (table || versions.length > 4) && <select aria-label={t("map.version")} value={versionId} disabled={busy} onChange={event => chooseVersion(event.target.value)}>
           {versions.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
-        </select>
-      </label>}
+        </select>}
+        {!table && <IconButton icon="settings" label={t("map.manage")} aria-expanded={drawer === "manage"}
+          onClick={() => setDrawer(drawer === "manage" ? undefined : "manage")} />}
+        {!table && version && <IconButton icon="pin" label={t("map.addMarker")} disabled={busy} aria-pressed={placing}
+          onClick={() => { setPlacing(!placing); setDraftPosition(undefined); setDrawer(undefined); }} />}
+      </div>
+      {(error || imageError || !version || placing || partyTarget || largeImage) && <div className="atlas-status atlas-surface">
+        {error && <EmptyState compact title={error} icon="warning" action={!version && <Button onClick={() => {
+          setLoading(true);
+          setError("");
+          retry(revision + 1);
+        }}>{t("map.retry")}</Button>} />}
+        {imageError && <p role="alert">{t("map.imageFailed")}</p>}
+        {loading && <Skeleton />}
+        {!loading && !error && !version && <EmptyState icon="map" title={t("map.noVersions")}
+          action={!table && <Button onClick={() => setDrawer("manage")}>{t("map.upload")}</Button>} />}
+        {largeImage && !placing && <p role="status">{t("map.largeImage")}</p>}
+        {placing && <p role="status">{t("map.placeMarker")}</p>}
+        {partyTarget && party && <Button icon="users" disabled={busy} onClick={() => {
+          moveMarker(party, partyTarget);
+          setPartyTarget(undefined);
+        }}>{t("map.movePartyHere")}</Button>}
+      </div>}
+      {drawer && <aside className="atlas-drawer atlas-surface anim-slide-end" aria-label={t(drawer === "manage" ? "map.manage" : "atlas.places")}>
+        <header><h2>{t(drawer === "manage" ? "map.manage" : "atlas.places")}</h2>
+          <IconButton icon="close" label={t("map.closePanel")} onClick={() => setDrawer(undefined)} />
+        </header>
+        {drawer === "manage" ? <>
+          {management}
+          <form className="map-row" onSubmit={upload}>
+            <label>{t("map.versionName")}<input name="name" /></label>
+            <label className="atlas-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => {
+              event.preventDefault();
+              const dropped = event.dataTransfer.files[0];
+              if (dropped) setFile(dropped);
+            }}>
+              <span>{file?.name ?? t("map.chooseImage")}</span>
+              {thumbnail && <img src={thumbnail} alt="" />}
+              <input className="sr-only" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif"
+                onChange={event => setFile(event.target.files?.[0])} />
+            </label>
+            <Button type="submit" disabled={busy || loading || !file}>{t("map.upload")}</Button>
+          </form>
+          {version && <div className="map-row">
+            <Button icon="drag-handle" aria-pressed={moving} onClick={() => setMoving(!moving)}>{t("map.movePins")}</Button>
+            <details className="atlas-more">
+              <summary aria-label={t("map.versionActions")} title={t("map.versionActions")}><Icon name="more" /></summary>
+              <Button icon="delete" variant="danger" disabled={busy} onClick={() => void deleteVersion(version)}>{t("map.deleteVersion")}</Button>
+            </details>
+          </div>}
+        </> : <>
+          <input type="search" autoFocus aria-label={t("map.searchPlaces")} placeholder={t("map.searchPlaces")}
+            value={placeQuery} onChange={event => setPlaceQuery(event.target.value)} />
+          <ul className="atlas-place-list">{visible.filter(marker => nameOf(marker).toLocaleLowerCase().includes(placeQuery.toLocaleLowerCase()))
+            .sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map(marker => <li key={marker.id}>
+              <Button icon={pinIcon(marker, entities.get(marker.entityId ?? ""))} onClick={() => {
+                setTarget({ marker });
+                select(marker);
+                setDrawer(undefined);
+              }}>{nameOf(marker)} {marker.childMapId && <Icon name="map" label={t("map.hasChild")} />}</Button>
+            </li>)}</ul>
+        </>}
+      </aside>}
+      {draftPosition && <form className="atlas-draft atlas-surface anim-pop" onSubmit={event => {
+        event.preventDefault();
+        if (!draftEntity.trim()) savePin();
+        else if (entitySearch?.data?.[0]) savePin(entitySearch.data[0]);
+      }}>
+        <label>{t("map.linkTo")}<input type="search" autoFocus value={draftEntity}
+          onChange={event => setDraftEntity(event.target.value)}
+          onKeyDown={event => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }} /></label>
+        {entitySearch?.error && <p role="alert">{entitySearch.error}</p>}
+        <ul className="atlas-place-list">{entitySearch?.data?.slice(0, 8).map(entity => <li key={entity.id}>
+          <Button type="button" disabled={busy} onClick={() => savePin(entity)}>{entity.name}</Button>
+        </li>)}</ul>
+        <label>{t("map.label")}<input value={draftLabel} onChange={event => setDraftLabel(event.target.value)}
+          onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); savePin(); } }} /></label>
+        <Button type="button" disabled={busy} onClick={() => savePin()}>{t("map.saveNote")}</Button>
+        <Button type="button" onClick={() => setDraftPosition(undefined)}>{t("map.cancel")}</Button>
+      </form>}
     </div>
-    {!table && <details className="atlas-management" open={placing || undefined}>
-      <summary>{atlasText("manageVersion")}</summary>
-      <div className="map-row">
-        {version && <button type="button" disabled={busy} onClick={() => deleteVersion(version)}>
-          {t("map.deleteVersion")}
-        </button>}
-        <form className="map-row" onSubmit={upload}>
-          <label>{t("map.versionName")}<input name="name" required /></label>
-          <label>{t("map.image")}<input type="file" name="file" required accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif" /></label>
-          <button type="submit" disabled={busy || loading}>{t("map.upload")}</button>
-        </form>
-        {version && <button disabled={busy} onClick={() => setPlacing(!placing)}>
-          {t(placing ? "map.cancel" : "map.addMarker")}
-        </button>}
-      </div>
-    </details>}
-    {error && <p role="alert">{error}</p>}
-    {imageError && <p role="alert">{t("map.imageFailed")}</p>}
-    {loading && <p role="status">{t("map.loading")}</p>}
-    {!loading && !error && !version && <p>{t("map.noVersions")}</p>}
-    {version && (version.width > 4096 || version.height > 4096) && <p role="status">{t("map.largeImage")}</p>}
-    {placing && <p role="status">{t("map.placeMarker")}</p>}
-    {version && <div className="atlas-layout">
-      <div ref={canvasArea} className="atlas-map" tabIndex={-1}>
-        <MapCanvas imageUrl={API_BASE + assets + "/" + version.assetId} version={version}
-          markers={markers} table={table} placing={placing} busy={busy} add={addMarker}
-          move={(marker, position) => updateMarker({ ...marker, ...position })} select={select}
-          selectedId={selected?.id} imageError={() => setImageError(true)} />
-        {!!visible.length && <details className="atlas-places">
-          <summary>{atlasText("places")}</summary>
-          <ul>{visible.map(marker => <li key={marker.id}>
-            <button type="button" aria-pressed={marker.id === selected?.id}
-              onClick={event => select(marker, event.currentTarget)}>{markerName(marker)}</button>
-          </li>)}</ul>
-        </details>}
-      </div>
-      {selected && <AtlasPanel key={selected.id} title={markerName(selected)} close={() => closeMarker(true)}>
-        {selected.entityId && <TableWorldEntry campaignId={campaignId} entityId={selected.entityId} />}
-        <MarkerPanel key={selected.id + ":" + selected.version} marker={selected} maps={maps} versions={versions}
-          table={table} busy={busy} openMap={openMap} save={updateMarker} remove={() => deleteMarker(selected)} />
-      </AtlasPanel>}
-    </div>}
-  </>;
+    {selected && <AtlasPanel key={selected.id} title={nameOf(selected)} close={() => closeMarker(true)}>
+      <MarkerPanel key={selected.id + ":" + selected.version} marker={selected} maps={maps} versions={versions}
+        table={table} busy={busy} openMap={openMap} save={updateMarker} remove={() => deleteMarker(selected)} />
+      {selected.entityId && <TableWorldEntry campaignId={campaignId} entityId={selected.entityId} />}
+    </AtlasPanel>}
+  </div>;
 }
