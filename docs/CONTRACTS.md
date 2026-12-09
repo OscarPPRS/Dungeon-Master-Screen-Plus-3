@@ -101,3 +101,10 @@ shell), `Skeleton`/`SkeletonCard`, `Badge`/`Chip`, `ConfirmDialog`/`useConfirm()
 ## Delivery
 Branch `ola-N/<agent>` in its own worktree → PR with: what it does, how to test it, what is pending,
 assumptions about other agents. `npm run check` green.
+
+## Product rule: DM territory vs player territory
+The app is the Dungeon Master's tool. Players manage their own characters.
+- **Player territory (do not manage):** PC hit points outside combat, spell slots, hit dice, class resources, personal inventory, death saves, levelling up, character sheets. PC records stay a light reference: name, player, AC, passives, languages, goals, optional max HP.
+- **DM territory (manage fully):** the world (places, NPCs, factions, shops and their stock), monsters and encounters, the calendar, faction clocks and consequences, sessions (prep, revealed secrets, timed log, outcome), and rewards the DM grants (XP awards, treasure found, prices agreed).
+- **Party-wide events are DM actions** (long rest, short rest, travel, XP/treasure award): the app records them, advances time and the world, and logs them to the session — it never applies per-PC bookkeeping (no HP/slot restoration).
+- In combat, PCs need initiative and AC; their HP is optional and informational.
