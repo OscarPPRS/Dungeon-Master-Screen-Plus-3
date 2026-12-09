@@ -45,7 +45,7 @@ export const FieldErrors = createContext<ReadonlyMap<string, string>>(new Map())
 
 export function Field({ name, children }: { name: string; children: ReactNode }) {
   const error = useContext(FieldErrors).get(name);
-  return <label className="world-field">{fieldLabel(name)}{children}
+  return <label className="world-field"><span className="world-field-label">{fieldLabel(name)}</span>{children}
     {error && <small className="world-field-error" role="alert">{error}</small>}
   </label>;
 }

@@ -45,7 +45,7 @@ export function ClocksPanel({ campaignId, entityId }: { campaignId: string; enti
           {clock.filled === clock.segments && <Badge tone="ok" icon="check" className="anim-pop">{t("clock.complete")}</Badge>}
         </div>
         <div className="world-row">
-          <IconButton icon="back" label={t("clock.minus")} disabled={mutation.busy || clock.filled === 0}
+          <IconButton icon="minus" label={t("clock.minus")} disabled={mutation.busy || clock.filled === 0}
             onClick={() => act(clock, { action: "adjust", delta: -1 })} />
           <IconButton icon="plus" label={t("clock.plus")} disabled={mutation.busy || clock.filled === clock.segments}
             onClick={() => act(clock, { action: "adjust", delta: 1 })} />

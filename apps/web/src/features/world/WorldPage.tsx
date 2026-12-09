@@ -64,6 +64,17 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
   const editorContext = { campaignId, cultures, refreshCultures };
 
   useEffect(() => { setCreating(null); setEditing(false); }, [entityId, culturesTab]);
+  // Quick add from the campaign home: /manage/world?new=npc opens the editor with that type.
+  const quickAdd = query.get("new");
+  useEffect(() => {
+    if (!quickAdd) return;
+    if ((typeOrder as readonly string[]).includes(quickAdd)) { setParent(null); setCreating(quickAdd as EntityType); }
+    setQuery(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete("new");
+      return next;
+    }, { replace: true });
+  }, [quickAdd, setQuery]);
 
   function showCultures(show: boolean) {
     const next = new URLSearchParams(query);
@@ -74,8 +85,8 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
 
   return <>
     <div className="ui-segmented world-section-tabs" role="group" aria-label={t("nav.world")}>
-      <Button type="submit" variant="primary" aria-pressed={!culturesTab} onClick={() => showCultures(false)}>{t("world.entities")}</Button>
-      <Button type="submit" variant="primary" aria-pressed={culturesTab} onClick={() => showCultures(true)}>{t("world.cultures")}</Button>
+      <Button variant="ghost" aria-pressed={!culturesTab} onClick={() => showCultures(false)}>{t("world.entities")}</Button>
+      <Button variant="ghost" aria-pressed={culturesTab} onClick={() => showCultures(true)}>{t("world.cultures")}</Button>
     </div>
     {culturesTab ? <>
       <RequestStatus result={cultureRequest} />

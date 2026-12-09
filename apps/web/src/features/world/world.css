@@ -192,3 +192,21 @@
 .world-editor-overflow .ui-button { justify-content: start; }
 .world-overflow > summary { list-style: none; display: grid; place-items: center; min-inline-size: var(--hit); }
 .world-overflow > summary::-webkit-details-marker { display: none; }
+/* Row editors (faction ranks, relations, threat steps, calendar months): one header row, label-less cells. */
+.world-grid-rows { --grid-cols: minmax(0, 1fr); }
+.world-grid-edit {
+  display: grid; align-items: center; gap: var(--gap-xs);
+  grid-template-columns: var(--hit) var(--grid-cols) var(--hit);
+}
+.world-grid-edit > .world-fields { display: contents; }
+.world-grid-edit .world-field-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.world-grid-edit .world-field { display: block; }
+.world-grid-edit input:not([type="checkbox"]), .world-grid-edit select { width: 100%; }
+.world-grid-edit .world-check { justify-content: center; min-width: var(--hit); }
+.world-grid-head { color: var(--text-muted); font-size: var(--font-small); font-weight: 600; }
+.world-tree-move { margin-inline-start: auto; color: var(--text-faint); }
+.world-tree-row { display: flex; }
+.world-tree-mover { margin-block: var(--gap-xs); }
+.world-tree summary > .world-tree-move { float: inline-end; }

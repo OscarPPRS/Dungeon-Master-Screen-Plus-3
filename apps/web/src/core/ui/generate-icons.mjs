@@ -15,11 +15,12 @@ const icons = {
   search: "search", plus: "plus", edit: "pencil", delete: "trash", save: "save", close: "x", back: "arrow-left",
   forward: "arrow-right", "drag-handle": "grip-vertical", grid: "layout-grid", list: "list", cards: "square-stack",
   filter: "funnel", sort: "arrow-up-down", undo: "undo-2", external: "external-link", more: "ellipsis",
-  settings: "settings", language: "languages", palette: "palette",
+  settings: "settings", language: "languages", palette: "palette", minus: "minus", "at-sign": "at-sign",
+  move: "folder-input", exit: "log-out",
   // Things
   dice: "dices", sword: "sword", shield: "shield", heart: "heart", skull: "skull", crown: "crown", scroll: "scroll-text",
   book: "book", user: "user", users: "users", flag: "flag", store: "store", gem: "gem", castle: "castle",
-  mountain: "mountain", tree: "trees", waves: "waves-horizontal", compass: "compass", pin: "map-pin", flame: "flame",
+  calendar: "calendar", mountain: "mountain", tree: "trees", waves: "waves-horizontal", compass: "compass", pin: "map-pin", flame: "flame",
   // State
   eye: "eye", "eye-off": "eye-off", lock: "lock", sun: "sun", moon: "moon", check: "check", warning: "triangle-exclamation-point",
   info: "info", success: "circle-check", error: "circle-x",

@@ -81,7 +81,7 @@ function CampaignRow({ campaign, select, refresh, active }: {
   const calendar = useRequest<{ currentDate: string | null }>(worldClockPath(campaign.id) + "/calendar");
   return <Card as="li" className="world-campaign-card" selected={active} title={campaign.name} icon="campaigns"
     meta={<>
-      {calendar?.data?.currentDate && <Badge icon="sessions">{calendar.data.currentDate}</Badge>}
+      {calendar?.data?.currentDate && <Badge icon="calendar">{calendar.data.currentDate}</Badge>}
       {overview?.data && <Badge icon="world">{t("campaigns.entryCount").replace("{number}", String(overview.data.count))}</Badge>}
     </>}>
     {dialog}

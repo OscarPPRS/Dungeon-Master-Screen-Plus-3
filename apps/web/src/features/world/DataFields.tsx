@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { BUILTIN_BIOMES, ROUTES, type BookRecord } from "@dmsp/shared";
 import { ZoneTableNames, ZoneTablePicker } from "../tables/ZoneTablePicker.js";
 import type { Entity, NameCulture } from "@dmsp/shared";
@@ -91,7 +91,7 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
         break;
       case "entity":
         control = <div className="world-field">
-          <span>{fieldLabel(name)}</span>
+          <span className="world-field-label">{fieldLabel(name)}</span>
           <EntityPicker campaignId={campaignId} value={value as string | null} types={spec.types}
             label={fieldLabel(name)} onChange={set} />
         </div>;
@@ -101,7 +101,7 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
         break;
       case "boolean":
         control = <label className="world-check"><input type="checkbox" checked={Boolean(value)} onChange={event => set(event.target.checked)} />
-          {fieldLabel(name)}</label>;
+          <span className="world-field-label">{fieldLabel(name)}</span></label>;
         break;
       case "enum":
       case "nullableEnum":
@@ -169,18 +169,25 @@ function EditableRows({ rows, fields, defaults, campaignId, cultures, onChange }
     setKeys([...keys, crypto.randomUUID()]);
     onChange([...rows, toForm(fields, defaults)]);
   }
-  return <div className={stock ? "world-stack world-stock-rows" : "world-stack"}>
+  // Like the shop inventory: one header row, cells keep their labels for screen readers only.
+  const columns = Object.entries(fields).map(([key, spec]) => spec.kind === "boolean" ? "max-content"
+    : ["description", "text"].includes(key) ? "minmax(0, 2fr)" : "minmax(0, 1fr)").join(" ");
+  return <div className={stock ? "world-stack world-stock-rows" : "world-stack world-grid-rows"}
+    style={stock ? undefined : { "--grid-cols": columns } as CSSProperties}>
     {stock && rows.length > 0 && <div className="world-stock-edit world-stock-head" aria-hidden="true">
       <span />
       <span>{fieldLabel("name")}</span><span>{fieldLabel("ref")}</span><span>{t("world.stockPrice")}</span>
       <span>{t("world.stockQuantity")}</span><span>{t("world.stockDc")}</span><span /><span />
+    </div>}
+    {!stock && rows.length > 0 && <div className="world-grid-edit world-grid-head" aria-hidden="true">
+      <span />{Object.keys(fields).map(key => <span key={key}>{fieldLabel(key)}</span>)}<span />
     </div>}
     <Sortable items={items} getKey={item => item.key}
       getLabel={({ row }) => String(row.name || row.rank || row.text || t("world.entity"))}
       onReorder={(from, to) => { setKeys(arrayMove(keys, from, to)); onChange(arrayMove(rows, from, to)); }}
       renderItem={({ row }, { handle, index }) => {
         const change = (next: FormData) => onChange(rows.map((other, i) => i === index ? next : other));
-        return <div className={stock ? "world-stock-edit" : "world-row world-sort-edit"} onKeyDown={event => {
+        return <div className={stock ? "world-stock-edit" : "world-grid-edit"} onKeyDown={event => {
           if (stock && event.key === "Enter" && event.target instanceof HTMLInputElement && index === rows.length - 1) {
             event.preventDefault();
             add();
