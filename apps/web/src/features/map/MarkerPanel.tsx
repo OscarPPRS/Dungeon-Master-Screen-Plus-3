@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { t } from "../../core/i18n.js";
 import { EntityPicker } from "../world/EntityPicker.js";
 import { worldUrl } from "../world/requests.js";
-import { Badge, Button, Icon, useConfirm } from "../../core/ui/index.js";
+import { Badge, Button, Icon, IconButton, useConfirm } from "../../core/ui/index.js";
 import { atlasText } from "./atlas-text.js";
 
 interface Props {
@@ -20,21 +20,29 @@ interface Props {
 
 export function MarkerPanel({ marker, maps, versions, table, busy, save, remove, openMap }: Props) {
   const [draft, setDraft] = useState(marker);
+  const [editing, setEditing] = useState(false);
   const [confirmDialog, confirm] = useConfirm();
   if (table && !marker.childMapId) return null;
+  async function askRemove() {
+    if (await confirm({ title: t("map.deleteMarker"), message: t("map.confirmDelete"), tone: "danger" })) remove();
+  }
   return (
     <section className="map-panel" aria-label={t("map.marker")}>
       {confirmDialog}
-      <div className="map-row">
+      <div className="map-row atlas-actions">
         {marker.childMapId && <Button icon="map" variant="primary" onClick={() => openMap(marker.childMapId!)}>{t("map.openChild")}</Button>}
         {!table && marker.entityId &&
-          <Link to={worldUrl(marker.campaignId, marker.entityId)} target="_blank" rel="noopener" className="ui-button"><Icon name="external" />{t("map.openEntity")}</Link>}
+          <Link to={worldUrl(marker.campaignId, marker.entityId)} target="_blank" rel="noopener" className="ui-button ui-secondary"><Icon name="external" />{t("map.openEntry")}</Link>}
+        {!table && <span className="atlas-action-end">
+          <IconButton icon="edit" label={atlasText("editMarker")} pressed={editing} aria-controls="atlas-marker-form"
+            onClick={() => setEditing(!editing)} />
+          <IconButton icon="delete" label={t("map.deleteMarker")} disabled={busy} onClick={() => void askRemove()} />
+        </span>}
       </div>
       {!table && marker.mapVersionId && <Badge>{t("map.versionOnly")}</Badge>}
-      {!table && (
-        <details className="atlas-management">
-          <summary><Icon name="edit" /> {atlasText("editMarker")}</summary>
-          <form onSubmit={event => { event.preventDefault(); save(draft); }}>
+      {!table && editing && (
+        <div className="atlas-management anim-fade">
+          <form id="atlas-marker-form" aria-label={atlasText("editMarker")} onSubmit={event => { event.preventDefault(); save(draft); }}>
             <fieldset className="map-row map-fields" disabled={busy}>
               <label>{t("map.label")}
                 <input value={draft.label} onChange={event => setDraft({ ...draft, label: event.target.value })} />
@@ -71,13 +79,10 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
                 <input type="checkbox" checked={draft.hidden} onChange={event => setDraft({ ...draft, hidden: event.target.checked })} />
                 {t("map.hidePlayers")}
               </label>
-              <button type="submit">{t("map.save")}</button>
-              <Button icon="delete" variant="danger" onClick={async () => {
-                if (await confirm({ title: t("map.deleteMarker"), message: t("map.confirmDelete"), tone: "danger" })) remove();
-              }}>{t("map.deleteMarker")}</Button>
+              <Button type="submit" variant="primary" icon="save">{t("map.save")}</Button>
             </fieldset>
           </form>
-        </details>
+        </div>
       )}
     </section>
   );

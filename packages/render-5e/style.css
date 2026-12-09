@@ -58,6 +58,9 @@
   border: 1px solid transparent;
   background: transparent;
   text-decoration: underline;
+  /* Inline links sit in running text such as "15 (leather armor, shield)": no extra side space. */
+  padding-inline: 0;
+  margin-inline: 0;
 }
 .r5e .r5e-roll {
   background: var(--surface-2);
@@ -121,5 +124,8 @@
   .r5e-creature-actions { grid-column: 2; grid-row: 1 / span 2; }
   .r5e-creature-traits { grid-column: 1; }
 }
-.r5e-entries h4 { font-size: 1.06em; }
-.r5e-entries h5, .r5e-entries h6 { font-size: 1em; }
+.r5e-entries h3 { font-size: 1.3em; }
+.r5e-entries h4 { font-size: 1.12em; }
+.r5e-entries h5, .r5e-entries h6 { font-size: 0.85em; text-transform: uppercase; letter-spacing: var(--tracking-caps, .06em); }
+
+.r5e .r5e-roll { padding-inline: 0.25em; margin-inline: 0.05em; }
