@@ -76,7 +76,8 @@ async function seedMap(request: APIRequestContext, campaignName: string) {
   const common = { campaignId: campaign.id, mapId: map.id };
   const morning = newSyncFields();
   const evening = newSyncFields();
-  for (const [fields, name, sort] of [[morning, "Morning", 0], [evening, "Evening", 1]] as const) {
+  const versions = [[morning, "Morning", 0], [evening, "Evening", 1]] as const;
+  for (const [fields, name, sort] of versions) {
     await send(path + "/versions", "POST", {
       ...fields, ...common, name, sort, assetId: asset.id, width: asset.width, height: asset.height,
     }, 201);
@@ -93,7 +94,7 @@ async function seedMap(request: APIRequestContext, campaignName: string) {
     }, 201);
   }
 
-  return { campaign, shop, morning, evening };
+  return { campaign, shop, mapId: map.id, morning: { ...morning, name: "Morning" }, evening: { ...evening, name: "Evening" } };
 }
 
 for (const viewport of [{ width: 1200, height: 750 }, { width: 768, height: 1024 }]) {
@@ -101,10 +102,10 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 768, height: 1024
     await page.setViewportSize(viewport);
     const { campaign, shop, morning, evening } = await seedMap(request, "Map test campaign");
     await page.goto(`/table/map?campaign=${campaign.id}`);
-    const version = page.getByLabel("Image version");
+    const version = (name: string) => page.getByRole("group", { name: "Image version" }).getByRole("button", { name, exact: true });
     const canvas = page.getByRole("region", { name: "Interactive campaign map" });
     const pin = (name: string) => canvas.getByLabel(name, { exact: true });
-    await expect(version).toHaveValue(morning.id);
+    await expect(version(morning.name)).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => canvas.locator(".leaflet-image-layer").evaluate(
       image => (image as HTMLImageElement).naturalWidth,
     )).toBe(400);
@@ -113,7 +114,7 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 768, height: 1024
     await expect(pin("Evening patrol")).toHaveCount(0);
     await expect(pin("Hidden cache")).toHaveCount(0);
 
-    await version.selectOption(evening.id);
+    await version(evening.name).tap();
     await expect(pin("Evening patrol")).toBeVisible();
     await expect(pin("Morning patrol")).toHaveCount(0);
     await expect(pin("Hidden cache")).toHaveCount(0);
@@ -160,7 +161,7 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 768, height: 1024
     else await page.keyboard.press("Escape");
     await expect(armory).toBeFocused();
     await expect(panel).toHaveCount(0);
-    await expect(version).toHaveValue(evening.id);
+    await expect(version(evening.name)).toHaveAttribute("aria-pressed", "true");
     await expect.poll(frame).toEqual(panned);
     expect(await image!.evaluate(element => element.isConnected)).toBe(true);
 
@@ -191,15 +192,41 @@ test("Reference opens a directly linked item and keeps search available", async 
 test("map image alternative text follows the selected version when both versions reuse an asset", async ({ page, request }) => {
   const { campaign, morning, evening } = await seedMap(request, "Shared image test campaign");
   await page.goto(`/table/map?campaign=${campaign.id}`);
-  const version = page.getByLabel("Image version");
+  const version = (name: string) => page.getByRole("group", { name: "Image version" }).getByRole("button", { name, exact: true });
   const canvas = page.getByRole("region", { name: "Interactive campaign map" });
   const image = canvas.locator(".leaflet-image-layer");
-  await expect(version).toHaveValue(morning.id);
+  await expect(version(morning.name)).toHaveAttribute("aria-pressed", "true");
   await expect(image).toHaveAttribute("alt", "Morning");
 
-  await version.selectOption(evening.id);
+  await version(evening.name).tap();
   await expect(canvas.getByLabel("Evening patrol", { exact: true })).toBeVisible();
   await expect(image).toHaveAttribute("alt", "Evening");
+});
+
+test("Table long press moves the party pin with undo", async ({ page, request }) => {
+  const { campaign, mapId } = await seedMap(request, "Party move test campaign");
+  const send = api(request);
+  const path = `/campaigns/${campaign.id}/maps/${mapId}/markers`;
+  const party = await send<{ x: number; y: number }>(path, "POST", {
+    ...newSyncFields(), campaignId: campaign.id, mapId, kind: "party", label: "Party", icon: "",
+    entityId: null, childMapId: null, hidden: false, mapVersionId: null, x: 0.2, y: 0.2,
+  }, 201);
+  await page.goto(`/table/map?campaign=${campaign.id}`);
+  const canvas = page.getByRole("region", { name: "Interactive campaign map" });
+  await expect(canvas.getByLabel("Party", { exact: true })).toBeVisible();
+  const box = (await canvas.locator(".leaflet-image-layer").boundingBox())!;
+  const point = { x: Math.round(box.x + box.width * 0.8), y: Math.round(box.y + box.height * 0.8) };
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await page.waitForTimeout(700);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.getByRole("button", { name: "Move party here" }).tap();
+  await expect(page.getByText("Party moved")).toBeVisible();
+  const moved = (await send<{ items: Array<{ kind: string; x: number }> }>(path)).items.find(marker => marker.kind === "party")!;
+  expect(moved.x).toBeCloseTo(0.8, 1);
+  await page.getByRole("button", { name: "Undo" }).tap();
+  await expect.poll(async () => (await send<{ items: Array<{ kind: string; x: number }> }>(path)).items
+    .find(marker => marker.kind === "party")!.x).toBeCloseTo(party.x, 5);
 });
 
 test("World shares the directory and shop reader while PC requires explicit editing", async ({ page, request }) => {
