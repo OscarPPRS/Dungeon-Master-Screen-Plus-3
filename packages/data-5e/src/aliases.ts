@@ -1,4 +1,4 @@
-﻿import type { BookKind } from "@dmsp/shared";
+import type { BookKind } from "@dmsp/shared";
 
 export function normalizeReferenceQuery(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
@@ -21,6 +21,7 @@ const entries: readonly AliasEntry[] = [
   ["Invisible", "Invisible", "condition"],
   ["Inconsciente", "Unconscious", "condition"],
   ["Agotamiento", "Exhaustion", "condition"],
+  ["Acciones en combate", "Combat", "section", "Actions in Combat"],
   ["Atacar", "Attack", "action"],
   ["Esquivar", "Dodge", "action"],
   ["Destrabarse", "Disengage", "action"],
@@ -29,12 +30,17 @@ const entries: readonly AliasEntry[] = [
   ["Correr", "Dash", "action"],
   ["Preparar", "Ready", "action"],
   ["Cobertura", "Combat", "section", "Cover"],
+  ["Ventaja/Desventaja", "Using Ability Scores", "section", "Advantage and Disadvantage"],
   ["Ventaja", "Using Ability Scores", "section", "Advantage and Disadvantage"],
   ["Desventaja", "Using Ability Scores", "section", "Advantage and Disadvantage"],
+  ["Descansar", "Adventuring", "section", "Resting"],
   ["Descanso corto", "Adventuring", "section", "Short Rest"],
   ["Descanso largo", "Adventuring", "section", "Long Rest"],
+  ["Ritmo de viaje", "Adventuring", "section", "Travel Pace"],
+  ["Saltar", "Adventuring", "section", "Jumping"],
   ["Asfixia", "Adventuring", "section", "Suffocating"],
   ["Caída", "Adventuring", "section", "Falling"],
+  ["Presa/Agarrar", "Combat", "section", "Grappling"],
   ["Presa", "Combat", "section", "Grappling"],
   ["Agarrar", "Combat", "section", "Grappling"],
   ["Empujar", "Combat", "section", "Shoving a Creature"],
@@ -59,7 +65,11 @@ const entries: readonly AliasEntry[] = [
 const aliases = new Map(entries.map(([spanish, english, kind, heading]) =>
   [normalizeReferenceQuery(spanish), { spanish: spanish === "Trasgo/goblin" ? "Trasgo" : spanish, english, kind, heading }]));
 
-export function referenceAlias(query: string, kinds: readonly BookKind[] = []) {
+export function referenceAliases(query: string, kinds: readonly BookKind[] = []) {
   const match = aliases.get(normalizeReferenceQuery(query));
-  return match && (kinds.length === 0 || kinds.includes(match.kind)) ? match : undefined;
+  if (!match) return [];
+  const targets = [match];
+  if (match.heading) targets.push({ ...match, english: match.heading, kind: "rule", heading: undefined });
+  if (match.kind === "action") targets.push({ ...match, english: "Combat", kind: "section", heading: match.english });
+  return targets.filter(target => !kinds.length || kinds.includes(target.kind));
 }

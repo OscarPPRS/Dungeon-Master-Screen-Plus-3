@@ -942,4 +942,5 @@ export const es: Partial<Record<MessageKey, string>> = {
   "map.regroupConfirm": "¿Reunir los grupos visibles en la posición de {name}?",
   "map.placeParty": "Toca el mapa para colocar el grupo.",
   "map.partyName": "Nombre del grupo (opcional)",
+  "combat.partyMissingAc": "Usa el selector de PJ para indicar la CA de quienes aún no la tienen.",
 };

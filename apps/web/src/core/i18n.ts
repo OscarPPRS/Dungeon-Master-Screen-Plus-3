@@ -736,6 +736,7 @@ const en = {
   "map.regroupConfirm": "Bring the visible groups together at {name}?",
   "map.placeParty": "Tap the map to place the group.",
   "map.partyName": "Group name (optional)",
+  "combat.partyMissingAc": "Use the PC picker to enter AC for party members with no AC recorded.",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -311,3 +311,42 @@ test("World shares the directory and shop reader while PC requires explicit edit
   await expect(page.getByText("Firefly Tavern", { exact: true })).toHaveCount(0);
   await send(scope + "/entities/" + shop.id, "GET", undefined, 404);
 });
+
+test("Table toolbar creates, moves, splits and reunites party groups", async ({ page, request, context }) => {
+  const { campaign, mapId } = await seedMap(request, "Split party test");
+  const path = `/campaigns/${campaign.id}/maps/${mapId}/markers`;
+  const send = api(request);
+  const markerRows = async () => (await send<{ items: Array<{ kind: string; label: string; x: number }> }>(path))
+    .items.filter(marker => marker.kind === "party");
+  const throttle = await context.newCDPSession(page);
+  await throttle.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.goto(`/table/map?campaign=${campaign.id}`);
+  await page.getByRole("combobox", { name: "Language" }).selectOption("es");
+  const image = page.locator(".leaflet-image-layer");
+  await expect(image).toBeVisible();
+  async function tapMap(x: number, y: number) {
+    const box = (await image.boundingBox())!;
+    await page.touchscreen.tap(box.x + x * box.width, box.y + y * box.height);
+  }
+
+  await page.getByRole("button", { name: "Mover grupo", exact: true }).tap();
+  await tapMap(0.25, 0.3);
+  await expect.poll(markerRows).toMatchObject([{ label: "Grupo" }]);
+  await page.getByRole("button", { name: "Mover grupo", exact: true }).tap();
+  await tapMap(0.75, 0.3);
+  await expect.poll(async () => (await markerRows())[0]?.x).toBeCloseTo(0.75, 1);
+
+  await page.getByRole("button", { name: "Dividir grupo" }).tap();
+  await page.getByLabel("Nombre del grupo (opcional)").fill("Exploradores");
+  await tapMap(0.3, 0.75);
+  await expect.poll(async () => (await markerRows()).map(row => row.label).sort()).toEqual(["Exploradores", "Grupo"]);
+  const groups = page.getByRole("combobox", { name: "Grupo", exact: true });
+  await expect(groups.locator("option:checked")).toHaveText("Exploradores");
+
+  await page.getByRole("button", { name: "Reunir" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Reunir" }).tap();
+  await expect.poll(markerRows).toMatchObject([{ label: "Exploradores" }]);
+  await page.reload();
+  await expect(page.getByLabel("Exploradores", { exact: true })).toBeVisible();
+  expect((await markerRows())[0]?.x).toBeCloseTo(0.3, 1);
+});

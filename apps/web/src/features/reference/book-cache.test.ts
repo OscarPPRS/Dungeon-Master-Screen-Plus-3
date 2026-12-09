@@ -1,4 +1,4 @@
-﻿import { expect, it } from "vitest";
+import { expect, it } from "vitest";
 import type { BookRecord } from "@dmsp/shared";
 import type { CampaignSyncState } from "../../sync/index.js";
 import { creatureReferences, searchCachedBook, selectBookRecords } from "./book-cache.js";
@@ -37,4 +37,13 @@ it("searches only saved records and returns the Spanish alias as a hint", () => 
     items: [{ ref: prone.ref, alias: "Derribado" }], hasMore: false,
   });
   expect(searchCachedBook([goblin], params)).toEqual({ items: [], hasMore: false });
+});
+
+it("finds a standalone quick rule when a chapter heading is unavailable", () => {
+  const falling: BookRecord = {
+    ...prone, ref: "rule/falling|xge", name: "Falling", kind: "rule", source: "XGE",
+  };
+  expect(searchCachedBook([falling], new URLSearchParams({ q: "caida" }))).toMatchObject({
+    items: [{ ref: falling.ref, alias: "Caída" }], hasMore: false,
+  });
 });

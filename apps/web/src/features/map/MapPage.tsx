@@ -398,7 +398,10 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
 
   async function regroup() {
     if (!party || groups.length < 2 || !version) return;
-    if (!await confirm({ title: t("map.regroup"), message: t("map.regroupConfirm").replace("{name}", nameOf(party)) })) return;
+    if (!await confirm({
+      title: t("map.regroup"), message: t("map.regroupConfirm").replace("{name}", nameOf(party)),
+      confirmLabel: t("map.regroup"), tone: "danger",
+    })) return;
     void run(async () => {
       const { removed } = await api<{ removed: string[] }>(markersPath + "/regroup", {
         method: "POST",

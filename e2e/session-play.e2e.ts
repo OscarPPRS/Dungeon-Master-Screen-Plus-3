@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Encounter } from "../apps/web/src/features/combat/model.js";
-import { type Campaign } from "@dmsp/shared";
+import { type Campaign, type Entity } from "@dmsp/shared";
 import { api, expect, test } from "./harness.js";
 
 test("Table sends a generated encounter to combat and persists damage and turn", async ({ page, request }) => {
@@ -118,6 +118,8 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 750, height: 1200
   });
 }
 test("Table reference opens prepared creatures and searches recent records and Spanish aliases offline", async ({ page, request, context }, info) => {
+  const throttle = await context.newCDPSession(page);
+  await throttle.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const send = api(request);
   const campaign = await send<Campaign>("/campaigns", "POST", { name: "Offline reference test" }, 201);
   await send<Encounter>(`/campaigns/${campaign.id}/combats`, "POST", {
@@ -170,4 +172,53 @@ test("Table reference opens prepared creatures and searches recent records and S
   await search.fill("fire bolt");
   await page.getByRole("button", { name: /Fire Bolt/ }).tap();
   await expect(page.getByRole("heading", { name: "Fire Bolt" })).toBeVisible();
+});
+
+
+test("Table awards XP using active campaign PCs and accepts a PC with no HP", async ({ page, request, context }) => {
+  const send = api(request);
+  const campaign = await send<Campaign>("/campaigns", "POST", { name: "XP test" }, 201);
+  const path = `/campaigns/${campaign.id}`;
+  async function pc(name: string, active: boolean) {
+    return send<Entity>(path + "/entities", "POST", { type: "pc", name, data: { ac: 14, active } }, 201);
+  }
+  const guest = await pc("Mara", true);
+  await pc("Lea", true);
+  await pc("Ivo", true);
+  await pc("Sera", false);
+  const session = await send<{ id: string }>(path + "/sessions", "POST", { id: randomUUID(), name: "XP session" }, 201);
+  const encounter = await send<Encounter>(path + "/combats", "POST", {
+    id: randomUUID(), name: "Broken gate", combatants: [{
+      id: randomUUID(), name: "Practice foe", kind: "monster", initiative: 1, hp: 0, maxHp: 7, xp: 90, conditions: [],
+    }],
+  }, 201);
+
+  const throttle = await context.newCDPSession(page);
+  await throttle.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.goto(`/table/combat?campaign=${campaign.id}&encounter=${encounter.id}&session=${session.id}`);
+  await page.getByRole("combobox", { name: "Language" }).selectOption("es");
+  const isPc = page.getByRole("checkbox", { name: "Es un PJ" });
+  await isPc.check();
+  await page.getByRole("textbox", { name: "Nombre del combatiente" }).fill("Nara");
+  await page.getByRole("spinbutton", { name: "Iniciativa", exact: true }).fill("18");
+  await page.getByRole("spinbutton", { name: "CA", exact: true }).fill("15");
+  const add = page.getByRole("button", { name: "A\u00f1adir combatiente", exact: true });
+  await add.tap();
+  await expect(page.getByRole("button", { name: /^Nara.*PG \u2014.*CA 15/ })).toBeVisible();
+
+  await isPc.check();
+  await page.getByRole("combobox", { name: "PJ de la campa\u00f1a" }).selectOption(guest.id);
+  await page.getByRole("spinbutton", { name: "Iniciativa", exact: true }).fill("12");
+  await add.tap();
+  await expect(page.getByRole("button", { name: /^Mara.*PG \u2014.*CA 14/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Iniciar combate" }).tap();
+  await page.getByRole("button", { name: "Acciones del encuentro" }).tap();
+  await page.getByRole("button", { name: "Terminar encuentro" }).tap();
+  const totals = "1 asalto \u00b7 90 PX en total \u00b7 30 PX por PJ";
+  await expect(page.getByText(totals, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Anotar en la sesi\u00f3n" }).tap();
+  await expect.poll(async () => (await send<{ log?: Array<{ text: string }> }>(path + "/sessions/" + session.id)).log)
+    .toMatchObject([{ text: encounter.name + " \u00b7 " + totals }]);
+  expect(await send(path + "/entities/" + guest.id)).toEqual(guest);
 });

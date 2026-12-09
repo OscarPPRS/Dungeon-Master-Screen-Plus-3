@@ -136,6 +136,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
   const selected = ordered.find(row => row.id === selection) ?? active ?? ordered[0];
   const pcs = ordered.filter(row => row.kind === "pc");
   const full = ordered.length >= 100;
+  const actionRows = targets.length ? ordered.filter(row => targets.includes(row.id)) : selected ? [selected] : [];
 
   useEffect(() => {
     roster.current?.querySelector('[aria-current="step"]')?.scrollIntoView?.({ block: "nearest" });
@@ -220,8 +221,10 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
     }));
   }
 
+  const partyWithAc = party.filter(pc => pc.data.ac !== undefined);
+
   function addParty() {
-    void apply(before => party.filter(pc => !before.combatants.some(row => row.id === pc.id))
+    void apply(before => partyWithAc.filter(pc => !before.combatants.some(row => row.id === pc.id))
       .slice(0, 100 - before.combatants.length).reduce((state, pc) => addCombatant(state, {
         id: pc.id, name: pc.name, kind: "pc", initiative: 0, hp: pc.data.maxHp ?? 0,
         maxHp: pc.data.maxHp ?? 0, ac: pc.data.ac, conditions: [],
@@ -230,8 +233,9 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
   }
 
   const rosterTools = !encounter.finished && <div className="combat-row">
-    <Button icon="users" disabled={!party.length || full || party.every(pc => ordered.some(row => row.id === pc.id))}
+    <Button icon="users" disabled={!partyWithAc.length || full || partyWithAc.every(pc => ordered.some(row => row.id === pc.id))}
       onClick={addParty}>{t("combat.addParty")}</Button>
+    {partyWithAc.length < party.length && <small>{t("combat.partyMissingAc")}</small>}
     <Button disabled={!pcs.length} onClick={() => setSheet("party")}>{t("combat.partyInitiative")}</Button>
     {!running && <Button icon="dice" disabled={!ordered.some(row => row.kind !== "pc" && row.kind !== "lair")}
       onClick={() => void apply(before => ({ ...before, combatants: before.combatants.map(row =>
@@ -367,14 +371,17 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
       {selected && <aside className="combat-inspector" aria-label={t("combat.selected")}>
         {!encounter.finished && selected.kind !== "lair" && <CombatActions
           selected={selected} amount={amount} setAmount={setAmount} half={half} setHalf={setHalf}
-          targetNames={ordered.filter(row => targets.includes(row.id)).map(row => row.name)}
+          targetNames={targets.length ? actionRows.map(row => row.name) : []}
+          hasHpTargets={actionRows.some(tracksHp)}
           changeHp={delta => void changeHp(targets.length ? targets : [selected.id], delta)}
           clear={() => setTargets([])}
-          update={(change, message) => void apply(before => ({
-            ...before, combatants: before.combatants.map(row =>
-              (targets.length ? targets.includes(row.id) : row.id === selected.id) ? change(row, before) : row),
-          }), message && (targets.length ? ordered.filter(row => targets.includes(row.id)).map(row => row.name).join(", ")
-            : selected.name) + " · " + message)} />}
+          update={(change, message, hpOnly) => {
+            const rows = hpOnly ? actionRows.filter(tracksHp) : actionRows;
+            const ids = new Set(rows.map(row => row.id));
+            void apply(before => ({
+              ...before, combatants: before.combatants.map(row => ids.has(row.id) ? change(row, before) : row),
+            }), message && rows.map(row => row.name).join(", ") + " · " + message);
+          }} />}
         <CombatantCard key={selected.id} row={selected} active={selected.id === active?.id}
           editable={!encounter.finished} running={running} update={change => editRow(selected.id, change)}
           remove={() => void apply(before => removeCombatant(before, selected.id),
@@ -454,7 +461,7 @@ function AddCombatants({ encounter, campaignPcs, apply }: {
           setPcId(pc?.id ?? "");
           setName(pc?.name ?? "");
           setAc(pc?.data.ac === undefined ? "" : String(pc.data.ac));
-          setHp(pc?.data.maxHp === undefined ? "" : String(pc.data.maxHp));
+          setHp(pc?.data.maxHp ? String(pc.data.maxHp) : "");
           setQuantity(1);
         }}>
           <option value="">{t("combat.manual")}</option>

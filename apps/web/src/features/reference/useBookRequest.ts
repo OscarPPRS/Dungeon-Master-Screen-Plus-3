@@ -21,9 +21,10 @@ export async function requestBook<T>(path: string, signal?: AbortSignal): Promis
     }
   }
   signal?.throwIfAborted();
-  const { cachedBookRequest } = await import("./book-cache.js");
+  const { cachedBookRequest, rememberBookRecord } = await import("./book-cache.js");
   const data = await cachedBookRequest(path) as T | undefined;
   if (data === undefined) throw new ApiRequestError(404, "offline_missing", "");
+  if (path.includes("/record?") && !signal?.aborted) rememberBookRecord(data as BookRecord);
   return { data, offline: !local };
 }
 

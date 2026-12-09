@@ -1,4 +1,4 @@
-import { referenceAlias } from "@dmsp/data-5e/aliases";
+import { referenceAliases } from "@dmsp/data-5e/aliases";
 import type { BookDb } from "@dmsp/data-5e";
 import type { BookKind, BookRecord } from "@dmsp/shared";
 
@@ -57,8 +57,7 @@ export function referenceSearch(db: BookDb) {
     ({ ref, kind, name, source, facets: JSON.parse(facets) });
 
   return (query: string, kinds: BookKind[], limit: number, preferredRef: string | null, offset = 0, grouped = false): SearchItem[] => {
-    const alias = referenceAlias(query, kinds);
-    if (alias) {
+    for (const alias of referenceAliases(query, kinds)) {
       const rows = (aliasRecords.all({ name: alias.english, kind: alias.kind, heading: alias.heading ?? null }) as Row[])
         .map(row => ({ ...decode(row), alias: alias.spanish, heading: alias.heading }));
       if (rows.length) {

@@ -1,5 +1,5 @@
 import { ROUTES, bookRef, type BookKind, type BookRecord } from "@dmsp/shared";
-import { normalizeReferenceQuery, referenceAlias } from "@dmsp/data-5e/aliases";
+import { normalizeReferenceQuery, referenceAliases } from "@dmsp/data-5e/aliases";
 import { ApiRequestError, api } from "../../core/api.js";
 import type { CampaignSyncState } from "../../sync/index.js";
 import { chapterHeadings } from "./contents.js";
@@ -16,10 +16,31 @@ const recentBudget = 4 * 1024 * 1024;
 const encoder = new TextEncoder();
 const cache = () => caches.open("dmsp-book-v1");
 const empty: Prepared = { records: [], quick: { rules: [], conditions: [] }, omitted: 0 };
-let recentWrites = Promise.resolve();
-let preparedWrites = Promise.resolve();
+const writes = new Map<string, Promise<void>>();
+
+async function updateCache<T>(key: string, fallback: T, update: (previous: T) => T) {
+  async function commit() {
+    // Re-read under the lock so writes from another tab are included.
+    reads.delete(key);
+    const previous = await read(key, fallback);
+    await write(key, update(previous));
+  }
+  const job = (writes.get(key) ?? Promise.resolve()).then(async () => {
+    if (navigator.locks) await navigator.locks.request("dmsp-book:" + key, commit);
+    else await commit();
+  });
+  writes.set(key, job.catch(() => {}));
+  await job;
+}
 
 const reads = new Map<string, Promise<unknown>>();
+const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
+  ? new BroadcastChannel("dmsp-book-cache") : undefined;
+channel?.addEventListener("message", event => {
+  if (event.data !== preparedKey && event.data !== recentKey) return;
+  reads.delete(event.data);
+  window.dispatchEvent(new Event("dmsp-book-cache"));
+});
 
 function read<T>(key: string, fallback: T): Promise<T> {
   const existing = reads.get(key);
@@ -36,6 +57,7 @@ async function write(key: string, value: unknown) {
     headers: { "Content-Type": "application/json" },
   }));
   reads.set(key, Promise.resolve(value));
+  channel?.postMessage(key);
   window.dispatchEvent(new Event("dmsp-book-cache"));
 }
 
@@ -87,6 +109,7 @@ async function fetchRecord(ref: string) {
 }
 
 export async function prepareBookCache(snapshot: CampaignSyncState) {
+  if (!("caches" in globalThis)) return;
   let quick: Quick;
   try {
     quick = await api<Quick>(ROUTES.book + "/quick");
@@ -117,28 +140,25 @@ export async function prepareBookCache(snapshot: CampaignSyncState) {
       if (record) records.push(record);
     }
   }
-  const job = preparedWrites.then(async () => {
-    const previous = await read(preparedKey, empty);
+  await updateCache(preparedKey, empty, previous => {
     const selected = selectBookRecords([...records, ...previous.records], budget - 64 * 1024);
     const available = new Set(selected.map(record => record.ref));
-    await write(preparedKey, {
+    return {
       records: selected,
       quick: {
         conditions: quick.conditions.filter(link => available.has(link.ref)),
         rules: quick.rules.filter(link => available.has(link.ref)),
       },
       omitted: keys.filter(ref => !available.has(ref)).length,
-    } satisfies Prepared);
+    };
   });
-  preparedWrites = job.catch(() => {});
-  await job;
 }
 
 export function rememberBookRecord(record: BookRecord) {
-  recentWrites = recentWrites.then(async () => {
-    const previous = await read<BookRecord[]>(recentKey, []);
-    await write(recentKey, selectBookRecords([record, ...previous], recentBudget, 50));
-  }).catch(() => { /* Online viewing still works when storage is unavailable or full. */ });
+  if (!("caches" in globalThis)) return;
+  void updateCache<BookRecord[]>(recentKey, [], previous =>
+    selectBookRecords([record, ...previous], recentBudget, 50),
+  ).catch(() => { /* Viewing still works when storage is unavailable or full. */ });
 }
 
 function summarize({ ref, name, kind, source, facets }: BookRecord): Summary {
@@ -149,24 +169,30 @@ export function searchCachedBook(records: BookRecord[], params: URLSearchParams)
   const kinds = (params.get("kind")?.split(",") ?? []) as BookKind[];
   const q = normalizeReferenceQuery(params.get("q") ?? "");
   const tokens = q.match(/[\p{L}\p{N}]+/gu) ?? [];
-  const alias = referenceAlias(q, kinds);
   const limit = Number(params.get("limit") ?? 25);
   const offset = Number(params.get("offset") ?? 0);
   const grouped = params.get("group") === "name";
   const candidates = records.filter(record => !kinds.length || kinds.includes(record.kind));
-  const matched = alias ? candidates.filter(record => record.kind === alias.kind &&
-    normalizeReferenceQuery(record.name) === normalizeReferenceQuery(alias.english) &&
-    (!alias.heading || chapterHeadings((record.raw as { entries?: unknown })?.entries, Infinity)
-      .some(link => link.name === alias.heading))) : [];
+  let match: { records: BookRecord[]; alias: string; heading?: string } | undefined;
+  for (const alias of referenceAliases(q, kinds)) {
+    const found = candidates.filter(record => record.kind === alias.kind &&
+      normalizeReferenceQuery(record.name) === normalizeReferenceQuery(alias.english) &&
+      (!alias.heading || chapterHeadings((record.raw as { entries?: unknown })?.entries, Infinity)
+        .some(link => link.name === alias.heading)));
+    if (found.length) {
+      match = { records: found, alias: alias.spanish, heading: alias.heading };
+      break;
+    }
+  }
   const preferred = (record: BookRecord) => Number(["PHB", "MM", "DMG"].includes(record.source));
-  const matches = (matched.length ? matched : candidates.filter(record => {
+  const matches = (match?.records ?? candidates.filter(record => {
     if (!q) return true;
     const words = normalizeReferenceQuery(record.name).match(/[\p{L}\p{N}]+/gu) ?? [];
     return tokens.length > 0 && tokens.every(token => words.some(word => word.startsWith(token)));
   })).sort((a, b) => Number(normalizeReferenceQuery(b.name) === q) - Number(normalizeReferenceQuery(a.name) === q) ||
     preferred(b) - preferred(a) || a.name.localeCompare(b.name) || a.ref.localeCompare(b.ref));
   const items = matches.map((record): SearchItem => ({
-    ...summarize(record), ...(matched.length && alias ? { alias: alias.spanish, heading: alias.heading } : {}),
+    ...summarize(record), ...(match && { alias: match.alias, heading: match.heading }),
   }));
   const groups = new Map<string, SearchItem>();
   if (grouped) {
