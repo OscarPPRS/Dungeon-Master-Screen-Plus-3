@@ -3,8 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#16130f" />
+    <meta name="theme-color" content="#14110e" />
+    <meta name="color-scheme" content="dark light" />
     <title>DM Screen Plus</title>
+    <script>
+      // Apply the stored theme before the first paint (see src/core/ui/theme.ts).
+      try {
+        if (localStorage.getItem("dmsp.theme") === "parchment") {
+          document.documentElement.dataset.theme = "parchment";
+          document.querySelector('meta[name="theme-color"]').content = "#ece0c6";
+        }
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
