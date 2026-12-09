@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { DocumentData, LocationData, NpcData, ROUTES, type Campaign, type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
 import { Badge, Button, Card, Chip, EmptyState, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
-import { RequestStatus, typeLabel } from "../world/controls.js";
+import { RequestStatus, fieldLabel, typeLabel } from "../world/controls.js";
 import { EntityPicker } from "../world/EntityPicker.js";
 import { campaignKey, entitiesPath, errorText, save, sortedByName, useRequest, worldUrl } from "../world/requests.js";
 import { answerFields, copyPrompt, parseAnswer, preparePrompt, promptTemplates, selectedContext, type Answer, type PromptTemplate } from "./prompts.js";
@@ -221,7 +221,7 @@ function PromptComposer({ campaignId, initialEntity, table }: { campaignId: stri
                   editDraft({ answer: { ...draft.answer, [field]: event.target.value } })} />}
             </label>)}
             <EntityPicker campaignId={campaignId} types={["location"]} value={draft.parentId}
-              label={t("tables.zone")} onChange={parentId => editDraft({ parentId })} />
+              label={fieldLabel("parentId")} onChange={parentId => editDraft({ parentId })} />
           </fieldset>
           {error && <p role="alert">{error}</p>}
           <div className="prompt-actions">

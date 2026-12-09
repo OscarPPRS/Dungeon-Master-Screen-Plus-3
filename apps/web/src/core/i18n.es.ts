@@ -893,4 +893,5 @@ export const es: Partial<Record<MessageKey, string>> = {
   "generate.useZone": "Usar el perfil de la zona",
   "encounters.kind.encounter": "Encuentro",
   "encounters.kind.loot": "Botín",
+  "generate.quantity": "Cant.",
 };

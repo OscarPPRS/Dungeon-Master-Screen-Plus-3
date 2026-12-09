@@ -249,7 +249,7 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
           onClick={() => void (quick ? generate(value) : changeKind(value))}>{t(`generate.world.${value}`)}</Button>)}
         {quick && <Button className="generator-tile" icon="combat" disabled={!ready}
           onClick={() => void replaceDraft().then(ok => { if (ok) navigate("/table/generators/encounters?" + encounterParams); })}>
-          {t("encounters.encounterResult")}
+          {t("encounters.kind.encounter")}
         </Button>}
       </CardGrid>
       {!quick && <>
@@ -325,8 +325,8 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
                     if (Number.isSafeInteger(price)) setItem({ priceCp: price || (Number.isNaN(value) ? null : 0) });
                   }} />
                 </label>)}
-                <label>{fieldLabel("quantity")}<input type="number" min={0} step={1} value={item.quantity ?? ""}
-                  placeholder={t("generate.unlimited")} onChange={event => setItem({ quantity: event.target.value === "" ? null : event.target.valueAsNumber })} /></label>
+                <label>{t("generate.quantity")}<input type="number" min={0} step={1} value={item.quantity ?? ""}
+                  placeholder="∞" title={t("generate.unlimited")} onChange={event => setItem({ quantity: event.target.value === "" ? null : event.target.valueAsNumber })} /></label>
                 {!saved && <div className="generator-controls">
                   {fieldControls(index, item.name)}
                   <IconButton icon="delete" label={t("world.remove") + " " + item.name} onClick={() => {

@@ -695,6 +695,7 @@ const en = {
   "generate.useZone": "Use zone profile",
   "encounters.kind.encounter": "Encounter",
   "encounters.kind.loot": "Loot",
+  "generate.quantity": "Qty",
 } as const;
 
 export type MessageKey = keyof typeof en;

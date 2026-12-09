@@ -4,7 +4,7 @@ import { MAX_ENTRIES, MAX_WEIGHT, tableDie, tableNameKey, tableRanges, type Rand
 import { type ZoneProfile } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
 import {
-  arrayMove, Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, IconButton, SkeletonCard,
+  arrayMove, Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, Icon, IconButton, SkeletonCard,
   useConfirm, useSortable, useToast,
 } from "../../core/ui/index.js";
 import { biomeLabel } from "../generate/WorldGeneratorPage.js";
@@ -28,9 +28,9 @@ function TableLibraries({ activeCampaign, manage }: { activeCampaign: string | n
   const campaignId = global ? null : activeCampaign || null;
   return <section className="tables-page">
     <h2>{t("tables.title")}</h2>
-    {activeCampaign && <div className="tables-actions">
-      <Chip selected={!global} onClick={() => setGlobal(false)}>{t("tables.thisCampaign")}</Chip>
-      <Chip selected={global} onClick={() => setGlobal(true)}>{t("tables.global")}</Chip>
+    {activeCampaign && <div className="ui-segmented tables-scope" role="group" aria-label={t("tables.scope")}>
+      <Button variant="ghost" aria-pressed={!global} onClick={() => setGlobal(false)}>{t("tables.thisCampaign")}</Button>
+      <Button variant="ghost" icon="world" aria-pressed={global} onClick={() => setGlobal(true)}>{t("tables.global")}</Button>
     </div>}
     <TableWorkspace key={campaignId ?? "global"} campaignId={campaignId} manage={manage}
       history={history} onRoll={roll => setHistory(previous => [roll, ...previous].slice(0, 10))} />
@@ -99,9 +99,12 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
   const manageUrl = "/manage/generators" + (campaignId ? "?campaign=" + encodeURIComponent(campaignId) : "");
   return <>
     {confirmDialog}
-    {campaignId && !manage && <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]}
-      label={t("tables.zone")} onChange={id => { setZoneId(id); setError(undefined); }} />}
-    {zone?.data && <Chip icon="pin">{biomeLabel(zone.data.profile.biome)}</Chip>}
+    {campaignId && !manage && <div className="tables-zone">
+      <span><Icon name="pin" /> {t("tables.zone")}</span>
+      <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]}
+        label={t("tables.zone")} onChange={id => { setZoneId(id); setError(undefined); }} />
+      {zone?.data && <Chip icon="pin">{biomeLabel(zone.data.profile.biome)}</Chip>}
+    </div>}
     {failure && <p role="alert">{failure}</p>}
     {!items && !failure && <SkeletonCard />}
     {items?.length === 0 && <EmptyState icon="dice" title={t("tables.first")}
@@ -111,7 +114,7 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
     {editing === "new" && editor()}
     {Boolean(items && items.length > 8) && <label>{t("tables.filter")}<input type="search" value={filter}
       onChange={event => setFilter(event.target.value)} /></label>}
-    <div className={manage ? "tables-workspace" : undefined}>
+    <div className="tables-workspace">
       <CardGrid>{visible?.map(table => <Card key={table.id} title={table.name} icon="dice"
         className={typeof editing === "object" && editing?.id === table.id ? "tables-editing-card" : undefined} footer={
         <div className="tables-actions">

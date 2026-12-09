@@ -75,13 +75,23 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.tables-history-table {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  box-shadow: var(--shadow);
-}
-.tables-history-table .tables-history-list {
-  max-height: 30dvh;
+@media (max-width: 63.99rem) {
+  .tables-history-table {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    box-shadow: var(--shadow);
+  }
+  .tables-history-table .tables-history-list { max-height: 22dvh; }
 }
 .tables-editing-card { grid-column: 1 / -1; }
+.tables-history output { justify-items: start; }
+.tables-scope { width: fit-content; }
+.tables-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+.tables-zone > span { display: inline-flex; align-items: center; gap: var(--gap-xs); }
+.tables-zone > :nth-child(2) { flex: 0 1 24rem; }
