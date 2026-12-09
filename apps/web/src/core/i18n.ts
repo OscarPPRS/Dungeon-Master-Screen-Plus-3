@@ -12,7 +12,6 @@ import { worldClockMessages } from "../features/world-clock/messages.js";
 
 import { tableOfflineMessages } from "../table-mode/messages.js";
 import { promptMessages } from "../features/ai/messages.js";
-import { es } from "./i18n.es.js";
 
 const en = {
   "world.reader.directory": "World directory",
@@ -619,6 +618,16 @@ export function setLanguage(next: Language): void {
   } catch {
     // The preference still applies for this visit when storage is unavailable.
   }
+}
+
+let es: Partial<Record<MessageKey, string>> = {};
+
+/**
+ * Loads a language catalogue before it is used. Castellano lives in its own chunk so English users
+ * don't download it (the offline Table shell precaches every chunk, so it still works offline).
+ */
+export async function loadLanguage(next: Language): Promise<void> {
+  if (next === "es") es = (await import("./i18n.es.js")).es;
 }
 
 export function t(key: MessageKey): string {

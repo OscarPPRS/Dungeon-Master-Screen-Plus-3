@@ -18,9 +18,10 @@ it("defaults to English, persists a selection, and falls back for missing transl
     getItem: (key: string) => entries.get(key) ?? null,
     setItem: (key: string, value: string) => entries.set(key, value),
   });
-  const { getLanguage, setLanguage, t } = await import("./i18n.js");
+  const { getLanguage, loadLanguage, setLanguage, t } = await import("./i18n.js");
   expect(getLanguage()).toBe("en");
   const englishLoading = t("map.loading");
+  await loadLanguage("es");
   setLanguage("es");
   expect(t("world.currentLocation")).toBe("Ubicación actual");
   expect(t("map.noCampaign")).toContain("?campaign=<campaign ID>");
@@ -36,8 +37,9 @@ it("defaults to English, persists a selection, and falls back for missing transl
 it("allows switching for the visit when storage is blocked", async () => {
   const blocked = () => { throw new Error("Storage is blocked"); };
   vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
-  const { getLanguage, setLanguage, t } = await import("./i18n.js");
+  const { getLanguage, loadLanguage, setLanguage, t } = await import("./i18n.js");
   expect(getLanguage()).toBe("en");
+  await loadLanguage("es");
   setLanguage("es");
   expect(t("nav.world")).toBe("Mundo");
 });

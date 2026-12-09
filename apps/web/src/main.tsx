@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Link, Navigate, RouterProvider, createBrowserRouter, useLocation, useSearchParams } from "react-router-dom";
 import { ManageLayout } from "./core/layouts.js";
 import { OfflineTableLayout } from "./table-mode/OfflineTableLayout.js";
-import { getLanguage, setLanguage, t, type Language } from "./core/i18n.js";
+import { getLanguage, loadLanguage, setLanguage, t, type Language } from "./core/i18n.js";
 import { LanguageChange, LanguagePicker } from "./core/LanguagePicker.js";
 import { scopedLink } from "./core/campaign-scope.js";
 import "./core/theme.css";
@@ -82,8 +82,10 @@ function App() {
   const [language, updateLanguage] = useState(getLanguage);
 
   function changeLanguage(next: Language) {
-    setLanguage(next);
-    updateLanguage(next);
+    void loadLanguage(next).then(() => {
+      setLanguage(next);
+      updateLanguage(next);
+    });
   }
 
   // Recreate the route views together because their catalog reads are synchronous.
@@ -93,8 +95,8 @@ function App() {
 }
 
 document.documentElement.lang = getLanguage();
-createRoot(document.getElementById("root")!).render(
+void loadLanguage(getLanguage()).finally(() => createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
   </StrictMode>,
-);
+));
