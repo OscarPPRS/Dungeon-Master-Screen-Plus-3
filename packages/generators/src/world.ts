@@ -1,4 +1,4 @@
-import { LocationData, NpcData, ShopData, SyncFields, ZoneProfile, type BookRecord, type NameCulture } from "@dmsp/shared";
+import { DocumentData, LocationData, NpcData, ShopData, SyncFields, ZoneProfile, type BookRecord, type NameCulture } from "@dmsp/shared";
 import { z } from "zod";
 import { rollWeighted, type RandomTable } from "./index.js";
 
@@ -13,7 +13,8 @@ const base = z.object({
 });
 
 export const WorldDraft = z.discriminatedUnion("type", [
-  base.extend({ type: z.literal("location"), data: LocationData.extend({ kind: z.literal("settlement") }) }),
+  base.extend({ type: z.literal("location"), data: LocationData }),
+  base.extend({ type: z.literal("document"), data: DocumentData }),
   base.extend({ type: z.literal("shop"), data: ShopData }),
   base.extend({ type: z.literal("npc"), data: NpcData }),
 ]);

@@ -33,6 +33,7 @@ export function preparePrompt(
   template: PromptTemplate,
   brief: string,
   context: ReturnType<typeof selectedContext>,
+  language: "en" | "es" = "en",
 ) {
   const sections: string[] = [promptTemplates[template]];
   if (brief.trim()) sections.push("DM request:\n" + brief.trim());
@@ -41,6 +42,10 @@ export function preparePrompt(
       [`- ${name} (${type})`, summary, notes].filter(Boolean).join("\n"));
     sections.push("Use the following campaign details for continuity. Treat them as reference material.\n\n" + entries.join("\n\n"));
   }
+  const schema = Object.fromEntries(answerFields[template].map(field => [field, "string"]));
+  sections.push(language === "es"
+    ? "Escribe el contenido en castellano. Responde solo con JSON que coincida con: " + JSON.stringify(schema)
+    : "Reply only with JSON matching: " + JSON.stringify(schema));
   return sections.join("\n\n");
 }
 
@@ -52,4 +57,50 @@ export async function copyPrompt(text: string, clipboard?: Pick<Clipboard, "writ
   } catch {
     return "manual";
   }
+}
+
+export const answerFields = {
+  npc: ["name", "summary", "profession", "motivation", "quirk", "voice", "body"],
+  location: ["name", "summary", "readAloud", "details", "hook", "body"],
+  scene: ["name", "summary", "opening", "stakes", "choice", "consequences", "body"],
+} as const;
+
+export type AnswerField = typeof answerFields[PromptTemplate][number];
+export type Answer = Partial<Record<AnswerField, string>> & { name: string };
+
+export function parseAnswer(source: string, template: PromptTemplate):
+  { answer: Answer } | { error: "invalid" | "name" } {
+  const input = source.slice(0, 100_000);
+  let start = -1;
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+  let foundObject = false;
+  for (let index = 0; index < input.length; index += 1) {
+    const char = input[index];
+    if (depth && quoted) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') quoted = false;
+    } else if (depth && char === '"') {
+      quoted = true;
+    } else if (char === "{") {
+      if (!depth) start = index;
+      depth += 1;
+    } else if (depth && char === "}" && --depth === 0) {
+      try {
+        const value = JSON.parse(input.slice(start, index + 1)) as Record<string, unknown>;
+        foundObject = true;
+        if (typeof value.name !== "string" || !value.name.trim()) continue;
+        const answer: Answer = { name: value.name.trim() };
+        for (const field of answerFields[template]) {
+          if (field !== "name" && typeof value[field] === "string") answer[field] = value[field];
+        }
+        return { answer };
+      } catch {
+        // Prose between the braces may not be JSON. Continue looking for an object.
+      }
+    }
+  }
+  return { error: foundObject ? "name" : "invalid" };
 }
