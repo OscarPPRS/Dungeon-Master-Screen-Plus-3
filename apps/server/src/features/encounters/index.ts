@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { getResolvedCreature, listByFacet, openBookDb, searchBook } from "@dmsp/data-5e";
-import { encounterInput, isEncounterCreature, lootInput, rollWeighted, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
+import { encounterInput, isEncounterCreature, lootInput, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
 import { API_BASE, ROUTES, SyncFields, resolveZoneProfile } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
@@ -40,7 +40,7 @@ const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config })
       return {
         profile: resolved.profile,
         bookAvailable: Boolean(book),
-        table: table ? { name: table.name, tableId: table.id, version: table.version, ...rollWeighted(table.entries, draw) } : null,
+        table: table ? { name: table.name, ...repo.roll(table, campaignId) } : null,
       };
     })();
   }

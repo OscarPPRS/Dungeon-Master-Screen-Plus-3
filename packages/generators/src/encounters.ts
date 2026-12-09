@@ -84,5 +84,5 @@ export function encounterDifficulty(groups: readonly { cr: number; count: number
 }
 
 export function isEncounterCreature(name: string) {
-  return !/\(levels?\s+\d+(?:\s*[-??]\s*\d+)?\)/i.test(name);
+  return !/\(levels?\s+\d+(?:\s*[-–—]\s*\d+)?\)/i.test(name);
 }

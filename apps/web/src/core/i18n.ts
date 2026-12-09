@@ -438,6 +438,22 @@ const en = {
   "encounters.difficulty.medium": "Medium",
   "encounters.difficulty.hard": "Hard",
   "encounters.difficulty.deadly": "Deadly",
+  "tables.thisCampaign": "This campaign",
+  "tables.first": "Create your first table",
+  "tables.saved": "Table saved",
+  "tables.filter": "Filter tables",
+  "tables.entries": "entries",
+  "tables.history": "Roll history",
+  "tables.copy": "Copy result",
+  "tables.copied": "Result copied",
+  "tables.copyFailed": "Could not copy the result",
+  "tables.reference.missing": "Referenced table missing",
+  "tables.reference.cycle": "Circular table reference",
+  "tables.reference.depth": "Table reference depth reached",
+  "tables.reference.limit": "Table reference limit reached",
+  "tables.duplicate": "A table with this name already exists.",
+  "tables.insert": "Insert table",
+  "tables.paste": "Paste lines",
 } as const;
 
 export type MessageKey = keyof typeof en;
