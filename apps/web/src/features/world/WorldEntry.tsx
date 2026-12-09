@@ -28,7 +28,7 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
 
   return <article className="world-feature world-reader">
     <header className="world-panel world-entry-header">
-      <EntityPortrait entity={entity} thumbnail={table && !entity.imageAssetId} />
+      <EntityPortrait entity={entity} thumbnail={!entity.imageAssetId} />
       <div className="world-entry-title">
         <p className="world-entry-type">{typeLabel(type)}{type === "location" && " · " + optionLabel(entity.data.kind)}</p>
         <h2>{entity.name}</h2>
@@ -79,14 +79,15 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
           <CardGrid as="ul" min="10rem">{sortedByName(entries).map(entry => <RelatedCard key={entry.id} entity={entry} table={table} />)}</CardGrid>
         </section> : null;
       })}
-      <section className="world-panel world-stack">
+      {backlinks?.data?.length !== 0 && <section className="world-panel world-stack">
         <h3>{t("world.mentionedInNotes")}</h3>
-        <RequestStatus result={backlinks} empty={!backlinks?.data?.length} />
+        <RequestStatus result={backlinks} />
         {!!backlinks?.data?.length && <ul className="world-links">
-          {[...backlinks.data].sort((a, b) => a.entity.name.localeCompare(b.entity.name)).map(({ entity, labels }) =>
-            <EntityRow key={entity.id} entity={entity} table={table} labels={labels.filter(label => label !== entity.name)} />)}
+          {[...backlinks.data].sort((a, b) => a.entity.name.localeCompare(b.entity.name)).map(({ entity: source, labels }) =>
+            <EntityRow key={source.id} entity={source} table={table}
+              labels={[...new Set(labels)].filter(label => label.trim() !== entity.name.trim())} />)}
         </ul>}
-      </section>
+      </section>}
     </div>
   </article>;
 }
@@ -95,7 +96,7 @@ function EntityRow({ entity, table, labels }: { entity: Entity; table?: boolean;
   return <li>
     <Link to={worldUrl(entity.campaignId, entity.id, table)} className="world-related-row">
       <EntityPortrait entity={entity} thumbnail />
-      <span>{entity.name}<small>{typeLabel(entity.type)}{labels?.length ? " · " + labels.join(", ") : ""}</small></span>
+      <span>{entity.name}<small>{typeLabel(entity.type)}{labels?.length ? " · " + labels.map(label => t("world.backlinkLabel").replace("{label}", label)).join(", ") : ""}</small></span>
     </Link>
   </li>;
 }

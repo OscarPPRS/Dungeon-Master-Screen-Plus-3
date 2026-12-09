@@ -466,7 +466,7 @@ const en = {
   "campaigns.entryCount": "Entries: {number}",
   "world.listCount": "Lists: {number}",
   "world.usedCount": "Used: {used}/{total}",
-  "world.backlinkLabel": "as ?{label}?",
+  "world.backlinkLabel": "as “{label}”",
   "world.groupByType": "Group by type",
   "world.inheritedFrom": "Inherited from {place}",
   "world.tree": "Tree",
