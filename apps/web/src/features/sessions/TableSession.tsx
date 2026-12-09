@@ -89,6 +89,8 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
         {t(pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(pending))}</Badge>}
       {live.status === "error" && <Badge tone="danger" icon="error">{t("sync.localError")}</Badge>}
     </header>
+    {current.status !== "played" && <PartyActions campaignId={campaignId} sessionId={current.id}
+      disabled={live.pending > 0 || live.status !== "idle"} changed={reload} />}
     <div className="session-live-columns">
       <Card>
         <nav className="session-live-tabs" aria-label={t("sessions.step")}>
@@ -131,8 +133,6 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
         <SessionLog session={current} table />
       </Card>
     </div>
-    {current.status !== "played" && <PartyActions campaignId={campaignId} sessionId={current.id}
-      disabled={live.pending > 0 || live.status !== "idle"} changed={reload} />}
     <Link to={"/manage/sessions?" + sessionQuery(campaignId, session.id)}>{t("sessions.openManage")}</Link>
     {entityId && <EntitySheet key={entityId} campaignId={campaignId} id={entityId}
       cached={activeRecord(cached, "entities", entityId) as Entity | undefined} close={() => setEntityId(undefined)} />}

@@ -67,7 +67,7 @@ export default function SessionClosure({ session, path, disabled, changed, reloa
           <Button onClick={() => setOpen(false)}>{t("world.cancel")}</Button>
         </div>
       </fieldset>
-    </form> : <Button disabled={disabled} onClick={() => setOpen(true)}>{t("sessions.close")}</Button>}
+    </form> : <Button disabled={disabled} onClick={() => { setOutcome(session.outcome ?? empty); setOpen(true); }}>{t("sessions.close")}</Button>}
     <MutationError error={mutation.error} reload={reload} />
   </section>;
 }

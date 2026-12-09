@@ -28,7 +28,7 @@ export function validateDate(months: Months, date: WorldDate) {
 export function readDate(value: string | null, months: Months): WorldDate {
   const parts = value?.match(/^(\d+)\/(\d+)\/(\d+)(?:\/(\d{1,4}))?$/);
   const date = WorldDate.safeParse(parts && { year: Number(parts[1]), month: Number(parts[2]), day: Number(parts[3]) });
-  if (!date.success) invalid("Set a valid world date before advancing time");
+  if (!date.success || minuteOfDay(value) >= 1440) invalid("Set a valid world date before advancing time");
   validateDate(months, date.data);
   return date.data;
 }
@@ -37,7 +37,7 @@ export function encodeDate({ year, month, day }: WorldDate) {
   return [year, month, day].join("/");
 }
 
-export function minuteOfDay(value: string | null) {
+function minuteOfDay(value: string | null) {
   return Number(value?.split("/")[3] ?? 0);
 }
 

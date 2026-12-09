@@ -193,12 +193,21 @@ test("Spanish party actions advance the world and a Table shop sale can be undon
   await expect(page.getByText("Viaje de Mirador a Pinar · 2 horas")).toBeVisible();
   expect(await send<MapMarker>(markerPath + "/" + party.id)).toMatchObject({ x: 0.8, version: 1 });
 
+  await page.goto(`/manage/world?campaign=${campaign.id}`);
+  await page.locator("summary").filter({ hasText: "1 Bruma 1 · 02:00" }).click();
+  await page.getByText("Historial", { exact: true }).click();
+  await page.getByRole("button", { name: "Deshacer acción del grupo", exact: true }).click();
+  await confirm();
+  await expect(page.getByText("Acción del grupo deshecha", { exact: false })).toBeVisible();
+  expect(await send<MapMarker>(markerPath + "/" + party.id)).toMatchObject({ x: 0.1, version: 2 });
+  expect(await send(base + "/sessions/" + id)).toMatchObject({ log: [] });
+
   await page.goto("/table/notes" + query);
   await page.getByRole("button", { name: "Descanso largo", exact: true }).click();
   await page.locator(".session-live form").getByRole("button", { name: "Descanso largo", exact: true }).click();
   await confirm();
   await expect(page.getByText("Descanso largo · 8 horas")).toBeVisible();
-  expect(await send(calendar)).toMatchObject({ currentDate: "1 Bruma 1 · 10:00" });
+  expect(await send(calendar)).toMatchObject({ currentDate: "1 Bruma 1 · 08:00" });
 
   const destinationUrl = `/world/${shop.id}?campaign=${campaign.id}`;
   await page.goto("/table" + destinationUrl);

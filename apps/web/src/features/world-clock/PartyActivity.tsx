@@ -1,8 +1,7 @@
-import type { CampaignMap, MapMarker } from "@dmsp/shared";
 import { useState } from "react";
 import { getLanguage, t } from "../../core/i18n.js";
 import { Button, useConfirm } from "../../core/ui/index.js";
-import { freshRecord, listAll, paths, save as saveMap } from "../map/requests.js";
+import { applyPartyMove, planPartyMove, type PartyMapMove } from "./party-map.js";
 import { EntityPicker } from "../world/EntityPicker.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { save, useRequest } from "../world/requests.js";
@@ -25,15 +24,15 @@ export default function PartyActivity({ activity, campaignId, sessionId, disable
   const [unit, setUnit] = useState<"hour" | "day">("hour");
   const [pace, setPace] = useState("");
   const [note, setNote] = useState("");
-  const [mapPending, setMapPending] = useState(false);
+  const [mapPending, setMapPending] = useState<PartyMapMove>();
   const [confirmDialog, confirm] = useConfirm();
   const mutation = useMutation();
   const travel = activity === "travel";
   const config = calendar?.data;
   const minutes = Math.round(Number(duration) * (unit === "day" ? 1440 : 60));
 
-  async function finishMap() {
-    if (destinationId) await moveParty(campaignId, originId, destinationId);
+  async function finishMap(map: PartyMapMove) {
+    await applyPartyMove(map);
     close();
     changed();
   }
@@ -43,7 +42,7 @@ export default function PartyActivity({ activity, campaignId, sessionId, disable
     {mapPending ? <div className="world-stack" role="status">
       <p>{t("activity.mapPending")}</p>
       <div className="world-row">
-        <Button disabled={mutation.busy} onClick={() => void mutation.run(finishMap)}>{t("activity.retryMap")}</Button>
+        <Button disabled={mutation.busy} onClick={() => void mutation.run(() => finishMap(mapPending))}>{t("activity.retryMap")}</Button>
         <Button disabled={mutation.busy} onClick={() => { close(); changed(); }}>{t("world.cancel")}</Button>
       </div>
     </div> : <form className="world-stack" onSubmit={async event => {
@@ -51,14 +50,15 @@ export default function PartyActivity({ activity, campaignId, sessionId, disable
       if (!config?.months || !minutes || disabled || mutation.busy) return;
       if (!await confirm({ title: t("activity.confirm"), message: t("activity.confirmDetail") })) return;
       void mutation.run(async () => {
+        const map = travel && destinationId ? await planPartyMove(campaignId, originId, destinationId) : undefined;
         await save(base + "/calendar/activity", {
-          activity, sessionId, version: config.version, language: getLanguage(), unit, minutes, note,
+          activity, sessionId, version: config.version, language: getLanguage(), unit, minutes, note, map,
           ...(travel && { originId, destinationId, pace }),
           clocks: (clocks?.data ?? []).filter(clock => chosen.includes(clock.id)).map(({ id, version }) => ({ id, version })),
         });
-        if (travel) {
-          setMapPending(true);
-          await finishMap();
+        if (map) {
+          setMapPending(map);
+          await finishMap(map);
         } else {
           close();
           changed();
@@ -113,30 +113,4 @@ export default function PartyActivity({ activity, campaignId, sessionId, disable
     </form>}
     <MutationError error={mutation.error} reload={() => setRevision(value => value + 1)} />
   </>;
-}
-
-async function moveParty(campaignId: string, originId: string | null, destinationId: string) {
-  const root = paths(campaignId).maps;
-  const maps = (await listAll<CampaignMap>(root)).sort((a, b) => a.sort - b.sort);
-  const candidates = await Promise.all(maps.map(async map => {
-    const path = root + "/" + map.id + "/markers";
-    const markers = await listAll<MapMarker>(path);
-    const destination = markers.find(marker => marker.kind === "entity" && marker.entityId === destinationId && !marker.hidden);
-    const origin = markers.some(marker => marker.entityId === originId && !marker.hidden);
-    const party = markers.find(marker => marker.kind === "party" && !marker.hidden);
-    return { map, path, destination, origin, party };
-  }));
-  const reachable = candidates.filter(candidate => candidate.destination)
-    .sort((a, b) => Number(!!b.party) - Number(!!a.party) || Number(b.origin) - Number(a.origin))[0];
-  if (!reachable?.destination) return;
-  const { destination, map, party, path } = reachable;
-  const position = { x: destination.x, y: destination.y, mapVersionId: destination.mapVersionId ?? party?.mapVersionId ?? null };
-  if (party) {
-    await saveMap(path + "/" + party.id, "PUT", { ...party, ...position });
-  } else {
-    await saveMap<MapMarker>(path, "POST", {
-      ...freshRecord(), ...position, campaignId, mapId: map.id, kind: "party",
-      label: t("activity.party"), entityId: null, icon: "", childMapId: null, hidden: false,
-    });
-  }
 }

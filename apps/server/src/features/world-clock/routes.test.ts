@@ -184,7 +184,14 @@ it("advances rest hours across midnight and rolls back travel when a clock versi
   expect(session.log.map((entry: { text: string }) => entry.text)).toEqual([
     "Descanso largo · 8 horas", "Travel from Hill to Bridge · 17 hours",
   ]);
-  expect((await app.inject(world + "/events")).json().items[0]).toMatchObject({
+  const last = (await app.inject(world + "/events")).json().items[0];
+  expect(last).toMatchObject({
     kind: "party_activity", detail: { activity: "travel", minutes: 1020, sessionId },
   });
+  const undone = await post(world + "/events/" + last.id + "/undo", {});
+  expect(undone.statusCode, undone.body).toBe(200);
+  expect((await app.inject(calendar)).json()).toMatchObject({ currentDate: "2 Ember 7 · 08:00", version: 4 });
+  expect((await app.inject(clocks)).json()).toMatchObject({ items: [{ id, filled: 1 }] });
+  expect((await app.inject(sessions + "/" + sessionId)).json().log).toEqual(session.log.slice(0, 1));
+  expect((await post(world + "/events/" + last.id + "/undo", {})).statusCode).toBe(409);
 });

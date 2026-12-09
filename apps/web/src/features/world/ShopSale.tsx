@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { ROUTES, type EntityOf } from "@dmsp/shared";
 import { Button, useToast } from "../../core/ui/index.js";
 import { getLanguage, t } from "../../core/i18n.js";
@@ -55,7 +55,7 @@ export default function ShopSale({ shop, index, changed, cancel }: {
               onChange={event => setQuantity(event.target.value)} />
           </label>
           <label className="world-field">{t("shop.price")}
-            <input type="number" min={0} step={1 / coinUnits[unit]} required value={price}
+            <input type="number" min={0} max={Number.MAX_SAFE_INTEGER / coinUnits[unit]} step={1 / coinUnits[unit]} required value={price}
               onChange={event => setPrice(event.target.value)} />
           </label>
           <label className="world-field">{t("world.priceUnit")}

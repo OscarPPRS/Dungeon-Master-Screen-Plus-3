@@ -1,6 +1,7 @@
 import { discoveries } from "./discoveries.js";
 import { randomUUID } from "node:crypto";
 import { API_BASE, ROUTES, SyncFields } from "@dmsp/shared";
+import type { Statement } from "better-sqlite3";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { recordChange, type Db } from "../../db/db.js";
@@ -21,9 +22,9 @@ const Prep = z.object({
 const Outcome = z.object({
   summary: Note.trim().min(1),
   xp: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-  xpNote: Note,
-  treasure: Note,
-  consequences: Note,
+  xpNote: Note.default(""),
+  treasure: Note.default(""),
+  consequences: Note.default(""),
 });
 const State = z.object({
   name: z.string().trim().min(1).max(120),
@@ -51,6 +52,7 @@ const DeleteQuery = z.object({ version: z.string().regex(/^\d+$/).transform(Numb
 
 type Summary = SyncFields & { campaignId: string } & Omit<z.infer<typeof State>, "prep">;
 type Row = Omit<Summary, "name" | "status"> & { data: string };
+const updateSession = "UPDATE sessions SET data = ?, version = ?, updated_at = ? WHERE id = ?";
 const columns = "id, campaign_id AS campaignId, created_at AS createdAt, updated_at AS updatedAt, version, deleted_at AS deletedAt";
 
 function hydrate({ data, ...fields }: Row) {
@@ -73,12 +75,18 @@ export function sessionJournal(db: Db, campaignId: string, id: string) {
   if (!row) fail(404, "not_found", "Session not found.");
   const current = hydrate(row);
   if (current.status === "played") fail(409, "session_closed", "Session is closed.");
-  return { log: current.log ?? [], write(log: NonNullable<typeof current.log>) {
-    const { name, status, prep, revealed, carry, outcome } = current;
-    db.prepare("UPDATE sessions SET data = ?, version = ?, updated_at = ? WHERE id = ?")
-      .run(JSON.stringify({ name, status, prep, revealed, carry, outcome, log }), current.version + 1, new Date().toISOString(), id);
-    recordChange(db, "sessions", id, current.version + 1);
-  } };
+  const update = db.prepare(updateSession);
+  return {
+    log: current.log ?? [],
+    write: (log: NonNullable<typeof current.log>) => persist(db, update, current, { log }),
+  };
+}
+
+function persist(db: Db, update: Statement<unknown[]>, current: ReturnType<typeof hydrate>, patch: Partial<z.infer<typeof State>>) {
+  const { name, status, prep, revealed, log, outcome, carry } = current;
+  update.run(JSON.stringify({ name, status, prep, revealed, log, outcome, carry, ...patch }),
+    current.version + 1, new Date().toISOString(), current.id);
+  recordChange(db, "sessions", current.id, current.version + 1);
 }
 
 const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
@@ -90,7 +98,7 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     WHERE campaign_id = ? AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT ?`);
   const insert = db.prepare(`INSERT INTO sessions (id, campaign_id, created_at, updated_at, version, data)
     VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(id) DO NOTHING`);
-  const update = db.prepare("UPDATE sessions SET data = ?, version = ?, updated_at = ? WHERE id = ?");
+  const update = db.prepare(updateSession);
   const remove = db.prepare("UPDATE sessions SET deleted_at = ?, updated_at = ?, version = ? WHERE id = ?");
 
   function requireCampaign(campaignId: string) {
@@ -145,22 +153,15 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     return db.transaction(() => {
       const current = requireVersion(campaignId, id, version);
       if (current.status === "played") fail(409, "session_closed", "Session is closed.");
-      persist(current, state);
+      persist(db, update, current, state);
       return requireSession(campaignId, id);
     }).immediate();
   });
 
-  function persist(current: ReturnType<typeof hydrate>, patch: Partial<z.infer<typeof State>>) {
-    const { name, status, prep, revealed, log, outcome, carry } = current;
-    update.run(JSON.stringify({ name, status, prep, revealed, log, outcome, carry, ...patch }),
-      current.version + 1, new Date().toISOString(), current.id);
-    recordChange(db, "sessions", current.id, current.version + 1);
-  }
-
   app.post(path + "/:id/close", request => {
     const { campaignId, id } = parse(Params, request.params);
     const { version, outcome, nextName } = parse(z.object({
-      version: Version, outcome: Outcome, nextName: State.shape.name,
+      version: Version, outcome: Outcome, nextName: State.shape.name.default("Next session"),
     }), request.body);
     return db.transaction(() => {
       const current = requireVersion(campaignId, id, version);
@@ -184,7 +185,7 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
         const prep = { ...(next?.prep ?? emptyPrep), discoveries: [existing, additions.join("\n")].filter(Boolean).join("\n") };
         parse(Prep, prep);
         if (next) {
-          if (additions.length) persist(next, { prep });
+          if (additions.length) persist(db, update, next, { prep });
         } else {
           const draftId = randomUUID();
           const now = new Date().toISOString();
@@ -193,7 +194,7 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
         }
         for (const clue of clues) carried.add(clue.id);
       }
-      persist(current, { status: "played", outcome, carry: [...carried] });
+      persist(db, update, current, { status: "played", outcome, carry: [...carried] });
       return requireSession(campaignId, id);
     }).immediate();
   });
@@ -204,7 +205,7 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     return db.transaction(() => {
       const current = requireVersion(campaignId, id, version);
       if (current.status !== "played") fail(409, "session_open", "Session is already open.");
-      persist(current, { status: "ready" });
+      persist(db, update, current, { status: "ready" });
       return requireSession(campaignId, id);
     }).immediate();
   });

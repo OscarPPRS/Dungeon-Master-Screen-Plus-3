@@ -5,7 +5,7 @@ import { sessionJournal } from "../sessions/index.js";
 import type { Db } from "../../db/db.js";
 import { WorldError, invalid, notFound, syncedStore } from "../world/repository.js";
 import { advanceTime, dateLabel, encodeDate, Months, readDate, validateDate, WorldDate } from "./calendar.js";
-import { Calendar, Clock, ClockState, Id, Version, WorldEvent } from "./model.js";
+import { Calendar, Clock, ClockState, Id, PartyMapMove, Version, WorldEvent } from "./model.js";
 
 const Scope = z.object({ campaignId: Id });
 const EntityScope = Scope.extend({ entityId: Id });
@@ -26,6 +26,7 @@ const Activity = z.discriminatedUnion("activity", [
   note: z.string().trim().max(1000).optional(),
   clocks: z.array(z.object({ id: Id, version: Version })).default([]),
   unit: z.enum(["hour", "day"]).default("hour"),
+  map: PartyMapMove.optional(),
 }));
 const ClockAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("adjust"), delta: z.union([z.literal(-1), z.literal(1)]) }),
@@ -176,7 +177,7 @@ export default (async (app, { db }) => {
 
   app.post(path + "/calendar/activity", request => {
     const { campaignId } = parse(Scope, request.params);
-    const { version, clocks: selected, language, unit, ...input } = parse(Activity, request.body);
+    const { version, clocks: selected, language, unit, map, ...input } = parse(Activity, request.body);
     return db.transaction(() => {
       const current = campaign(campaignId);
       checkVersion(current, version);
@@ -184,6 +185,14 @@ export default (async (app, { db }) => {
       if (!months) invalid("Configure the calendar before advancing time");
       const journal = sessionJournal(db, campaignId, input.sessionId);
       const oldDate = current.currentDate;
+      if (!oldDate) invalid("Set a valid world date before advancing time");
+      if (map && (input.activity !== "travel" || map.destination.campaignId !== campaignId ||
+          map.destination.kind !== "party" || map.destination.deletedAt !== null ||
+          (map.previous && (map.previous.campaignId !== campaignId || map.previous.kind !== "party" ||
+            map.previous.id !== map.destination.id || map.previous.mapId !== map.destination.mapId ||
+            map.previous.version !== map.destination.version || map.previous.deletedAt !== null)))) {
+        invalid("The party marker does not match the travel");
+      }
       const currentDate = advanceTime(months, oldDate, input.minutes);
       const after = dateLabel(months, currentDate);
       const spanish = language === "es";
@@ -202,6 +211,7 @@ export default (async (app, { db }) => {
       const text = [label, duration, input.note].filter(Boolean).join(" · ");
       const event = { campaignId, worldDate: after };
       const unique = new Map(selected.map(clock => [clock.id, clock.version]));
+      const undoClocks = [];
       for (const [id, clockVersion] of unique) {
         const clock = clocks.get(id);
         if (!clock || clock.deletedAt || clock.campaignId !== campaignId) notFound();
@@ -209,14 +219,51 @@ export default (async (app, { db }) => {
         checkVersion(clock, clockVersion);
         if (clock.filled >= clock.segments) invalid("Clock is full");
         const saved = clocks.save({ ...clock, ...nextVersion(clock), filled: clock.filled + 1 }, false);
+        undoClocks.push({ id, version: saved.version });
         events.save({ ...newSyncFields(), ...event, entityId: clock.entityId, clockId: id,
           kind: "clock_adjusted", detail: { before: clock, after: saved } }, true);
       }
       const updated = campaigns.save({ ...current, ...nextVersion(current), currentDate }, false);
+      const entry = { id: newSyncFields().id, text, at: new Date().toISOString() };
       events.save({ ...newSyncFields(), ...event, entityId: null, clockId: null, kind: "party_activity",
-        detail: { ...input, before: dateLabel(months, oldDate), after } }, true);
-      journal.write([...journal.log, { id: newSyncFields().id, text, at: new Date().toISOString() }]);
+        detail: { ...input, before: dateLabel(months, oldDate), after,
+          undo: { version: updated.version, date: oldDate, entryId: entry.id, clocks: undoClocks, map },
+        } }, true);
+      journal.write([...journal.log, entry]);
       return calendarView(updated, months);
+    }).immediate();
+  });
+
+  app.post(path + "/events/:eventId/undo", request => {
+    const { campaignId, eventId } = parse(Scope.extend({ eventId: Id }), request.params);
+    return db.transaction(() => {
+      const current = campaign(campaignId);
+      const event = events.get(eventId);
+      if (!event || event.deletedAt || event.campaignId !== campaignId || event.kind !== "party_activity") notFound();
+      const { undo, sessionId } = event.detail;
+      if (!undo) invalid("This activity lacks an undo record");
+      checkVersion(current, undo.version);
+      const months = settings(campaignId);
+      const after = dateLabel(months, undo.date);
+      const journal = sessionJournal(db, campaignId, sessionId);
+      for (const { id, version } of undo.clocks) {
+        const clock = clocks.get(id);
+        if (!clock || clock.deletedAt || clock.campaignId !== campaignId) notFound();
+        requireOwner(campaignId, clock.entityId);
+        checkVersion(clock, version);
+        const restored = clocks.save({ ...clock, ...nextVersion(clock), filled: clock.filled - 1 }, false);
+        events.save({
+          ...newSyncFields(), campaignId, entityId: clock.entityId, clockId: id, kind: "clock_adjusted",
+          worldDate: after, detail: { before: clock, after: restored },
+        }, true);
+      }
+      campaigns.save({ ...current, ...nextVersion(current), currentDate: undo.date }, false);
+      journal.write(journal.log.filter(entry => entry.id !== undo.entryId));
+      events.save({
+        ...newSyncFields(), campaignId, entityId: null, clockId: null, kind: "party_activity_undone",
+        worldDate: after, detail: { before: event.detail.after, after, activityId: event.id },
+      }, true);
+      return { map: undo.map };
     }).immediate();
   });
 

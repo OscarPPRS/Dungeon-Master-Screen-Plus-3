@@ -51,4 +51,8 @@ export const worldClockMessages = {
   "activity.retryMap": "Retry map update",
   "activity.party": "Party",
   "clock.party_activity": "Party activity",
+  "clock.party_activity_undone": "Party activity undone",
+  "activity.undo": "Undo party activity",
+  "activity.mapChanged": "The marker changed after travel. The calendar and journal were restored.",
+  "activity.mapUndoPending": "The calendar and journal were restored. The map marker update is still pending.",
 } as const;

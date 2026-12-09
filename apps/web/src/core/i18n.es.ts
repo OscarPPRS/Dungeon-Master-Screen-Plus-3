@@ -960,4 +960,8 @@ export const es: Partial<Record<MessageKey, string>> = {
   "shop.undoSale": "Deshacer última venta",
   "shop.saleSaved": "Venta registrada.",
   "shop.saleUndone": "Venta deshecha.",
+  "clock.party_activity_undone": "Acción del grupo deshecha",
+  "activity.undo": "Deshacer acción del grupo",
+  "activity.mapChanged": "El marcador cambió tras el viaje. Se han restaurado el calendario y el diario.",
+  "activity.mapUndoPending": "Se han restaurado el calendario y el diario. El marcador del mapa sigue pendiente de actualizarse.",
 };
