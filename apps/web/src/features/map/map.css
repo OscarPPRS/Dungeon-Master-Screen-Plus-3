@@ -241,3 +241,14 @@
   .atlas-open .atlas-layout:has(> .atlas-panel) { grid-template-columns: minmax(0, 1fr); }
   .atlas-open .atlas-panel { position: absolute; inset: var(--gap) var(--gap) auto auto; width: min(36%, 30rem); max-height: calc(100% - 2 * var(--gap)); z-index: 520; }
 }
+
+.atlas-versions { display: flex; flex-wrap: wrap; gap: var(--gap-xs); }
+.atlas-versions button[aria-pressed="true"], .atlas-tools button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.atlas-ghost { width: 28px; height: 28px; border: 2px dashed var(--accent); border-radius: 50% 50% 50% var(--radius-sm); background: var(--accent-soft); transform: rotate(-45deg); }
+
+.atlas-dropzone { padding: var(--gap-sm); border: 1px dashed var(--border-control); border-radius: var(--radius); min-height: var(--hit); cursor: pointer; }
+.atlas-dropzone:focus-within { outline: 2px solid var(--focus); }
+.atlas-dropzone img { display: block; max-width: 10rem; max-height: 6rem; object-fit: contain; }
+
+.atlas-more summary { display: flex; align-items: center; justify-content: center; min-height: var(--hit); width: var(--hit); cursor: pointer; }
+.atlas-more summary::-webkit-details-marker { display: none; }

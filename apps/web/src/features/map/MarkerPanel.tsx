@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { t } from "../../core/i18n.js";
 import { EntityPicker } from "../world/EntityPicker.js";
 import { worldUrl } from "../world/requests.js";
-import { Badge, Button, useConfirm } from "../../core/ui/index.js";
+import { Badge, Button, Icon, useConfirm } from "../../core/ui/index.js";
 import { atlasText } from "./atlas-text.js";
 
 interface Props {
@@ -28,12 +28,12 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
       <div className="map-row">
         {marker.childMapId && <Button icon="map" variant="primary" onClick={() => openMap(marker.childMapId!)}>{t("map.openChild")}</Button>}
         {!table && marker.entityId &&
-          <Link to={worldUrl(marker.campaignId, marker.entityId)} target="_blank" rel="noopener">{t("map.openEntity")}</Link>}
+          <Link to={worldUrl(marker.campaignId, marker.entityId)} target="_blank" rel="noopener" className="ui-button"><Icon name="external" />{t("map.openEntity")}</Link>}
       </div>
       {!table && marker.mapVersionId && <Badge>{t("map.versionOnly")}</Badge>}
       {!table && (
         <details className="atlas-management">
-          <summary>{atlasText("editMarker")}</summary>
+          <summary><Icon name="edit" /> {atlasText("editMarker")}</summary>
           <form onSubmit={event => { event.preventDefault(); save(draft); }}>
             <fieldset className="map-row map-fields" disabled={busy}>
               <label>{t("map.label")}
@@ -48,8 +48,8 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
                 </select>
               </label>
               <div className="map-linked-entry">
-                <span>{t("map.linkedEntry")}</span>
-                <EntityPicker campaignId={marker.campaignId} value={draft.entityId} label={t("map.linkedEntry")}
+                <span>{t("map.linkedEntryShort")}</span>
+                <EntityPicker campaignId={marker.campaignId} value={draft.entityId} label={t("map.linkedEntryShort")}
                   onChange={entityId => setDraft(previous => ({ ...previous, entityId, kind: entityId ? "entity" : previous.kind === "entity" ? "note" : previous.kind }))} />
               </div>
               <label>{t("map.child")}
@@ -58,7 +58,7 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
                   {maps.filter(map => map.id !== marker.mapId).map(map => <option key={map.id} value={map.id}>{map.name}</option>)}
                 </select>
               </label>
-              <label>{t("map.markerVersions")}
+              <label>{t("map.visibleIn")}
                 <select value={draft.mapVersionId ?? ""} onChange={event => {
                   const mapVersionId = event.target.value || null;
                   setDraft(previous => ({ ...previous, mapVersionId }));
@@ -69,7 +69,7 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
               </label>
               <label className="map-check">
                 <input type="checkbox" checked={draft.hidden} onChange={event => setDraft({ ...draft, hidden: event.target.checked })} />
-                {t("map.hidden")}
+                {t("map.hidePlayers")}
               </label>
               <button type="submit">{t("map.save")}</button>
               <Button icon="delete" variant="danger" onClick={async () => {

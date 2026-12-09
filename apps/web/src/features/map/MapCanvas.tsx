@@ -59,6 +59,20 @@ export function MapCanvas(props: Props) {
     if (controls.current) L.DomEvent.disableClickPropagation(controls.current);
     const observer = new ResizeObserver(() => map.invalidateSize());
     observer.observe(element);
+    const ghostGlyph = document.createElement("span");
+    ghostGlyph.className = "atlas-ghost";
+    const ghost = L.marker([0, 0], {
+      interactive: false, keyboard: false, zIndexOffset: 10000,
+      icon: L.divIcon({ className: "map-pin", html: ghostGlyph, iconSize: [32, 32] }),
+    });
+    map.on("mousemove", (event: L.LeafletMouseEvent) => {
+      const { placing, busy, version } = current.current;
+      const { lat, lng } = event.latlng;
+      if (placing && !busy && lng >= 0 && lng <= version.width && lat <= 0 && -lat <= version.height) {
+        ghost.setLatLng(event.latlng).addTo(map);
+      } else ghost.remove();
+    });
+    map.on("mouseout click hideghost", () => { ghost.remove(); });
     map.on("contextmenu", (event: L.LeafletMouseEvent) => {
       const { table, version, busy, partyTarget } = current.current;
       const x = event.latlng.lng / version.width;
@@ -77,6 +91,8 @@ export function MapCanvas(props: Props) {
       mapRef.current = undefined;
     };
   }, []);
+
+  useEffect(() => { if (!props.placing) mapRef.current?.fire("hideghost"); }, [props.placing]);
 
   useEffect(() => {
     const map = mapRef.current!;
@@ -124,12 +140,14 @@ export function MapCanvas(props: Props) {
       });
       const { entities, moving } = current.current;
       const hit = table ? 48 : 44;
-      const pinned = points.filter(({ value }) => value.kind === "party" || value.id === current.current.selectedId);
-      const groups = clusterPoints(points.filter(point => !pinned.includes(point)), hit);
+      const alwaysVisible = ({ value }: (typeof points)[number]) =>
+        value.kind === "party" || value.id === current.current.selectedId;
+      const pinned = points.filter(alwaysVisible);
+      const groups = clusterPoints(points.filter(point => !alwaysVisible(point)), hit);
       for (const group of [...groups, ...pinned.map(point => [point])]) {
         const record = group[0]!.value;
         const position = point(record);
-        if (group.length > 1 && map.getZoom() < fitZoom.current + 3) {
+        if (group.length > 1 && map.getZoom() < Math.min(map.getMaxZoom(), fitZoom.current + 3)) {
           const count = document.createElement("span");
           count.textContent = String(group.length);
           const title = t("map.cluster").replace("{count}", String(group.length));
@@ -140,25 +158,31 @@ export function MapCanvas(props: Props) {
           marker.on("click", () => map.setView(position, map.getZoom() + 1, { animate: false }));
           continue;
         }
-        for (const { value: record } of group) {
-          const position = point(record);
+        for (const [index, { value: record }] of group.entries()) {
+          const original = point(record);
+          const angle = 2 * Math.PI * index / group.length;
+          const radius = Math.max(hit, hit / (2 * Math.sin(Math.PI / Math.max(2, group.length))));
+          const center = map.project(position);
+          const display = group.length > 1 && !moving
+            ? map.unproject(center.add([Math.cos(angle) * radius, Math.sin(angle) * radius]))
+            : original;
           const entity = record.entityId ? entities.get(record.entityId) : undefined;
           const label = markerName(record, entity?.name);
           const type = entity ? t(`world.type.${entity.type}`) : t(`map.kind.${record.kind}`);
-          const accessible = [label, label === type ? "" : type, record.childMapId && t("map.hasChild"), record.hidden && t("map.hiddenPin")]
+          const accessible = [label === type ? "" : type, record.childMapId && t("map.hasChild"), record.hidden && t("map.hiddenPin")]
             .filter(Boolean).join(", ");
           const icon = L.divIcon({
             className: `map-pin map-pin-${record.kind}${record.hidden ? " map-pin-hidden" : ""}${map.getZoom() >= fitZoom.current + 1 ? " map-pin-labelled" : ""}`,
             iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2],
           });
           const draggable = !busy && (table ? record.kind === "party" : moving);
-          const marker = L.marker(position, {
-            icon, title: label, alt: accessible, draggable,
+          const marker = L.marker(display, {
+            icon, title: label, alt: label, draggable,
           }).addTo(layer);
           const element = marker.getElement();
           if (element) {
             element.setAttribute("aria-label", label);
-            if (accessible !== label) element.setAttribute("aria-description", accessible);
+            if (accessible) element.setAttribute("aria-description", accessible);
             element.dataset.markerId = record.id;
             element.setAttribute("aria-pressed", String(current.current.selectedId === record.id));
             element.style.setProperty("--pin-tone", entity ? `var(--entity-${entity.type})`
@@ -208,7 +232,7 @@ export function MapCanvas(props: Props) {
           marker.on("dragend", () => {
             const { lat, lng } = marker.getLatLng();
             const next = { x: clamp(lng / width), y: clamp(-lat / height) };
-            marker.setLatLng(position);
+            marker.setLatLng(display);
             current.current.move(record, next);
           });
         }
