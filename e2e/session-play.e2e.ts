@@ -8,6 +8,7 @@ test("Table sends a generated encounter to combat and persists damage and turn",
   const campaign = await send<Campaign>("/campaigns", "POST", { name: "Combat test campaign" }, 201);
   await page.goto(`/table/generators/encounters?campaign=${campaign.id}`);
   await page.getByLabel("Number of enemies").fill("2");
+  await page.getByText("Advanced", { exact: true }).tap();
   await page.getByRole("checkbox", { name: "Allow creatures from any biome" }).check();
   await page.getByRole("button", { name: "Generate encounter" }).tap();
   const creature = page.getByRole("link", { name: /^(Goblin|Hobgoblin)$/ });

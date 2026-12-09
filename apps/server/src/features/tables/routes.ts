@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { MAX_ENTRIES, MAX_WEIGHT, RandomTable, TableContent, rollWeighted } from "@dmsp/generators";
+import { MAX_ENTRIES, MAX_WEIGHT, RandomTable, TableContent, rollTable, tableNameKey } from "@dmsp/generators";
 import { ROUTES, SyncFields, newSyncFields } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
@@ -50,6 +50,22 @@ export function tableRepository(db: Db) {
   return {
     tables,
     activeCampaign,
+    roll(table: RandomTable, campaignId: string | null, rootDraw?: (total: number) => number) {
+      let library: Map<string, RandomTable> | undefined;
+      return rollTable(table, name => {
+        if (!library) {
+          const candidates = tables.list(["deleted_at IS NULL", "(campaign_id IS NULL OR campaign_id = ?)"], [campaignId]);
+          library = new Map();
+          for (const candidate of candidates) {
+            const key = tableNameKey(candidate.name);
+            const previous = library.get(key);
+            if (!previous || (previous.campaignId === null && candidate.campaignId !== null)) library.set(key, candidate);
+          }
+          library.set(tableNameKey(table.name), table);
+        }
+        return library.get(tableNameKey(name));
+      }, total => randomInt(1, total + 1), rootDraw);
+    },
     forZone(campaignId: string, entityId: string) {
       return db.transaction(() => {
         activeCampaign(campaignId);
@@ -148,15 +164,10 @@ export const tableRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
       const { roll, version } = input(RollBody, request.body ?? {});
       const table = active(id, scope(request.params));
       checkVersion(version, table);
-      return {
-        tableId: id,
-        version: table.version,
-        ...rollWeighted(table.entries, totalWeight => {
-          if (roll === undefined) return randomInt(1, totalWeight + 1);
-          if (roll > totalWeight) invalid("Roll exceeds the total table weight");
-          return roll;
-        }),
-      };
+      return repo.roll(table, table.campaignId, roll === undefined ? undefined : totalWeight => {
+        if (roll > totalWeight) invalid("Roll exceeds the total table weight");
+        return roll;
+      });
     });
   }
 };

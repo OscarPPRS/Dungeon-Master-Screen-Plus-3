@@ -47,3 +47,6 @@
 .prompt-selected li { padding-block: calc(var(--gap) / 2); border-top: 1px solid var(--border); }
 .prompt-selected p { white-space: pre-wrap; color: var(--text-muted); }
 .prompt-actions { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.prompt-field :is(input, textarea, select) { min-height: var(--hit); }
+.prompt-page summary, .prompt-entries label { min-height: var(--hit); align-content: center; }
+.prompt-world-action { margin-block-end: var(--gap); width: fit-content; }
