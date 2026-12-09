@@ -10,7 +10,7 @@ import { campaignKey, entitiesPath, useRequest } from "../world/requests.js";
 import { CombatantCard, CombatHp, CombatInitiative, CombatPortrait } from "./CombatantCard.js";
 import { CreaturePicker } from "./CreaturePicker.js";
 import { addCombatant, applyHp, initiativeOrder, isDefeated, nextTurn, removeCombatant, rollInitiative, type Combatant, type Encounter } from "./model.js";
-import { CombatActions, CombatSheet, conditionLabel } from "./CombatActions.js";
+import { CombatActions, CombatSheet, conditionIcon, conditionLabel } from "./CombatActions.js";
 import { CombatSummary, formatLogTime } from "./CombatSummary.js";
 import "./combat.css";
 
@@ -42,7 +42,13 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
   const current = encounterId ? live.records[encounterId] : encounters[0];
 
   function select(id: string) {
-    setQuery({ campaign: campaignId, encounter: id }, { replace: true });
+    setQuery(previous => {
+      const next = new URLSearchParams(previous);
+      next.set("campaign", campaignId);
+      if (id) next.set("encounter", id);
+      else next.delete("encounter");
+      return next;
+    }, { replace: true });
   }
 
   return <>
@@ -72,9 +78,10 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
         <Button onClick={() => setRevision(value => value + 1)}>{t("combat.reload")}</Button>
       </div>
     </details>
-    {live.pending > 0 && <Badge tone="warning">{t("sync.pending").replace("{count}", String(live.pending))}</Badge>}
+    {live.pending > 0 && <Badge tone="warning">{t(live.pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(live.pending))}</Badge>}
     {live.status === "saving" && <span role="status">{t("combat.saving")}</span>}
     {live.status === "error" && <p role="alert">{t("sync.localError")}</p>}
+    {!current && result?.error && live.status !== "error" && <p role="status">{t("combat.failed")}</p>}
     {!current && !result && <p role="status">{t("combat.loading")}</p>}
     {current && <EncounterPanel key={current.id} encounter={current}
       latest={() => live.current.current[current.id] ?? current} persist={live.update} />}
@@ -126,7 +133,7 @@ function EncounterPanel({ encounter, latest, persist }: {
     if (!snapshot) return;
     const before = latest();
     setUndoCount(undo.current.length);
-    void persist({ ...snapshot, log: [...(before.log ?? []), { at: new Date().toISOString(), text: t("combat.restored") }] })
+    void persist({ ...snapshot, log: [...(before.log ?? []), { id: freshRecord().id, at: new Date().toISOString(), text: t("combat.restored") }] })
       .catch(() => {});
     setAnnouncement(t("combat.restored"));
   }
@@ -141,7 +148,7 @@ function EncounterPanel({ encounter, latest, persist }: {
     if (lastToast.current) toast.dismiss(lastToast.current);
     lastToast.current = toast.show(message, { duration: 6000, action: { label: t("combat.undo"), onClick: restore } });
     try {
-      await persist({ ...next, log: [...(before.log ?? []), { at: new Date().toISOString(), text: message.slice(0, 2000) }] });
+      await persist({ ...next, log: [...(before.log ?? []), { id: freshRecord().id, at: new Date().toISOString(), text: message.slice(0, 2000) }] });
       return true;
     } catch { return false; }
   }
@@ -355,7 +362,7 @@ function EncounterPanel({ encounter, latest, persist }: {
                   {row.kind === "pc" && row.hp === 0 && row.maxHp > 0 && !isDefeated(row) &&
                     <small>{t((row.deathSaves?.successes ?? 0) === 3 ? "combat.stable" : "combat.dying")}</small>}
                   {row.conditions.map(effect => <span className="combat-condition-marker" key={effect.id}>
-                    <Icon name="warning" />{conditionLabel(effect)}
+                    <Icon name={conditionIcon(effect)} />{conditionLabel(effect)}
                   </span>)}
                 </span>
                 {row.kind !== "lair" && <CombatHp row={row} />}

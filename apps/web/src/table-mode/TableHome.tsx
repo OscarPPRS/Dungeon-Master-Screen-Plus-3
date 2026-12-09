@@ -30,11 +30,11 @@ function ResumeCards({ campaignId }: { campaignId: string }) {
   const session = newest((notes?.data ?? offline).filter(row => row.status === "ready"));
   if (!combat && !session) return null;
   return <CardGrid>
-    {combat && <Card><Link to={"/table/combat?" + new URLSearchParams({ campaign: campaignId, encounter: combat.id })}>
+    {combat && <Card interactive icon="combat" title={<Link className="ui-card-link" to={"/table/combat?" + new URLSearchParams({ campaign: campaignId, encounter: combat.id })}>
       {t("table.resumeCombat").replace("{name}", combat.name).replace("{round}", String(combat.round))}
-    </Link></Card>}
-    {session && <Card><Link to={"/table/notes?" + new URLSearchParams({ campaign: campaignId, session: session.id })}>
+    </Link>} />}
+    {session && <Card interactive icon="sessions" title={<Link className="ui-card-link" to={"/table/notes?" + new URLSearchParams({ campaign: campaignId, session: session.id })}>
       {t("table.tonightSession").replace("{name}", session.name)}
-    </Link></Card>}
+    </Link>} />}
   </CardGrid>;
 }

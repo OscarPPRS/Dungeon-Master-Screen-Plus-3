@@ -683,4 +683,7 @@ export const es: Partial<Record<MessageKey, string>> = {
   "table.resumeCombat": "Reanudar combate: {name} · Asalto {round}",
   "table.tonightSession": "Sesión de hoy: {name}",
   "combat.logToSession": "Anotar en la sesión",
+  "session.create": "Crear sesión",
+  "combat.editStats": "Editar PG y CA",
+  "sync.pendingOne": "1 cambio pendiente de sincronizar",
 };

@@ -486,6 +486,9 @@ const en = {
   "table.resumeCombat": "Resume combat: {name} · Round {round}",
   "table.tonightSession": "Tonight’s session: {name}",
   "combat.logToSession": "Log to session",
+  "session.create": "Create session",
+  "combat.editStats": "Edit HP and AC",
+  "sync.pendingOne": "1 change waiting to sync",
 } as const;
 
 export type MessageKey = keyof typeof en;

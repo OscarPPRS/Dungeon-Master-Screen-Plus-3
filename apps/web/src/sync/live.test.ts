@@ -1,7 +1,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { expect, it, vi } from "vitest";
 import { ApiRequestError, api } from "../core/api.js";
-import { openLiveStore } from "./live.js";
+import { journalLiveEdit, openLiveStore } from "./live.js";
 
 const campaignId = "8a924343-85c6-437a-83e4-704e1eff8f85";
 const record = {
@@ -62,4 +62,24 @@ it("keeps the newer server snapshot when a version conflict resolves against an 
   expect((await store.read()).records[key]?.record).toEqual(remote);
   expect(request).toHaveBeenCalledTimes(2);
   store.close();
+});
+
+it("recovers a journaled edit after a page exits before its IndexedDB write", async () => {
+  const values: Record<string, string> = {};
+  const memoryStorage = Object.assign(values, {
+    getItem: (key: string) => values[key] ?? null,
+    setItem: (key: string, value: string) => { values[key] = value; },
+    removeItem: (key: string) => { delete values[key]; },
+  });
+  vi.stubGlobal("localStorage", memoryStorage);
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  try {
+    journalLiveEdit("combats", record, false);
+    const store = await openLiveStore(campaignId);
+    expect((await store.read()).live?.[key]?.record).toEqual(record);
+    expect(memoryStorage.getItem(`dmsp.live-journal.${campaignId}.combats.${record.id}`)).toBeNull();
+    store.close();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

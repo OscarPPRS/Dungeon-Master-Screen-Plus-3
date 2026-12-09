@@ -13,8 +13,9 @@
 
 .offline-table-controls summary {
   cursor: pointer;
-  min-height: var(--touch);
-  padding: var(--gap);
+  min-height: var(--hit);
+  align-content: center;
+  padding-inline: var(--gap);
 }
 
 .offline-table-controls summary span {

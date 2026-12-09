@@ -10,7 +10,7 @@ The worker caches production HTML, icons, manifest and generated static assets b
 
 ## T1 integration
 
-The Table layout connects the provider in `campaign-data.ts`. Preparing a selection downloads the campaign snapshot to IndexedDB. Combat and session play read cached records after losing the server. Prepare each campaign while connected. Live edits are stored together with the existing campaign snapshot and queued by record. Open Combat, Session, or Table Home after reconnecting to retry pending writes. Entity sheets can open campaign entries downloaded with the snapshot. Full reference entries and campaign media still need the server.
+The Table layout connects the provider in `campaign-data.ts`. Preparing a selection downloads the campaign snapshot to IndexedDB. Combat and session play read cached records after losing the server. Prepare each campaign while connected. Live edits are stored together with the existing campaign snapshot and queued by record. Keep a Table screen open while reconnecting to retry pending writes. A temporary local journal bridges the IndexedDB commit if the page closes immediately after an edit. Entity sheets can open campaign entries downloaded with the snapshot. Full reference entries and campaign media still need the server.
 
 Wrap the Table layout in `TableDataPreparationContext.Provider` with an implementation from T1. The UI derives the scope from the current `campaign` query parameter or existing selected campaign, and the explicit `session` parameter in Notes when present.
 

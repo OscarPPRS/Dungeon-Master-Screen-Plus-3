@@ -75,15 +75,23 @@ export function TableSession({ session }: { session: Session }) {
     }).catch(() => {});
   }
 
+  const discoveryOccurrences = new Map<number, number>();
   const discoveries = step === "discoveries" ? current.prep.discoveries.split("\n")
-    .map((text, index) => ({ text: text.trim().replace(/^[-*+]\s+(?:\[[ xX]\]\s*)?/, ""), id: "discovery-" + index }))
-    .filter(item => item.text) : [];
+    .map(line => line.trim().replace(/^[-*+]\s+(?:\[[ xX]\]\s*)?/, ""))
+    .filter(Boolean)
+    .map(text => {
+      let hash = 2166136261;
+      for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
+      const occurrence = (discoveryOccurrences.get(hash) ?? 0) + 1;
+      discoveryOccurrences.set(hash, occurrence);
+      return { text, id: "discovery-" + (hash >>> 0).toString(16) + "-" + occurrence };
+    }) : [];
 
   return <article className="world-stack session-live" onClickCapture={showEntity}>
     <header className="world-heading">
       <h2>{current.name}</h2>
       <Badge>{t(`sessions.${current.status}`)}</Badge>
-      {!!live.pending && <Badge tone="warning">{t("sync.pending").replace("{count}", String(live.pending))}</Badge>}
+      {!!live.pending && <Badge tone="warning">{t(live.pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(live.pending))}</Badge>}
     </header>
     {live.status === "saving" && <span role="status">{t("combat.saving")}</span>}
     {live.status === "error" && <p role="alert">{t("sync.localError")}</p>}

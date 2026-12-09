@@ -37,7 +37,8 @@ export function CombatantCard({ row, active, editable, update, remove }: {
   update: (change: (row: Combatant) => Combatant) => Promise<boolean>; remove: () => void;
 }) {
   const [showReference, setShowReference] = useState(false);
-  return <Card className="combat-card" aria-label={row.name}>
+  const [stats, setStats] = useState(false);
+  return <Card as="section" className="combat-card" aria-label={row.name}>
     <header className="combat-profile">
       <CombatPortrait row={row} />
       <div>
@@ -103,6 +104,23 @@ export function CombatantCard({ row, active, editable, update, remove }: {
         <summary>{t("combat.editCombatant")}</summary>
         {row.kind !== "lair" && <CombatInitiative row={row} update={updated =>
           update(current => ({ ...current, initiative: updated.initiative }))} />}
+        {row.kind !== "lair" && <Button onClick={() => setStats(true)}>{t("combat.editStats")}</Button>}
+        {stats && <CombatSheet title={t("combat.editStats")} close={() => setStats(false)}>
+          <form className="combat-row" onSubmit={event => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            const maxHp = Number(fields.get("maxHp"));
+            const ac = fields.get("ac");
+            void update(current => ({
+              ...current, maxHp, ac: ac === "" ? undefined : Number(ac), hp: current.maxHp ? Math.min(current.hp, maxHp) : maxHp,
+            }));
+            setStats(false);
+          }}>
+            <label>{t("combat.maxHp")}<input type="number" name="maxHp" min={0} max={999999} required defaultValue={row.maxHp} /></label>
+            <label>{t("combat.ac")}<input type="number" name="ac" min={0} max={999999} defaultValue={row.ac} /></label>
+            <Button type="submit" variant="primary">{t("combat.setHp")}</Button>
+          </form>
+        </CombatSheet>}
         <Button variant="danger" onClick={remove}>{t("combat.removeCombatant")}</Button>
       </details>}
     </div>

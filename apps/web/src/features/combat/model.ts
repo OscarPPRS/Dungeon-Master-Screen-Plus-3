@@ -37,7 +37,7 @@ export interface Encounter extends SyncFields {
   activeId: string | null;
   acted: string[];
   finished: boolean;
-  log?: { at: string; text: string }[];
+  log?: { id?: string; at: string; text: string }[];
 }
 
 // Equal initiatives keep roster insertion order, including across reloads.

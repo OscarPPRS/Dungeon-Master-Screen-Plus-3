@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../../core/i18n.js";
-import { Button, Chip, IconButton } from "../../core/ui/index.js";
+import { Button, Chip, IconButton, type IconName } from "../../core/ui/index.js";
 import { freshRecord } from "../map/requests.js";
 import type { Combatant, Condition, Encounter } from "./model.js";
 
 const conditions = ["prone", "frightened", "grappled", "restrained", "poisoned", "stunned", "incapacitated",
   "paralyzed", "petrified", "blinded", "deafened", "charmed", "invisible", "unconscious", "exhaustion"] as const;
 type Kind = typeof conditions[number];
+const conditionIcons: Record<Kind, IconName> = {
+  prone: "chevron-down", frightened: "warning", grappled: "lock", restrained: "lock", poisoned: "skull",
+  stunned: "error", incapacitated: "error", paralyzed: "lock", petrified: "mountain", blinded: "eye-off",
+  deafened: "warning", charmed: "gem", invisible: "eye-off", unconscious: "moon", exhaustion: "chevron-down",
+};
+
+export function conditionIcon(effect: Condition) {
+  const kind = conditions.find(key => key === effect.kind);
+  return kind ? conditionIcons[kind] : "warning";
+}
 type RowChange = (row: Combatant, encounter: Encounter) => Combatant;
 
 export function conditionLabel(effect: Condition) {
@@ -36,7 +46,7 @@ export function NumberPad({ value, setValue, signed = false, max = 999999 }: {
         <Button key={key} aria-label={key === "⌫" ? t("combat.backspace") : key === "C" ? t("combat.clear") : key}
           onClick={() => {
             const next = key === "C" ? "" : key === "⌫" ? value.slice(0, -1) :
-              key === "⌫" ? String(-Number(value)) : replace ? key : value + key;
+              key === "±" ? String(-Number(value)) : replace ? key : value + key;
             if (Math.abs(Number(next)) <= max) setValue(next);
             setReplace(false);
           }}>{key}</Button>)}
@@ -103,7 +113,7 @@ export function CombatActions({ selected, targetCount, amount, setAmount, half, 
           <Chip key={key} selected={duration === key} onClick={() => setDuration(key)}>{t(`combat.duration.${key}`)}</Chip>)}
       </div>
       <div className="combat-condition-grid">
-        {conditions.map(kind => <Chip key={kind} icon="warning"
+        {conditions.map(kind => <Chip key={kind} icon={conditionIcons[kind]}
           selected={!targetCount && selected.conditions.some(effect => effect.kind === kind)}
           onClick={() => update((row, state) => toggleCondition(row, state, kind))}>{t(`combat.condition.${kind}`)}</Chip>)}
         <Chip icon="flame" selected={!targetCount && !!selected.concentration} onClick={() => update(row => ({

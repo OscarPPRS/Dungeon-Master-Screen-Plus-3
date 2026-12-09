@@ -23,6 +23,7 @@ export function sessionQuery(campaignId: string, sessionId: string) {
 
 function SessionsPage({ table }: { table: boolean }) {
   const [query, setQuery] = useSearchParams();
+  const [creating, setCreating] = useState(false);
   const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
   const saved = useSavedCampaign(table ? campaignId : null);
   const cachedCampaign = campaignId ? activeRecord(saved, "campaigns", campaignId) as Campaign | undefined : undefined;
@@ -31,7 +32,9 @@ function SessionsPage({ table }: { table: boolean }) {
   const campaigns = sortedByName(result?.data ?? []);
   const selected = campaigns.find(campaign => campaign.id === campaignId);
   return <section className="world-feature sessions">
-    <PageHeader title={t("nav.sessions")} />
+    <PageHeader title={t("nav.sessions")} actions={!table && selected && !creating
+      ? <Button icon="plus" onClick={() => setCreating(true)}>{t("session.create")}</Button>
+      : undefined} />
     <RequestStatus result={result} empty={!campaigns.length} />
     {!table && campaigns.length > 0 && <label className="world-field">{t("sessions.campaign")}
       <select value={selected?.id ?? ""} onChange={event => {
@@ -45,11 +48,13 @@ function SessionsPage({ table }: { table: boolean }) {
       </select>
     </label>}
     {selected && <CampaignSessions key={selected.id} campaignId={selected.id} table={table}
-      saved={cachedCampaign ? saved : undefined} />}
+      saved={cachedCampaign ? saved : undefined} creating={creating} closeCreate={() => setCreating(false)} />}
   </section>;
 }
 
-function CampaignSessions({ campaignId, table, saved }: { campaignId: string; table: boolean; saved?: CampaignSyncState | undefined }) {
+function CampaignSessions({ campaignId, table, saved, creating, closeCreate }: {
+  campaignId: string; table: boolean; saved?: CampaignSyncState; creating: boolean; closeCreate: () => void;
+}) {
   const [query, setQuery] = useSearchParams();
   const [revision, setRevision] = useState(0);
   const [name, setName] = useState("");
@@ -84,13 +89,14 @@ function CampaignSessions({ campaignId, table, saved }: { campaignId: string; ta
           {sessions.map(row => <option key={row.id} value={row.id}>{row.name} · {t(`sessions.${row.status}`)}</option>)}
         </select>
       </label>}
-      {!table && !currentId && <form className="world-row" onSubmit={event => {
+      {!table && (!currentId || creating) && <form className="world-row" onSubmit={event => {
         event.preventDefault();
         if (!name.trim()) return;
         void creation.run(async () => {
           const saved = await save<Session>(path, { id: freshRecord().id, name });
           if (!mounted.current) return;
           setName("");
+          closeCreate();
           refresh();
           setQuery(sessionQuery(campaignId, saved.id));
         });
@@ -98,11 +104,12 @@ function CampaignSessions({ campaignId, table, saved }: { campaignId: string; ta
         <label className="world-field">{t("sessions.name")}
           <input required maxLength={120} value={name} disabled={creation.busy} onChange={event => setName(event.target.value)} />
         </label>
-        <button disabled={creation.busy}>{t("sessions.create")}</button>
+        <Button type="submit" disabled={creation.busy}>{t("sessions.create")}</Button>
+        {currentId && <Button onClick={closeCreate}>{t("ui.confirm.cancel")}</Button>}
       </form>}
       <MutationError error={creation.error} />
     </>}
-    {currentId && (!table || !online?.data || sessions.some(session => session.id === currentId)) &&
+    {currentId && !creating && (!table || !online?.data || sessions.some(session => session.id === currentId)) &&
       <SessionDetail key={currentId} path={path + "/" + encodeURIComponent(currentId)} table={table}
       cached={activeRecord(saved, "sessions", currentId) as Session | undefined}
       onSave={refresh} onRemove={() => { refresh(); setQuery({ campaign: campaignId }); }} />}
@@ -119,7 +126,7 @@ function SessionDetail({ path, table, cached, onSave, onRemove }: {
   if (!session) return <RequestStatus result={result} />;
   return table
     ? <TableSession session={session} />
-    : <SessionEditor session={session} path={path} onSave={onSave} onRemove={() => {
+    : <SessionEditor key={revision} session={session} path={path} onSave={onSave} onRemove={() => {
       if (mounted.current) onRemove();
       else onSave();
     }}

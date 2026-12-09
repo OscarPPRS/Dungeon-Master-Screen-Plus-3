@@ -11,6 +11,7 @@ import {
   type TableDataScope,
 } from "./data-preparation.js";
 import { installTableApp, useServerConnection, useTableShell } from "./shell-client.js";
+import { openLiveStore } from "../sync/live.js";
 import { campaignPreparation } from "./campaign-data.js";
 import "./offline.css";
 
@@ -95,6 +96,15 @@ function DataStatus({ scope, connected, provider }: {
 
 export function OfflineTableLayout() {
   const connection = useServerConnection();
+  const [query] = useSearchParams();
+  const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
+  useEffect(() => {
+    if (!campaignId || connection !== "online") return;
+    void openLiveStore(campaignId).then(async store => {
+      try { await store.flush(); }
+      finally { store.close(); }
+    }).catch(() => {});
+  }, [campaignId, connection]);
   const { shell, preparing, installed, canInstall, prepareShell, clearInstall } = useTableShell();
   const canPrepare = shell === "missing" || shell === "error" || shell === "ready";
   return <TableDataPreparationContext.Provider value={campaignPreparation}><div className="offline-table">

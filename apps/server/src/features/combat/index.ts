@@ -39,7 +39,7 @@ const Update = z.object({
   activeId: Id.nullable(),
   acted: z.array(Id).max(100),
   finished: z.boolean(),
-  log: z.array(z.object({ at: z.string().datetime(), text: z.string().max(2000) })).optional(),
+  log: z.array(z.object({ id: Id.optional(), at: z.string().datetime(), text: z.string().max(2000) })).optional(),
 }).refine(({ combatants, round, activeId, acted, finished }) => {
   const ids = new Set(combatants.map(row => row.id));
   if (!unique(acted) || acted.some(id => !ids.has(id) || id === activeId)) return false;
