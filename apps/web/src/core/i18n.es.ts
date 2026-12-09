@@ -635,7 +635,7 @@ export const es: Partial<Record<MessageKey, string>> = {
   "dice.dismiss": "Cerrar",
   "dice.fumble": "Pifia",
   "dice.critical": "¡Crítico!",
-  "dice.critDamage": "Daño cr?tico",
+  "dice.critDamage": "Daño crítico",
   "dice.addDamage": "+ Daño",
   "map.cluster": "{count} marcadores",
   "map.hasChild": "Tiene submapa",
