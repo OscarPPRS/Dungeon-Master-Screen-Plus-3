@@ -7,13 +7,25 @@ const Id = SyncFields.shape.id;
 const Version = SyncFields.shape.version;
 const Name = z.string().trim().min(1).max(120);
 const Points = z.number().int().min(0).max(999999);
-const Condition = z.object({ id: Id, name: Name, turns: Points.positive().nullable() });
+const Condition = z.object({ id: Id, name: Name, turns: Points.positive().nullable(), kind: z.string().max(40).optional(),
+  expiresOn: z.object({ combatantId: Id, at: z.enum(["start", "end"]), round: Points }).optional() });
 const Combatant = z.object({
   id: Id,
   name: Name,
   initiative: z.number().int().min(-999).max(999),
   hp: Points,
   maxHp: Points,
+  kind: z.enum(["pc", "monster", "lair"]).optional(),
+  order: z.number().int().optional(),
+  ac: Points.optional(),
+  dexMod: z.number().int().min(-20).max(20).optional(),
+  xp: Points.optional(),
+  tempHp: Points.optional(),
+  defeated: z.boolean().optional(),
+  deathSaves: z.object({ successes: Points.max(3), failures: Points.max(3) }).optional(),
+  legendary: z.object({ max: Points.max(20), used: Points.max(20) }).optional(),
+  reactionUsed: z.boolean().optional(),
+  concentration: z.object({ spell: Name, dc: Points.optional() }).optional(),
   ref: z.string().max(512).refine(ref => parseBookRef(ref)?.kind === "creature").optional(),
   conditions: z.array(Condition).max(30).default([]),
 }).refine(row => row.hp <= row.maxHp && unique(row.conditions.map(condition => condition.id)));
@@ -27,12 +39,13 @@ const Update = z.object({
   activeId: Id.nullable(),
   acted: z.array(Id).max(100),
   finished: z.boolean(),
+  log: z.array(z.object({ at: z.string().datetime(), text: z.string().max(2000) })).optional(),
 }).refine(({ combatants, round, activeId, acted, finished }) => {
   const ids = new Set(combatants.map(row => row.id));
   if (!unique(acted) || acted.some(id => !ids.has(id) || id === activeId)) return false;
   if (!round) return activeId === null && acted.length === 0;
   if (finished || ids.size === 0) return activeId === null && acted.length === 0;
-  return activeId !== null && ids.has(activeId);
+  return activeId === null ? acted.length === 0 : ids.has(activeId);
 });
 const Scope = z.object({ campaignId: Id });
 const Params = Scope.extend({ id: Id });

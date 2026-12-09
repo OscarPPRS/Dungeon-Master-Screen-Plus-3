@@ -3,12 +3,12 @@ import { ROUTES, type BookRecord } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 import { useRequest } from "../world/requests.js";
-import { referenceHp } from "./model.js";
+import { referenceHp, referenceStats } from "./model.js";
 
 type Result = Pick<BookRecord, "ref" | "source" | "name">;
 
 export function CreaturePicker({ select, disabled }: {
-  select: (creature: { name: string; ref: string; hp: number | undefined }) => void;
+  select: (creature: { name: string; ref: string; hp: number | undefined; stats: ReturnType<typeof referenceStats> }) => void;
   disabled: boolean;
 }) {
   const [query, setQuery] = useState("");
@@ -25,7 +25,7 @@ export function CreaturePicker({ select, disabled }: {
     setError("");
     try {
       const record = await api<BookRecord>(ROUTES.book + "/record?" + new URLSearchParams({ ref: creature.ref }));
-      select({ name: record.name, ref: record.ref, hp: referenceHp(record.raw) });
+      select({ name: record.name, ref: record.ref, hp: referenceHp(record.raw), stats: referenceStats(record.raw) });
     } catch (reason) {
       setError(t(reason instanceof ApiRequestError && reason.code === "book_data_missing"
         ? "reference.missing" : "reference.failed"));

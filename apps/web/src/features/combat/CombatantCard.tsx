@@ -1,121 +1,125 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../../core/i18n.js";
-import { freshRecord } from "../map/requests.js";
+import { Button, Card, Chip, Icon, entityIcon } from "../../core/ui/index.js";
 import { CombatReference } from "./CombatReference.js";
-import { adjustHp, type Combatant } from "./model.js";
+import { CombatSheet, NumberPad, conditionLabel } from "./CombatActions.js";
+import { isDefeated, type Combatant } from "./model.js";
 
 export function CombatPortrait({ row }: { row: Combatant }) {
-  const initials = row.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("");
-  return <span className="combat-portrait" aria-hidden="true">{initials}</span>;
+  return <span className="combat-portrait" aria-hidden="true">
+    <Icon name={entityIcon(row.kind === "pc" ? "pc" : "monster")} />
+  </span>;
 }
 
 export function CombatHp({ row }: { row: Combatant }) {
+  const priorHp = useRef(row.hp);
+  const trail = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const element = trail.current;
+    const damaged = row.hp < priorHp.current;
+    priorHp.current = row.hp;
+    if (!element || !damaged || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animation = element.animate([{ background: "var(--danger-solid)" }, { background: "var(--danger-bg)" }], 300);
+    return () => animation.cancel();
+  }, [row.hp]);
   const percentage = row.maxHp > 0 ? 100 * row.hp / row.maxHp : 0;
   return <span className="combat-hp">
-    <span>{t("combat.hp")} {row.hp} / {row.maxHp}</span>
-    <span className="combat-hp-track" aria-hidden="true">
+    <span>{t("combat.hp")} {row.hp} / {row.maxHp}{row.tempHp ? " +" + row.tempHp : ""}</span>
+    {row.ac !== undefined && <span>{t("combat.ac")} {row.ac}</span>}
+    <span ref={trail} className="combat-hp-track" aria-hidden="true">
       <span className={percentage <= 25 ? "combat-hp-low" : undefined} style={{ width: percentage + "%" }} />
     </span>
   </span>;
 }
 
-export function CombatantCard({ row, active, editable, running, update, remove }: {
-  row: Combatant;
-  active: boolean;
-  editable: boolean;
-  running: boolean;
-  update: (row: Combatant) => Promise<boolean>;
-  remove: () => void;
+export function CombatantCard({ row, active, editable, update, remove }: {
+  row: Combatant; active: boolean; editable: boolean; running: boolean;
+  update: (change: (row: Combatant) => Combatant) => Promise<boolean>; remove: () => void;
 }) {
-  const [amount, setAmount] = useState("1");
-  const [condition, setCondition] = useState("");
-  const [turns, setTurns] = useState("");
   const [showReference, setShowReference] = useState(false);
-
-  function changeHp(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    const delta = Number(amount) * (submitter?.getAttribute("value") === "heal" ? 1 : -1);
-    void update(adjustHp(row, delta));
-  }
-
-  async function addCondition(event: FormEvent) {
-    event.preventDefault();
-    if (!condition.trim()) return;
-    if (await update({
-      ...row,
-      conditions: [...row.conditions, {
-        id: freshRecord().id, name: condition.trim(), turns: turns ? Number(turns) : null,
-      }],
-    })) {
-      setCondition("");
-      setTurns("");
-    }
-  }
-
-  return <section className="combat-card" aria-labelledby="combat-inspector-title">
+  return <Card className="combat-card" aria-label={row.name}>
     <header className="combat-profile">
       <CombatPortrait row={row} />
       <div>
         <p className="combat-eyebrow">{t(active ? "combat.active" : "combat.selected")}</p>
-        <h2 id="combat-inspector-title">{row.name}</h2>
-        <CombatHp row={row} />
+        <h2>{row.name}</h2>
+        {row.kind !== "lair" && <CombatHp row={row} />}
       </div>
     </header>
     <div className="combat-card-body">
-      {row.hp === 0 && <p className="combat-warning">{t("combat.zeroHp")}</p>}
-      {editable && <form className="combat-row" onSubmit={changeHp}>
-        <label>{t("combat.amount")}
-          <input type="number" min={1} max={999999} required value={amount} onChange={event => setAmount(event.target.value)} />
+      {!!row.conditions.length && <div className="combat-row">
+        {row.conditions.map(effect => <Chip key={effect.id}
+          onRemove={editable ? () => void update(current => ({
+            ...current, conditions: current.conditions.filter(entry => entry.id !== effect.id),
+          })) : undefined}>{conditionLabel(effect)}</Chip>)}
+      </div>}
+      {editable && row.kind !== "lair" && <>
+        <Chip selected={row.reactionUsed ?? false} onClick={() =>
+          void update(current => ({ ...current, reactionUsed: !current.reactionUsed }))}>{t("combat.reactionUsed")}</Chip>
+        {row.kind === "pc" && row.maxHp > 0 && row.hp === 0 && !isDefeated(row) && <div>
+          <strong>{t("combat.deathSaves")}</strong>
+          {(["successes", "failures"] as const).map(key => <div className="combat-row" key={key}>
+            {t(`combat.death.${key}`)}
+            {[1, 2, 3].map(count => <Chip key={count} selected={(row.deathSaves?.[key] ?? 0) >= count}
+              onClick={() => void update(current => ({
+                ...current, deathSaves: { successes: 0, failures: 0, ...current.deathSaves,
+                  [key]: current.deathSaves?.[key] === count ? count - 1 : count },
+              }))}>{count}</Chip>)}
+          </div>)}
+        </div>}
+        {row.kind !== "pc" && <div className="combat-row">
+          {row.legendary ? <>
+            {t("combat.legendary")}
+            {Array.from({ length: row.legendary.max }, (_, index) => <Chip key={index} selected={row.legendary!.used > index}
+              onClick={() => void update(current => current.legendary ? { ...current, legendary: {
+                ...current.legendary, used: current.legendary.used === index + 1 ? index : index + 1,
+              } } : current)}>{index + 1}</Chip>)}
+          </> : <Button onClick={() => void update(current => ({ ...current, legendary: { max: 3, used: 0 } }))}>
+            {t("combat.legendary")}</Button>}
+        </div>}
+        <label>{t("combat.concentrationSpell")}
+          <input key={row.id} maxLength={120} defaultValue={row.concentration?.spell ?? ""}
+            onBlur={event => {
+              const spell = event.target.value.trim();
+              if (spell !== (row.concentration?.spell ?? "")) void update(current => ({
+                ...current, concentration: spell ? { ...current.concentration, spell } : undefined,
+              }));
+            }} />
         </label>
-        <button value="damage" disabled={row.hp === 0}>{t("combat.damage")}</button>
-        <button value="heal" disabled={row.hp === row.maxHp}>{t("combat.heal")}</button>
-      </form>}
-      {row.conditions.length > 0 && <ul className="combat-conditions" aria-label={t("combat.conditions")}>
-        {row.conditions.map(effect => <li className="combat-row" key={effect.id}>
-          <span>{effect.name}</span>
-          {effect.turns !== null && <small>{t("combat.turns")} {effect.turns}</small>}
-          {editable && <button type="button" aria-label={t("combat.remove") + " " + effect.name}
-            onClick={() => void update({ ...row, conditions: row.conditions.filter(entry => entry.id !== effect.id) })}>
-            {t("combat.remove")}
-          </button>}
-        </li>)}
-      </ul>}
-      {editable && <form className="combat-row" onSubmit={addCondition}>
-        <label>{t("combat.condition")}
-          <input value={condition} required maxLength={120} onChange={event => setCondition(event.target.value)} />
-        </label>
-        <label>{t("combat.duration")}
-          <input type="number" min={1} max={999999} value={turns} onChange={event => setTurns(event.target.value)} />
-        </label>
-        <button disabled={row.conditions.length >= 30}>{t("combat.addCondition")}</button>
-        <small className="combat-form-hint">{t("combat.durationHint")}</small>
-      </form>}
+        {row.concentration && <Chip>{row.concentration.spell}</Chip>}
+        {row.concentration?.dc && <div className="combat-row" role="status">
+          <strong>{t("combat.concentrationSave").replace("{dc}", String(row.concentration.dc))}</strong>
+          <Button onClick={() => void update(current => ({ ...current,
+            concentration: current.concentration ? { spell: current.concentration.spell } : undefined,
+          }))}>{t("combat.kept")}</Button>
+          <Button onClick={() => void update(current => ({ ...current, concentration: undefined }))}>{t("combat.lost")}</Button>
+        </div>}
+      </>}
       {row.ref && <details onToggle={event => setShowReference(event.currentTarget.open)}>
         <summary>{t("combat.referenceLink")}</summary>
         {showReference && <CombatReference refId={row.ref} />}
       </details>}
       {editable && <details>
         <summary>{t("combat.editCombatant")}</summary>
-        {running && <CombatInitiative row={row} update={update} />}
-        <button type="button" onClick={remove}>{t("combat.removeCombatant")}</button>
+        {row.kind !== "lair" && <CombatInitiative row={row} update={updated =>
+          update(current => ({ ...current, initiative: updated.initiative }))} />}
+        <Button variant="danger" onClick={remove}>{t("combat.removeCombatant")}</Button>
       </details>}
     </div>
-  </section>;
+  </Card>;
 }
 
-export function CombatInitiative({ row, update }: { row: Combatant; update: (row: Combatant) => Promise<boolean> }) {
-  const [draft, setDraft] = useState<{ value: string; initial: number }>();
-  const value = draft?.initial === row.initiative ? draft.value : String(row.initiative);
-  return <form className="combat-row combat-initiative-form" onSubmit={async event => {
-    event.preventDefault();
-    if (await update({ ...row, initiative: Number(value) })) setDraft(undefined);
-  }}>
-    <label>{t("combat.initiative")}
-      <input type="number" min={-999} max={999} required value={value}
-        aria-label={t("combat.initiative") + " · " + row.name}
-        onChange={event => setDraft({ value: event.target.value, initial: row.initiative })} />
-    </label>
-    <button disabled={value === "" || Number(value) === row.initiative}>{t("combat.saveInitiative")}</button>
-  </form>;
+export function CombatInitiative({ row, update, compact }: { row: Combatant; compact?: boolean; update: (row: Combatant) => Promise<boolean> }) {
+  const [draft, setDraft] = useState<string>();
+  const value = Number(draft);
+  return <>
+    <Button onClick={() => setDraft(String(row.initiative))}>{row.name} ? {t("combat.initiative")} {row.initiative}</Button>
+    {draft !== undefined && <CombatSheet title={row.name + " · " + t("combat.initiative")} close={() => setDraft(undefined)}>
+      <NumberPad value={draft} setValue={setDraft} max={999} signed />
+      <Button disabled={!draft || !Number.isInteger(value) || Math.abs(value) > 999} onClick={() => {
+        void update({ ...row, initiative: value });
+        setDraft(undefined);
+      }}>{t("combat.saveInitiative")}</Button>
+    </CombatSheet>}
+  </>;
 }

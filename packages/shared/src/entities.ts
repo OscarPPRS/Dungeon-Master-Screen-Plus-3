@@ -86,6 +86,8 @@ export const ThreatData = z.object({
 });
 
 export const PcData = z.object({
+  maxHp: z.number().int().min(0).max(999999).optional(),
+  ac: z.number().int().min(0).max(999999).optional(),
   player: z.string().default(""),
   race: z.string().default(""),
   className: z.string().default(""),
