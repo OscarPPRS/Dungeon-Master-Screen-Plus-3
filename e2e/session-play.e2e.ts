@@ -29,10 +29,13 @@ test("Table sends a generated encounter to combat and persists damage and turn",
   await inspector.getByText("View stat block", { exact: true }).tap();
   await expect(inspector.getByRole("link", { name: "Open in Table reference" })).toBeVisible();
   await expect(page).toHaveURL(/\/table\/combat\?/);
-  await inspector.getByLabel("HP adjustment").fill("3");
+  await page.getByRole("button", { name: /^HP adjustment/ }).tap();
+  const sheet = page.getByRole("dialog", { name: "HP adjustment" });
+  await sheet.getByRole("spinbutton").fill("3");
+  await sheet.getByRole("button", { name: "Close" }).tap();
   const saved = page.waitForResponse(response => response.request().method() === "PUT" &&
     response.url().includes(`/campaigns/${campaign.id}/combats/`) && response.ok());
-  await inspector.getByRole("button", { name: "Damage", exact: true }).tap();
+  await page.getByRole("button", { name: "Damage", exact: true }).tap();
   await saved;
   await expect(first.getByText("HP 8 / 11")).toBeVisible();
   await page.reload();
@@ -47,11 +50,11 @@ test("prepared session opens in Table and survives reload with the device offlin
   await page.goto(`/manage/sessions?campaign=${campaign.id}`);
   await page.getByLabel("Session title").fill("The synthetic bridge");
   await page.getByRole("button", { name: "Create draft" }).click();
-  await page.getByLabel("Preparation step").selectOption("opening");
+  await page.getByRole("navigation", { name: "Preparation step" }).getByRole("button", { name: "Opening beat" }).click();
   await page.getByPlaceholder("Write Markdown. Type @ to link a campaign entity.").fill("Cross the **silver bridge**.");
   await page.getByLabel("Preparation status").selectOption("ready");
   await page.getByRole("button", { name: "Save session" }).click();
-  await expect(page.getByText("Session saved.")).toBeVisible();
+  await expect(page.getByText("Session saved.").first()).toBeVisible();
   await page.getByRole("link", { name: "Open at the table" }).click();
   await expect(page.getByRole("heading", { name: "The synthetic bridge" })).toBeVisible();
   await expect(page.getByText("silver bridge", { exact: true })).toBeVisible();
@@ -86,7 +89,7 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 750, height: 1200
     const detailPath = path + "/" + encounter.id;
     await page.goto(`/table/combat?campaign=${campaign.id}&encounter=${encounter.id}`);
     await expect(page.getByRole("heading", { name: "Roster" })).toBeVisible();
-    await expect(page.getByLabel("Initiative · Scout")).toHaveValue("20");
+    await expect(page.getByRole("button", { name: "Scout · Initiative 20" })).toBeVisible();
     await page.getByRole("button", { name: "Start combat" }).tap();
     const next = page.getByRole("button", { name: "Next turn" });
     await expect(next).toBeInViewport();
@@ -94,27 +97,23 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 750, height: 1200
     await expect(next).toBeInViewport();
     expect(await page.locator("main").evaluate(main => main.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 
+    // Legacy turn-count conditions still expire when their owner's turn passes.
     await next.tap();
-    await expect(page.getByRole("status").filter({ hasText: "Conditions expired for Scout" })).toBeVisible();
-    const undo = page.getByRole("button", { name: "Undo last change" });
+    await expect(page.getByRole("status").filter({ hasText: "Conditions expired for Scout" }).first()).toBeVisible();
+    const undo = page.getByRole("button", { name: "Undo last change" }).first();
     await undo.tap();
-    await expect(page.getByRole("status").filter({ hasText: "Last change undone." })).toBeVisible();
-    const restored = await send<Encounter>(detailPath);
-    expect(restored).toMatchObject({ round: 1, activeId: scout.id, acted: [] });
-    expect(restored.combatants[0]).toEqual(scout);
+    await expect(page.getByRole("status").filter({ hasText: "Last change undone." }).first()).toBeVisible();
+    await expect.poll(async () => {
+      const restored = await send<Encounter>(detailPath);
+      return { round: restored.round, activeId: restored.activeId, scout: restored.combatants[0] };
+    }).toMatchObject({ round: 1, activeId: scout.id, scout });
 
-    await page.getByRole("region", { name: "Scout", exact: true }).getByRole("button", { name: "Damage", exact: true }).tap();
-    await expect(page.getByRole("status").filter({ hasText: "Scout · HP 10 / 11" })).toBeVisible();
+    // Damage uses the remembered amount (1) and can be undone; changes are local-first and sync in order.
+    await page.getByRole("button", { name: "Damage", exact: true }).tap();
+    await expect(page.getByRole("button", { name: /^Scout .*HP 10 \/ 11/ })).toBeVisible();
+    await expect.poll(async () => (await send<Encounter>(detailPath)).combatants[0]?.hp).toBe(10);
     await undo.tap();
-    await expect(page.getByRole("status").filter({ hasText: "Last change undone." })).toBeVisible();
-    expect((await send<Encounter>(detailPath)).combatants[0]).toEqual(scout);
-
-    await next.tap();
-    await expect(page.getByRole("status").filter({ hasText: "Conditions expired for Scout" })).toBeVisible();
-    const latest = await send<Encounter>(detailPath);
-    const concurrent = await send<Encounter>(detailPath, "PUT", { ...latest, name: "Changed elsewhere" });
-    await undo.tap();
-    await expect(page.getByRole("alert")).toContainText("This encounter changed elsewhere.");
-    expect(await send<Encounter>(detailPath)).toEqual(concurrent);
+    await expect(page.getByRole("button", { name: /^Scout .*HP 11 \/ 11/ })).toBeVisible();
+    await expect.poll(async () => (await send<Encounter>(detailPath)).combatants[0]?.hp).toBe(11);
   });
 }

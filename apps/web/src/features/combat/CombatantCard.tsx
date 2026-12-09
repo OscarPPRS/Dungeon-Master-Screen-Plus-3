@@ -131,7 +131,7 @@ export function CombatInitiative({ row, update, compact }: { row: Combatant; com
   const [draft, setDraft] = useState<string>();
   const value = Number(draft);
   return <>
-    <Button onClick={() => setDraft(String(row.initiative))}>{row.name} ? {t("combat.initiative")} {row.initiative}</Button>
+    <Button onClick={() => setDraft(String(row.initiative))}>{row.name} · {t("combat.initiative")} {row.initiative}</Button>
     {draft !== undefined && <CombatSheet title={row.name + " · " + t("combat.initiative")} close={() => setDraft(undefined)}>
       <NumberPad value={draft} setValue={setDraft} max={999} signed />
       <Button disabled={!draft || !Number.isInteger(value) || Math.abs(value) > 999} onClick={() => {
