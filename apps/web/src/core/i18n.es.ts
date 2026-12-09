@@ -891,4 +891,6 @@ export const es: Partial<Record<MessageKey, string>> = {
   "encounters.addGroup": "Añadir otro grupo",
   "encounters.deadlyWarning": "Mortal para este grupo: es probable que caigan personajes. Reduce el número o vuelve a tirar.",
   "generate.useZone": "Usar el perfil de la zona",
+  "encounters.kind.encounter": "Encuentro",
+  "encounters.kind.loot": "Botín",
 };

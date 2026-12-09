@@ -48,7 +48,7 @@ export function encounterCombat(
     const suffix = count > 1 ? " " + (index + 1) : "";
     return {
       id: newId(), name: name.slice(0, 120 - suffix.length) + suffix, initiative: 0,
-      hp, maxHp: hp, ref: creature.ref,
+      hp, maxHp: hp, ref: creature.ref, kind: "monster" as const,
     };
   });
   return { id, name, combatants };

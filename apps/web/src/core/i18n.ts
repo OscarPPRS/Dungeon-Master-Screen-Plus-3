@@ -693,6 +693,8 @@ const en = {
   "encounters.addGroup": "Add another group",
   "encounters.deadlyWarning": "Deadly for this party: expect PCs to drop. Reduce the count or re-roll.",
   "generate.useZone": "Use zone profile",
+  "encounters.kind.encounter": "Encounter",
+  "encounters.kind.loot": "Loot",
 } as const;
 
 export type MessageKey = keyof typeof en;

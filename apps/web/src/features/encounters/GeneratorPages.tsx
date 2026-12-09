@@ -29,8 +29,8 @@ export function GeneratorPages({ manage = false }: { manage?: boolean }) {
   ];
   return <>
     <PageHeader title={t("nav.generators")} />
-    <nav className="encounter-links" aria-label={t("nav.generators")}>
-      {links.map(({ suffix, label }) => <Link key={suffix} className="ui-button ui-secondary"
+    <nav className="encounter-links ui-segmented generator-tabs" aria-label={t("nav.generators")}>
+      {links.map(({ suffix, label }) => <Link key={suffix} className="ui-button ui-ghost"
         to={base + suffix + linkQuery} aria-current={tab === suffix ? "page" : undefined}>{label}</Link>)}
     </nav>
     {tab === "/encounters" ? <EncounterPage manage={manage} />
@@ -224,9 +224,9 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
     ], preview.levels) : undefined;
 
   return <>
-    <div className="encounter-links">
-      <Chip selected={kind === "encounter"} onClick={() => setKind("encounter")}>{t("encounters.encounterResult")}</Chip>
-      <Chip selected={kind === "loot"} onClick={() => setKind("loot")}>{t("encounters.lootResult")}</Chip>
+    <div className="ui-segmented" role="group" aria-label={t("encounters.title")}>
+      <Button variant="ghost" icon="combat" aria-pressed={kind === "encounter"} onClick={() => setKind("encounter")}>{t("encounters.kind.encounter")}</Button>
+      <Button variant="ghost" icon="gem" aria-pressed={kind === "loot"} onClick={() => setKind("loot")}>{t("encounters.kind.loot")}</Button>
     </div>
     <form onSubmit={event => {
       event.preventDefault();
@@ -259,13 +259,13 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
       <fieldset disabled={busy}>
         {kind === "encounter" ? <>
         {numberField("encounters.count", count, setCount, 1, 20)}
-        <details open><summary>{t("encounters.advanced")}</summary>
-        <label>{t("encounters.danger")}
-          <select value={danger} onChange={event => setDanger(Danger.safeParse(event.target.value).data ?? "")}>
-            <option value="">{t("encounters.inherit")}</option>
-            {Danger.options.map(value => <option value={value} key={value}>{t(`world.option.${value}`)}</option>)}
-          </select>
-        </label>
+        <details className="encounter-advanced"><summary>{t("encounters.advanced")}</summary>
+        <div className="encounter-chips" role="group" aria-label={t("encounters.danger")}>
+          <span>{t("encounters.danger")}</span>
+          <Chip selected={!danger} onClick={() => setDanger("")}>{t("encounters.inherit")}</Chip>
+          {Danger.options.map(value => <Chip key={value} selected={danger === value}
+            onClick={() => setDanger(value)}>{t(`world.option.${value}`)}</Chip>)}
+        </div>
         <label><input type="checkbox" checked={anyBiome} onChange={event => setAnyBiome(event.target.checked)} />{t("encounters.anyBiome")}</label>
         </details>
         </> : <label><input type="checkbox" checked={includeItem} onChange={event => setIncludeItem(event.target.checked)} />{t("encounters.includeItem")}</label>}
