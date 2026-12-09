@@ -63,7 +63,7 @@ export function CombatSummary({ encounter }: { encounter: Encounter }) {
 
   return <Card>
     <h2>{t("combat.summary")}</h2>
-    <ul>{defeated.map(row => <li key={row.id}>{row.name} ? {row.xp ?? 0} {t("combat.xp")}</li>)}</ul>
+    <ul>{defeated.map(row => <li key={row.id}>{row.name} · {row.xp ?? 0} {t("combat.xp")}</li>)}</ul>
     <p>{totals}</p>
     {!!sessions.length && <div className="combat-row">
       <label>{t("sessions.pickSession")}

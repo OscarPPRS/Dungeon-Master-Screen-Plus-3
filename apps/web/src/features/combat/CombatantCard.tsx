@@ -6,28 +6,29 @@ import { CombatSheet, NumberPad, conditionLabel } from "./CombatActions.js";
 import { isDefeated, type Combatant } from "./model.js";
 
 export function CombatPortrait({ row }: { row: Combatant }) {
-  return <span className="combat-portrait" aria-hidden="true">
+  return <span className="combat-portrait" data-kind={row.kind ?? "monster"} aria-hidden="true">
     <Icon name={entityIcon(row.kind === "pc" ? "pc" : "monster")} />
   </span>;
 }
 
 export function CombatHp({ row }: { row: Combatant }) {
   const priorHp = useRef(row.hp);
-  const trail = useRef<HTMLSpanElement>(null);
+  const flash = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const element = trail.current;
+    const element = flash.current;
     const damaged = row.hp < priorHp.current;
     priorHp.current = row.hp;
     if (!element || !damaged || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const animation = element.animate([{ background: "var(--danger-solid)" }, { background: "var(--danger-bg)" }], 300);
+    const animation = element.animate([{ opacity: 1 }, { opacity: 0 }], 300);
     return () => animation.cancel();
   }, [row.hp]);
   const percentage = row.maxHp > 0 ? 100 * row.hp / row.maxHp : 0;
   return <span className="combat-hp">
-    <span>{t("combat.hp")} {row.hp} / {row.maxHp}{row.tempHp ? " +" + row.tempHp : ""}</span>
-    {row.ac !== undefined && <span>{t("combat.ac")} {row.ac}</span>}
-    <span ref={trail} className="combat-hp-track" aria-hidden="true">
+    <span className="combat-hp-value">{t("combat.hp")} {row.hp} / {row.maxHp}{row.tempHp ? " +" + row.tempHp : ""}</span>
+    {row.ac !== undefined && <span className="combat-ac">{t("combat.ac")} {row.ac}</span>}
+    <span className="combat-hp-track" aria-hidden="true">
       <span className={percentage <= 25 ? "combat-hp-low" : undefined} style={{ width: percentage + "%" }} />
+      <span ref={flash} className="combat-hp-flash" />
     </span>
   </span>;
 }
@@ -130,11 +131,14 @@ export function CombatantCard({ row, active, editable, update, remove }: {
 export function CombatInitiative({ row, update, compact }: { row: Combatant; compact?: boolean; update: (row: Combatant) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string>();
   const value = Number(draft);
+  const label = row.name + " · " + t("combat.initiative") + " " + row.initiative;
   return <>
-    <Button onClick={() => setDraft(String(row.initiative))}>{row.name} · {t("combat.initiative")} {row.initiative}</Button>
+    {compact
+      ? <button type="button" className="combat-score" aria-label={label} onClick={() => setDraft(String(row.initiative))}>{row.initiative}</button>
+      : <Button onClick={() => setDraft(String(row.initiative))}>{label}</Button>}
     {draft !== undefined && <CombatSheet title={row.name + " · " + t("combat.initiative")} close={() => setDraft(undefined)}>
-      <NumberPad value={draft} setValue={setDraft} max={999} signed />
-      <Button disabled={!draft || !Number.isInteger(value) || Math.abs(value) > 999} onClick={() => {
+      <NumberPad value={draft} setValue={setDraft} max={999} signed label={row.name + " · " + t("combat.initiative")} />
+      <Button variant="primary" disabled={!draft || !Number.isInteger(value) || Math.abs(value) > 999} onClick={() => {
         void update({ ...row, initiative: value });
         setDraft(undefined);
       }}>{t("combat.saveInitiative")}</Button>

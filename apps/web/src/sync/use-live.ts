@@ -102,3 +102,18 @@ export function useLiveRecords<T extends LiveRecord>(campaignId: string, table: 
 
   return { records, current, pending, status, update };
 }
+
+/**
+ * Pending count for display. Online, each edit is queued for a few milliseconds before it is sent; only show the
+ * badge when the device is offline or a change has stayed queued for `delay` ms, so it never flickers.
+ */
+export function useSettledPending(pending: number, status: "idle" | "saving" | "offline" | "error", delay = 1500) {
+  const [settled, setSettled] = useState(0);
+  useEffect(() => {
+    if (!pending) { setSettled(0); return; }
+    if (status === "offline" || status === "error") { setSettled(pending); return; }
+    const timer = window.setTimeout(() => setSettled(pending), delay);
+    return () => window.clearTimeout(timer);
+  }, [pending, status, delay]);
+  return Math.min(settled, pending);
+}

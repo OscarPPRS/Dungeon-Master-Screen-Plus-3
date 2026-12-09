@@ -787,4 +787,12 @@ export const es: Partial<Record<MessageKey, string>> = {
   "world.tree": "Árbol",
   "world.stockDc": "CD",
   "world.connections": "Vínculos",
+  // UI-F3b · combat and sessions at the table
+  "combat.menu": "Acciones del encuentro",
+  "combat.actions": "Daño, curación y estados",
+  "combat.durationLabel": "Duración",
+  "combat.nextPc": "Siguiente",
+  "combat.done": "Hecho",
+  "combat.added": "Añadido: {name}",
+  "combat.removed": "Quitado: {name}",
 };

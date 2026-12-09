@@ -119,6 +119,32 @@ export function adjustHp(row: Combatant, delta: number): Combatant {
   };
 }
 
+export type ConditionDuration = "round" | "source" | "manual";
+
+/**
+ * "round": until the start of the source's next turn. "source": until the end of the source's next turn.
+ * The source is the creature whose turn it is (or the target itself before combat starts).
+ */
+export function addCondition(row: Combatant, encounter: Pick<Encounter, "activeId" | "round">, condition: Condition,
+  duration: ConditionDuration): Combatant {
+  if (row.conditions.length >= 30) return row;
+  const source = encounter.activeId ?? row.id;
+  const at = duration === "source" ? "end" as const : "start" as const;
+  const round = encounter.round === 0 ? (at === "start" ? 2 : 1) : encounter.round + 1;
+  const expiresOn = duration === "manual" ? undefined : { combatantId: source, at, round };
+  return { ...row, conditions: [...row.conditions, { ...condition, ...(expiresOn && { expiresOn }) }] };
+}
+
+export function setHp(row: Combatant, points: number): Combatant {
+  const hp = Math.max(0, Math.min(row.maxHp, points));
+  return {
+    ...row, hp,
+    ...(hp === 0 && { concentration: undefined }),
+    ...(row.kind !== "pc" && row.kind !== "lair" && { defeated: hp === 0 }),
+    ...(hp > 0 && { defeated: false, deathSaves: { successes: 0, failures: 0 } }),
+  };
+}
+
 export function concentrationDc(damage: number) {
   return Math.max(10, Math.floor(damage / 2));
 }
