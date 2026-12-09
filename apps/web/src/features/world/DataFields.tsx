@@ -190,7 +190,7 @@ function EditableRows({ rows, fields, defaults, campaignId, cultures, onChange }
           }} />
         </div>;
       }} />
-    <button type="button" onClick={add}>{t("world.addRow")}</button>
+    <Button onClick={add}>{t("world.addRow")}</Button>
   </div>;
 }
 

@@ -1,6 +1,6 @@
 ﻿import { useState } from "react";
 import { ROUTES, type Page } from "@dmsp/shared";
-import { Icon } from "../../core/ui/index.js";
+import { Icon, Button } from "../../core/ui/index.js";
 import { getLanguage, t } from "../../core/i18n.js";
 import { RequestStatus } from "../world/controls.js";
 import { useRequest } from "../world/requests.js";
@@ -43,7 +43,7 @@ function HistoryPage({ path, cursor }: { path: string; cursor?: string }) {
       </li>)}
     </ul> : <p>{t("clock.noHistory")}</p>)}
     {page?.nextCursor && (older ? <HistoryPage path={path} cursor={page.nextCursor} />
-      : <button type="button" onClick={() => setOlder(true)}>{t("clock.more")}</button>)}
+      : <Button onClick={() => setOlder(true)}>{t("clock.more")}</Button>)}
   </>;
 }
 

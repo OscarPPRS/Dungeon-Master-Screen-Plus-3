@@ -66,24 +66,24 @@ function CalendarForms({ calendar, busy, submit }: {
     {calendar.months ? <>
       <form className="world-row" onSubmit={submitForm(() => submit({ action: "advance", days }))}>
         <NumberField label={t("clock.days")} value={days} change={setDays} max={1000000} />
-        <button disabled={busy}>{t("clock.advance")}</button>
+        <Button type="submit" variant="primary" disabled={busy}>{t("clock.advance")}</Button>
       </form>
       <form className="world-row" onSubmit={submitForm(() => submit({ action: "set_date", date }))}>
         <DateFields months={calendar.months} date={date} change={setDate} />
-        <button disabled={busy}>{t("clock.setDate")}</button>
+        <Button type="submit" variant="primary" disabled={busy}>{t("clock.setDate")}</Button>
       </form>
     </> : <form className="world-row" onSubmit={submitForm(() => submit({ action: "free_date", date: freeDate }))}>
       <Label label={t("clock.freeDate")}><input maxLength={240} value={freeDate}
         onChange={event => setFreeDate(event.target.value)} /></Label>
-      <button disabled={busy}>{t("clock.setDate")}</button>
+      <Button type="submit" variant="primary" disabled={busy}>{t("clock.setDate")}</Button>
     </form>}
     <div className="world-row">
-      <button type="button" disabled={busy} onClick={() => setConfigure(true)}>
+      <Button disabled={busy} onClick={() => setConfigure(true)}>
         {t(calendar.months ? "clock.editCalendar" : "clock.useCalendar")}
-      </button>
-      {calendar.months && <button type="button" disabled={busy} onClick={async () => {
+      </Button>
+      {calendar.months && <Button disabled={busy} onClick={async () => {
         if (await confirm({ title: t("clock.switchFree"), tone: "danger" })) submit({ action: "free_date", date: calendar.currentDate ?? "" });
-      }}>{t("clock.useFree")}</button>}
+      }}>{t("clock.useFree")}</Button>}
     </div>
   </>;
 }
@@ -111,20 +111,20 @@ function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar 
       <Label label={t("clock.monthName")}><input required maxLength={80} value={month.name}
         onChange={event => editMonth(index, { name: event.target.value })} /></Label>
       <NumberField label={t("clock.monthDays")} max={1000} value={month.days} change={days => editMonth(index, { days })} />
-      <button type="button" disabled={busy || months.length === 1} onClick={() => {
+      <Button disabled={busy || months.length === 1} onClick={() => {
         const next = months.filter((_, position) => position !== index);
         const selected = Math.min(next.length, date.month - Number(index + 1 < date.month));
         setMonths(next);
         setDate({ ...date, month: selected, day: Math.min(date.day, next[selected - 1]!.days || 1) });
-      }}>{t("world.remove")}</button>
+      }}>{t("world.remove")}</Button>
     </div>} />
-    <button type="button" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30, key: crypto.randomUUID() }])}>
+    <Button icon="plus" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30, key: crypto.randomUUID() }])}>
       {t("clock.addMonth")}
-    </button>
+    </Button>
     <div className="world-row">
       <DateFields months={months} date={date} change={setDate} />
-      <button disabled={busy}>{t("world.save")}</button>
-      <button type="button" disabled={busy} onClick={cancel}>{t("world.cancel")}</button>
+      <Button type="submit" variant="primary" disabled={busy}>{t("world.save")}</Button>
+      <Button disabled={busy} onClick={cancel}>{t("world.cancel")}</Button>
     </div>
   </form>;
 }

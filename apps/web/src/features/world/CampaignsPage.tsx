@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES, newSyncFields, type Campaign } from "@dmsp/shared";
-import { Badge, Button, Card, CardGrid, PageHeader, useConfirm } from "../../core/ui/index.js";
+import { Badge, Button, Card, Icon, CardGrid, PageHeader, useConfirm } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { Field, MutationError, RequestStatus, useMutation } from "./controls.js";
 import { entitiesPath, sortedByName, campaignKey, campaignsChanged, remove, save, useRequest, worldUrl } from "./requests.js";
@@ -79,7 +79,7 @@ function CampaignRow({ campaign, select, refresh, active }: {
   const path = ROUTES.campaigns + "/" + campaign.id;
   const overview = useRequest<{ count: number }>(entitiesPath(campaign.id) + "/overview");
   const calendar = useRequest<{ currentDate: string | null }>(worldClockPath(campaign.id) + "/calendar");
-  return <Card as="li" title={campaign.name} icon="campaigns"
+  return <Card as="li" className="world-campaign-card" selected={active} title={campaign.name} icon="campaigns"
     meta={<>
       {calendar?.data?.currentDate && <Badge icon="sessions">{calendar.data.currentDate}</Badge>}
       {overview?.data && <Badge icon="world">{t("campaigns.entryCount").replace("{number}", String(overview.data.count))}</Badge>}
@@ -99,21 +99,23 @@ function CampaignRow({ campaign, select, refresh, active }: {
       <label className="world-field">{t("campaigns.description")}<textarea rows={3} value={description}
         onChange={event => setDescription(event.target.value)} /></label>
       <Button type="submit" variant="primary" disabled={mutation.busy || !name.trim()}>{t("world.save")}</Button>
-      <button type="button" disabled={mutation.busy} onClick={() => { setEditing(false); setName(campaign.name); setDescription(campaign.description ?? ""); }}>{t("world.cancel")}</button>
+      <Button disabled={mutation.busy} onClick={() => { setEditing(false); setName(campaign.name); setDescription(campaign.description ?? ""); }}>{t("world.cancel")}</Button>
     </form> : <div className="world-heading">
       <div className="world-row">
         <Link className="ui-button ui-primary" to={worldUrl(campaign.id)}>{t("campaigns.openWorld")}</Link>
         {!active && <Button disabled={mutation.busy} onClick={() => select(campaign.id)}>{t("campaigns.select")}</Button>}
-        <details className="world-overflow"><summary>{t("world.actions")}</summary>
-        <button disabled={mutation.busy} onClick={() => setEditing(true)}>{t("campaigns.rename")}</button>
-        <button disabled={mutation.busy} onClick={async () => {
-          if (!await confirm({ title: t("campaigns.confirmDelete"), message: campaign.name, tone: "danger" })) return;
+        <details className="world-overflow world-campaign-actions"><summary aria-label={t("world.actions")}><Icon name="more" /></summary>
+        <div className="world-panel world-editor-overflow">
+        <Button variant="ghost" icon="edit" disabled={mutation.busy} onClick={() => setEditing(true)}>{t("campaigns.rename")}</Button>
+        <Button variant="ghost" icon="delete" disabled={mutation.busy} onClick={async () => {
+          if (!await confirm({ title: t("campaigns.confirmDelete"), message: campaign.name, tone: "danger", confirmLabel: t("campaigns.delete") })) return;
           void mutation.run(async () => {
             await remove(path, campaign.version);
             if (localStorage.getItem(campaignKey) === campaign.id) select(null);
             refresh();
           });
-        }}>{t("campaigns.delete")}</button>
+        }}>{t("campaigns.delete")}</Button>
+        </div>
         </details>
       </div>
     </div>}

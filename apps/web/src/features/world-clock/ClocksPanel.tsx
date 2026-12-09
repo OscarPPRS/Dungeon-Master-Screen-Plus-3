@@ -66,7 +66,7 @@ export function ClocksPanel({ campaignId, entityId }: { campaignId: string; enti
       <Label label={t("world.field.name")}><input required maxLength={120} value={name}
         onChange={event => setName(event.target.value)} /></Label>
       <NumberField label={t("clock.segments")} min={2} max={24} value={segments} change={setSegments} />
-      <button disabled={mutation.busy || !name.trim()}>{t("clock.create")}</button>
+      <Button type="submit" variant="primary" disabled={mutation.busy || !name.trim()}>{t("clock.create")}</Button>
     </form>}
     <History path={base} revision={revision} />
   </section>;

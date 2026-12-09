@@ -90,21 +90,21 @@ function CultureEditor({ campaignId, record, refresh, onSaved, onDeleted }: {
             <Chip>{record?.used.includes(value) ? <s>{value}</s> : value}</Chip>
           </li>)}
         </ul>
-        <button type="button" onClick={() => setLists(lists.filter((_, i) => i !== index))}>{t("world.remove")}</button>
+        <Button variant="ghost" icon="delete" onClick={() => setLists(lists.filter((_, i) => i !== index))}>{t("world.remove")}</Button>
       </fieldset>)}
       {!!lists.length && new Set(lists.map(list => list.title.trim())).size !== lists.length &&
         <p role="alert">{t("world.uniqueLists")}</p>}
       <div className="world-row">
-        <button type="button" onClick={() => setLists([...lists, { title: "", names: "" }])}>{t("world.addList")}</button>
-        <button disabled={!valid}>{t("world.save")}</button>
-        {record && <button type="button" onClick={async () => {
-          if (!await confirm({ title: t("world.confirmDeleteCulture"), message: record.name, tone: "danger" })) return;
+        <Button icon="plus" onClick={() => setLists([...lists, { title: "", names: "" }])}>{t("world.addList")}</Button>
+        <Button type="submit" variant="primary" disabled={!valid}>{t("world.save")}</Button>
+        {record && <Button variant="danger" icon="delete" onClick={async () => {
+          if (!await confirm({ title: t("world.confirmDeleteCulture"), message: record.name, tone: "danger", confirmLabel: t("world.deleteCulture") })) return;
           void mutation.run(async () => {
             await remove(culturesPath(campaignId) + "/" + record.id, record.version);
             onDeleted();
             refresh();
           });
-        }}>{t("world.deleteCulture")}</button>}
+        }}>{t("world.deleteCulture")}</Button>}
       </div>
     </fieldset>
     <MutationError error={mutation.error} reload={refresh} />

@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { EntityType } from "@dmsp/shared";
 import { t, type MessageKey } from "../../core/i18n.js";
-import { EmptyState, Skeleton } from "../../core/ui/index.js";
+import { EmptyState, Skeleton, Button } from "../../core/ui/index.js";
 import { conflict, errorText } from "./requests.js";
 
 export const typeOrder: EntityType[] = ["location", "npc", "faction", "shop", "item", "monster", "threat", "pc", "document"];
@@ -37,7 +37,7 @@ export function useMutation() {
 export function MutationError({ error, reload }: { error: unknown; reload?: () => void }) {
   return error ? <div className="world-row" role="alert">
     <span>{errorText(error)}</span>
-    {conflict(error) && reload && <button type="button" onClick={reload}>{t("world.reload")}</button>}
+    {conflict(error) && reload && <Button onClick={reload}>{t("world.reload")}</Button>}
   </div> : null;
 }
 
