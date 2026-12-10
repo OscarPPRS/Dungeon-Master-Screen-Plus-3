@@ -20,7 +20,7 @@ export default function TableWorldPage() {
 
   return <section className="world-feature world-stack world-table">
     <PageHeader title={t("nav.world")} icon="world" className="world-table-header"
-      actions={campaignId && <CalendarPanel key={campaignId} campaignId={campaignId} compact />}
+      actions={campaignId && <CalendarPanel key={campaignId} campaignId={campaignId} compact table />}
       back={campaignId && <Link className="ui-button ui-ghost" to={"/table/map?campaign=" + encodeURIComponent(campaignId)}>{t("nav.map")}</Link>} />
     <RequestStatus result={request} empty={!campaigns.length} />
     {campaignId && <div className="world-columns">

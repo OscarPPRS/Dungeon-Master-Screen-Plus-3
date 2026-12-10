@@ -1,7 +1,8 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { BUILTIN_BIOMES, ROUTES, type BookRecord } from "@dmsp/shared";
 import { ZoneTableNames, ZoneTablePicker } from "../tables/ZoneTablePicker.js";
-import type { Entity, NameCulture } from "@dmsp/shared";
+import { DatesField } from "../world-clock/EntityDates.js";
+import type { DatedEvent, Entity, NameCulture } from "@dmsp/shared";
 import { Link } from "react-router-dom";
 import { Button, Chip, DragHandle, IconButton, Sortable, arrayMove } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
@@ -89,6 +90,9 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
             campaignId={campaignId} cultures={cultures} onChange={set} />
         </fieldset>;
         break;
+      case "dates":
+        control = <DatesField campaignId={campaignId} value={(value ?? []) as DatedEvent[]} onChange={set} />;
+        break;
       case "entity":
         control = <div className="world-field">
           <span className="world-field-label">{fieldLabel(name)}</span>
@@ -143,7 +147,7 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
           </datalist>}
         </Field>;
     }
-    return <FieldSlot key={name} full={["group", "overrides", "rows", "json"].includes(spec.kind)}>{control}</FieldSlot>;
+    return <FieldSlot key={name} full={["group", "overrides", "rows", "json", "dates"].includes(spec.kind)}>{control}</FieldSlot>;
   })}</div>;
 }
 

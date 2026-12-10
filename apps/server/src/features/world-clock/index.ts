@@ -1,11 +1,17 @@
-﻿import { API_BASE, Campaign, ROUTES, newSyncFields, type SyncFields } from "@dmsp/shared";
+﻿import { randomInt } from "node:crypto";
+import { CHECK_DICE, rollWatches, rollWeather, seasonOf, travelDays, watchName, weatherText } from "@dmsp/generators";
+import {
+  API_BASE, Campaign, DatedEvent, ROUTES, crossedDates, dayOrdinal, formatCalendarDate, newSyncFields, parseWorldDate,
+  type SyncFields,
+} from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { sessionJournal } from "../sessions/index.js";
 import type { Db } from "../../db/db.js";
-import { WorldError, invalid, notFound, syncedStore } from "../world/repository.js";
-import { advanceTime, dateLabel, encodeDate, Months, readDate, validateDate, WorldDate } from "./calendar.js";
-import { Calendar, Clock, ClockState, Id, PartyMapMove, Version, WorldEvent } from "./model.js";
+import { WorldError, invalid, notFound, syncedStore, worldRepository } from "../world/repository.js";
+import { effectiveZone } from "../world/zones.js";
+import { advanceDate, advanceTime, dateLabel, encodeDate, Months, readDate, validateDate, WorldDate } from "./calendar.js";
+import { Calendar, Clock, ClockState, Id, PartyMapMove, Version, WorldEvent, type ReachedDate, type TravelRolls } from "./model.js";
 
 const Scope = z.object({ campaignId: Id });
 const EntityScope = Scope.extend({ entityId: Id });
@@ -15,7 +21,11 @@ const CalendarAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("set_date"), date: WorldDate }),
   z.object({ action: z.literal("free_date"), date: z.string().trim().max(240).nullable() }),
   z.object({ action: z.literal("advance"), days: z.number().int().min(1).max(1000000) }),
-]).and(z.object({ version: Version }));
+]).and(z.object({
+  version: Version, language: z.enum(["en", "es"]).default("en"),
+  /** Session whose journal records dates reached; defaults to the most recently edited open session. */
+  sessionId: Id.optional(),
+}));
 const Activity = z.discriminatedUnion("activity", [
   z.object({ activity: z.literal("travel"), originId: Id, destinationId: Id, pace: z.string().trim().max(120).optional() }),
   z.object({ activity: z.literal("shortRest") }),
@@ -27,7 +37,19 @@ const Activity = z.discriminatedUnion("activity", [
   clocks: z.array(z.object({ id: Id, version: Version })).default([]),
   unit: z.enum(["hour", "day"]).default("hour"),
   map: PartyMapMove.optional(),
+  /** Travel only: roll daily weather and per-watch encounter checks in the route zone (default: destination). */
+  weather: z.boolean().default(false),
+  checks: z.object({
+    watches: z.number().int().min(1).max(6),
+    chance: z.number().int().min(1).max(20),
+    die: z.number().int().refine(die => CHECK_DICE.some(value => value === die), "Unsupported die"),
+  }).refine(check => check.chance <= check.die, "Chance must not exceed the die").optional(),
+  zoneId: Id.optional(),
 }));
+const kindLabels = {
+  en: { birth: "Birth", death: "Death", founding: "Founding", deadline: "Deadline", custom: "Event" },
+  es: { birth: "Nacimiento", death: "Muerte", founding: "Fundación", deadline: "Fecha límite", custom: "Evento" },
+} as const;
 const ClockAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("adjust"), delta: z.union([z.literal(-1), z.literal(1)]) }),
   z.object({ action: z.literal("set"), filled: z.number().int().min(0).max(24) }),
@@ -72,6 +94,16 @@ export default (async (app, { db }) => {
   `);
   const place = db.prepare(`SELECT name FROM entities
     WHERE campaign_id = ? AND id = ? AND deleted_at IS NULL AND type = 'location'`).pluck();
+  const world = worldRepository(db);
+  const datedRows = db.prepare(`
+    SELECT id, type, name, json_extract(data, '$.dates') AS dates FROM entities
+    WHERE campaign_id = ? AND deleted_at IS NULL AND type IN ('npc', 'faction', 'location', 'threat')
+      AND json_array_length(json_extract(data, '$.dates')) > 0
+    ORDER BY id
+  `);
+  const openSession = db.prepare(`SELECT id FROM sessions
+    WHERE campaign_id = ? AND deleted_at IS NULL AND json_extract(data, '$.status') <> 'played'
+    ORDER BY updated_at DESC LIMIT 1`).pluck();
   const eventIds = db.prepare(`
     SELECT id FROM world_events
     WHERE campaign_id = ? AND entity_id IS ? AND deleted_at IS NULL
@@ -105,6 +137,82 @@ export default (async (app, { db }) => {
     };
   }
 
+  function datedEvents(campaignId: string) {
+    return (datedRows.all(campaignId) as { id: string; type: string; name: string; dates: string }[]).flatMap(row => {
+      const parsed = z.array(DatedEvent).safeParse(JSON.parse(row.dates));
+      return parsed.success ? parsed.data.map(event => ({ ...event, entityId: row.id, entityName: row.name, entityType: row.type })) : [];
+    });
+  }
+  /** Dated entity events in (before, after]; each advance announces a date once. */
+  function reachedDates(campaignId: string, months: Months, before: string | null, after: string | null): ReachedDate[] {
+    const from = parseWorldDate(before);
+    const to = parseWorldDate(after);
+    if (!from || !to) return [];
+    return crossedDates(months, from, to, datedEvents(campaignId)).map(event => ({
+      entityId: event.entityId, entityName: event.entityName, entityType: event.entityType, eventId: event.id,
+      kind: event.kind, label: event.label, date: formatCalendarDate(months, event.date),
+    }));
+  }
+  function reachedText(items: ReachedDate[], language: "en" | "es") {
+    const labels = kindLabels[language];
+    return (language === "es" ? "Fechas alcanzadas: " : "Dates reached: ") + items.map(item =>
+      `${labels[item.kind as keyof typeof labels] ?? item.kind}${item.label ? " — " + item.label : ""} · ${item.entityName} (${item.date})`,
+    ).join("; ");
+  }
+  function travelRolls(campaignId: string, months: Months, start: string, minutes: number, zoneId: string,
+    weather: boolean, checks: { watches: number; chance: number; die: number } | undefined, language: "en" | "es"): TravelRolls {
+    const zone = world.entities.get(zoneId);
+    if (!zone || zone.campaignId !== campaignId || zone.deletedAt !== null || zone.type !== "location") notFound();
+    const { biome } = effectiveZone(zone, world.entities.get);
+    const days = travelDays(minutes);
+    const first = readDate(start, months);
+    const dayDate = (day: number) => encodeDate(advanceDate(months, first, day - 1));
+    const forecast = weather ? Array.from({ length: days }, (_, index) => {
+      const date = advanceDate(months, first, index);
+      const rolled = rollWeather({ biome, season: seasonOf(date.month, months.length), seed: campaignId + "|" + encodeDate(date) });
+      return { date: dateLabel(months, encodeDate(date))!, condition: rolled.condition, temperature: rolled.temperature,
+        text: weatherText(rolled, language) };
+    }) : [];
+    const rolls = checks ? rollWatches({ days, ...checks }, max => randomInt(1, max + 1)) : [];
+    return {
+      zoneId, weather: forecast,
+      checks: checks ? { ...checks, total: rolls.length } : null,
+      encounters: rolls.filter(check => check.encounter).map(({ day, watch, roll }) => ({
+        day, watch, roll, label: dateLabel(months, dayDate(day)) + " · " + watchName(watch, checks!.watches, language),
+      })),
+    };
+  }
+  function travelText({ weather, checks, encounters }: TravelRolls, language: "en" | "es") {
+    const spanish = language === "es";
+    const parts = [];
+    if (weather.length) {
+      parts.push((spanish ? "Clima: " : "Weather: ") + weather.map(day => day.date + ": " + day.text).join("; "));
+    }
+    if (checks) {
+      const header = spanish ? `Guardias (${checks.chance} en d${checks.die}, ${checks.total} tiradas)`
+        : `Watch checks (${checks.chance} on d${checks.die}, ${checks.total} rolls)`;
+      parts.push(header + ": " + (encounters.length
+        ? (spanish ? encounters.length + (encounters.length === 1 ? " encuentro: " : " encuentros: ")
+          : encounters.length + (encounters.length === 1 ? " encounter: " : " encounters: "))
+          + encounters.map(item => item.label).join("; ")
+        : spanish ? "sin encuentros" : "no encounters"));
+    }
+    return parts.join(" · ");
+  }
+  app.get(path + "/calendar/dates", request => {
+    const { campaignId } = parse(Scope, request.params);
+    return db.transaction(() => {
+      const current = campaign(campaignId);
+      const months = settings(campaignId);
+      if (!months) return { today: null, items: [] };
+      const today = parseWorldDate(current.currentDate);
+      const items = datedEvents(campaignId).flatMap(event => {
+        const ordinal = dayOrdinal(months, event.date);
+        return ordinal === null ? [] : [{ ...event, ordinal, dateLabel: formatCalendarDate(months, event.date) }];
+      }).sort((a, b) => a.ordinal - b.ordinal);
+      return { today: today && dayOrdinal(months, today), items };
+    })();
+  });
   app.get(path + "/calendar", request => {
     const { campaignId } = parse(Scope, request.params);
     return db.transaction(() => calendarView(campaign(campaignId), settings(campaignId)))();
@@ -154,6 +262,7 @@ export default (async (app, { db }) => {
       const saved = campaigns.save({ ...current, ...nextVersion(current), currentDate }, false);
       const after = dateLabel(months, currentDate);
       const event = { ...newSyncFields(), campaignId, entityId: null, clockId: null, worldDate: after };
+      const reached = months && kind !== "calendar_configured" ? reachedDates(campaignId, months, current.currentDate, currentDate) : [];
       if (kind === "calendar_configured") {
         events.save({ ...event, kind, detail: { before, after, previousMonths: oldMonths, months } }, true);
       } else if (input.action === "advance") {
@@ -161,7 +270,19 @@ export default (async (app, { db }) => {
       } else {
         events.save({ ...event, kind: "date_set", detail: { before, after } }, true);
       }
-      return calendarView(saved, months);
+      // Saved after the date change so the announcement is always the newest event.
+      if (reached.length) {
+        const sessionId = input.sessionId ?? openSession.get(campaignId) as string | undefined ?? null;
+        let entryId: string | null = null;
+        if (sessionId) {
+          const journal = sessionJournal(db, campaignId, sessionId);
+          entryId = newSyncFields().id;
+          journal.write([...journal.log, { id: entryId, text: reachedText(reached, input.language), at: new Date().toISOString() }]);
+        }
+        events.save({ ...newSyncFields(), campaignId, entityId: null, clockId: null, worldDate: after,
+          kind: "dates_reached", detail: { before, after, items: reached, sessionId, entryId } }, true);
+      }
+      return { ...calendarView(saved, months), ...(reached.length && { reached }) };
     }).immediate();
   });
 
@@ -177,7 +298,7 @@ export default (async (app, { db }) => {
 
   app.post(path + "/calendar/activity", request => {
     const { campaignId } = parse(Scope, request.params);
-    const { version, clocks: selected, language, unit, map, ...input } = parse(Activity, request.body);
+    const { version, clocks: selected, language, unit, map, weather, checks, zoneId, ...input } = parse(Activity, request.body);
     return db.transaction(() => {
       const current = campaign(campaignId);
       checkVersion(current, version);
@@ -206,9 +327,12 @@ export default (async (app, { db }) => {
         label = spanish ? `Viaje de ${origin} a ${destination}` : `Travel from ${origin} to ${destination}`;
         if (input.pace) label += " · " + input.pace;
       }
+      const travel = input.activity === "travel" && (weather || checks)
+        ? travelRolls(campaignId, months, oldDate, input.minutes, zoneId ?? input.destinationId, weather, checks, language)
+        : undefined;
       const amount = input.minutes / (unit === "day" ? 1440 : 60);
       const duration = new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "long" }).format(amount);
-      const text = [label, duration, input.note].filter(Boolean).join(" · ");
+      const text = [label, duration, input.note, travel && travelText(travel, language)].filter(Boolean).join(" · ");
       const event = { campaignId, worldDate: after };
       const unique = new Map(selected.map(clock => [clock.id, clock.version]));
       const undoClocks = [];
@@ -225,12 +349,16 @@ export default (async (app, { db }) => {
       }
       const updated = campaigns.save({ ...current, ...nextVersion(current), currentDate }, false);
       const entry = { id: newSyncFields().id, text, at: new Date().toISOString() };
+      const reached = reachedDates(campaignId, months, oldDate, currentDate);
+      const reachedEntry = reached.length
+        ? { id: newSyncFields().id, text: reachedText(reached, language), at: entry.at } : undefined;
       events.save({ ...newSyncFields(), ...event, entityId: null, clockId: null, kind: "party_activity",
-        detail: { ...input, before: dateLabel(months, oldDate), after,
-          undo: { version: updated.version, date: oldDate, entryId: entry.id, clocks: undoClocks, map },
+        detail: { ...input, before: dateLabel(months, oldDate), after, travel, ...(reached.length && { reached }),
+          undo: { version: updated.version, date: oldDate, entryId: entry.id, clocks: undoClocks, map,
+            ...(reachedEntry && { entryIds: [reachedEntry.id] }) },
         } }, true);
-      journal.write([...journal.log, entry]);
-      return calendarView(updated, months);
+      journal.write([...journal.log, entry, ...(reachedEntry ? [reachedEntry] : [])]);
+      return { ...calendarView(updated, months), ...(travel && { travel }), ...(reached.length && { reached }) };
     }).immediate();
   });
 
@@ -258,7 +386,7 @@ export default (async (app, { db }) => {
         }, true);
       }
       campaigns.save({ ...current, ...nextVersion(current), currentDate: undo.date }, false);
-      journal.write(journal.log.filter(entry => entry.id !== undo.entryId));
+      journal.write(journal.log.filter(entry => entry.id !== undo.entryId && !undo.entryIds?.includes(entry.id)));
       events.save({
         ...newSyncFields(), campaignId, entityId: null, clockId: null, kind: "party_activity_undone",
         worldDate: after, detail: { before: event.detail.after, after, activityId: event.id },

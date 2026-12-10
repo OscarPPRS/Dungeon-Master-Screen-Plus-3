@@ -7,6 +7,10 @@ import { MutationError, RequestStatus, useMutation } from "../world/controls.js"
 import { save, useRequest } from "../world/requests.js";
 import { worldClockPath } from "./History.js";
 import type { Activity } from "./PartyActions.js";
+import { useReachedToast, type ReachedDate } from "./DatedEvents.js";
+import TravelResults, { type TravelRolls } from "./TravelResults.js";
+
+const dice = [4, 6, 8, 10, 12, 20];
 
 type Clock = { id: string; entityId: string; version: number; name: string; filled: number; segments: number };
 
@@ -25,16 +29,31 @@ export default function PartyActivity({ activity, campaignId, sessionId, disable
   const [pace, setPace] = useState("");
   const [note, setNote] = useState("");
   const [mapPending, setMapPending] = useState<PartyMapMove>();
+  const [zoneId, setZone] = useState<string | null>(null);
+  const [weather, setWeather] = useState(true);
+  const [rollChecks, setRollChecks] = useState(false);
+  const [watches, setWatches] = useState(4);
+  const [chance, setChance] = useState(1);
+  const [die, setDie] = useState(6);
+  const [results, setResults] = useState<TravelRolls>();
+  const [recorded, setRecorded] = useState(false);
+  const announce = useReachedToast();
   const [confirmDialog, confirm] = useConfirm();
   const mutation = useMutation();
   const travel = activity === "travel";
   const config = calendar?.data;
   const minutes = Math.round(Number(duration) * (unit === "day" ? 1440 : 60));
 
-  async function finishMap(map: PartyMapMove) {
-    await applyPartyMove(map);
-    close();
+  function finish(rolls: TravelRolls | undefined) {
     changed();
+    if (rolls) setRecorded(true);
+    else close();
+  }
+
+  async function finishMap(map: PartyMapMove, rolls = results) {
+    await applyPartyMove(map);
+    setMapPending(undefined);
+    finish(rolls);
   }
 
   return <>
@@ -45,23 +64,27 @@ export default function PartyActivity({ activity, campaignId, sessionId, disable
         <Button disabled={mutation.busy} onClick={() => void mutation.run(() => finishMap(mapPending))}>{t("activity.retryMap")}</Button>
         <Button disabled={mutation.busy} onClick={() => { close(); changed(); }}>{t("world.cancel")}</Button>
       </div>
-    </div> : <form className="world-stack" onSubmit={async event => {
+    </div> : recorded && results ? <TravelResults campaignId={campaignId} travel={results} done={close} />
+    : <form className="world-stack" onSubmit={async event => {
       event.preventDefault();
       if (!config?.months || !minutes || disabled || mutation.busy) return;
       if (!await confirm({ title: t("activity.confirm"), message: t("activity.confirmDetail") })) return;
       void mutation.run(async () => {
         const map = travel && destinationId ? await planPartyMove(campaignId, originId, destinationId) : undefined;
-        await save(base + "/calendar/activity", {
+        const saved = await save<{ travel?: TravelRolls; reached?: ReachedDate[] }>(base + "/calendar/activity", {
           activity, sessionId, version: config.version, language: getLanguage(), unit, minutes, note, map,
-          ...(travel && { originId, destinationId, pace }),
+          ...(travel && { originId, destinationId, pace, weather, zoneId: zoneId ?? undefined,
+            checks: rollChecks ? { watches, chance: Math.min(chance, die), die } : undefined }),
           clocks: (clocks?.data ?? []).filter(clock => chosen.includes(clock.id)).map(({ id, version }) => ({ id, version })),
         });
+        announce(saved.reached);
+        const rolls = saved.travel;
+        setResults(rolls);
         if (map) {
           setMapPending(map);
-          await finishMap(map);
+          await finishMap(map, rolls);
         } else {
-          close();
-          changed();
+          finish(rolls);
         }
       });
     }}>
@@ -92,6 +115,29 @@ export default function PartyActivity({ activity, campaignId, sessionId, disable
             <input maxLength={120} value={pace} onChange={event => setPace(event.target.value)} />
           </label>}
         </div>
+        {travel && <fieldset className="world-stack">
+          <legend>{t("travel.rolls")}</legend>
+          <div className="world-field"><span>{t("travel.zone")}</span>
+            <EntityPicker label={t("travel.zone")} campaignId={campaignId} types={["location"]} value={zoneId} onChange={setZone} />
+          </div>
+          <label className="world-check"><input type="checkbox" checked={weather}
+            onChange={event => setWeather(event.target.checked)} />{t("travel.rollWeather")}</label>
+          <label className="world-check"><input type="checkbox" checked={rollChecks}
+            onChange={event => setRollChecks(event.target.checked)} />{t("travel.rollChecks")}</label>
+          {rollChecks && <div className="world-row">
+            <label className="world-field">{t("travel.watches")}
+              <input type="number" min={1} max={6} required value={watches} onChange={event => setWatches(Number(event.target.value) || 1)} />
+            </label>
+            <label className="world-field">{t("travel.chance")}
+              <input type="number" min={1} max={die} required value={chance} onChange={event => setChance(Number(event.target.value) || 1)} />
+            </label>
+            <label className="world-field">{t("travel.die")}
+              <select value={die} onChange={event => setDie(Number(event.target.value))}>
+                {dice.map(value => <option key={value} value={value}>d{value}</option>)}
+              </select>
+            </label>
+          </div>}
+        </fieldset>}
         <label className="world-field">{t("activity.note")}
           <textarea maxLength={1000} value={note} onChange={event => setNote(event.target.value)} />
         </label>

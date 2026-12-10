@@ -2,6 +2,7 @@ import { lazy, Suspense, useId, useRef, useState, useSyncExternalStore } from "r
 import type { Entity, Page } from "@dmsp/shared";
 import { Icon, IconButton, entityIcon } from "../../core/ui/index.js";
 import { EntityPicker } from "./EntityPicker.js";
+import { TableEmbedPicker } from "./TableEmbedPicker.js";
 import { t } from "../../core/i18n.js";
 import { RequestStatus, typeLabel } from "./controls.js";
 import { insertMention, mentionQuery } from "./mentions.js";
@@ -13,6 +14,7 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
   const input = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const [linkAt, setLinkAt] = useState<{ start: number; end: number }>();
+  const [tableAt, setTableAt] = useState<{ start: number; end: number }>();
   const [preview, setPreview] = useState(false);
   const [range, setRange] = useState<ReturnType<typeof mentionQuery>>(null);
   const [active, setActive] = useState(0);
@@ -43,12 +45,23 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
       {!preview && <IconButton icon="at-sign" label={t("world.linkEntity")} onClick={() => setLinkAt(linkAt ? undefined : {
         start: input.current?.selectionStart ?? body.length, end: input.current?.selectionEnd ?? body.length,
       })} />}
+      {!preview && <IconButton icon="dice" label={t("tables.embed")} pressed={Boolean(tableAt)} onClick={() => setTableAt(tableAt ? undefined : {
+        start: input.current?.selectionStart ?? body.length, end: input.current?.selectionEnd ?? body.length,
+      })} />}
       <button type="button" onClick={() => { setRange(null); setPreview(!preview); }}>
         {t(preview ? "world.editMarkdown" : "world.preview")}
       </button>
     </header>
     {linkAt && !preview && <EntityPicker autoFocus campaignId={campaignId} label={t("world.linkEntity")}
       value={null} onChange={() => {}} onSelect={entity => { choose(entity, { ...linkAt, query: "" }); setLinkAt(undefined); }} />}
+    {tableAt && !preview && <TableEmbedPicker campaignId={campaignId} onInsert={embed => {
+      const before = body.slice(0, tableAt.start);
+      const added = (before && !/\s$/.test(before) ? " " : "") + embed + " ";
+      onChange(before + added + body.slice(tableAt.end));
+      setTableAt(undefined);
+      const caret = tableAt.start + added.length;
+      requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(caret, caret); });
+    }} />}
     {preview
       ? <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
         <MarkdownPreview campaignId={campaignId} body={body} />

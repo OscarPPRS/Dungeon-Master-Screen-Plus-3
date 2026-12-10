@@ -55,3 +55,15 @@ it("shows the readable text of 5e tags that have no book record", () => {
   const html = renderToStaticMarkup(<Markdown remarkPlugins={[[remarkMentions, "campaign"]]}>{notes}</Markdown>);
   expect(html).toContain("Roll 2d6 vs DC 13; it is very one d8 hot.");
 });
+
+describe("roll-table embeds", () => {
+  it("turns table embeds into roll links without touching mentions", () => {
+    const tableId = "0b7cfe0e-7d3c-4c39-9e9f-2b1f3c1d2e4f";
+    const body = `Weather today: @[Sky](table:${tableId}). See @[Shop](entity:${entity.id}) or [table](table:${tableId}).`;
+    const html = renderToStaticMarkup(<Markdown remarkPlugins={[[remarkMentions, "campaign"]]}>{body}</Markdown>);
+    expect(html).toContain(`<a href="#roll-table-${tableId}" class="world-roll">Sky</a>`);
+    expect(html).not.toContain("@<a");
+    expect(html).toContain(`href="/manage/world/${entity.id}?campaign=campaign" class="world-chip"`);
+    expect(html.match(/world-roll/g)).toHaveLength(1);
+  });
+});

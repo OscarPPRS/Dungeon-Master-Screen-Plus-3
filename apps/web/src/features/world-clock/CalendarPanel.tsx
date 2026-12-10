@@ -1,9 +1,10 @@
 ﻿import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Badge, Button, DragHandle, IconButton, Sortable, arrayMove, useConfirm } from "../../core/ui/index.js";
-import { t } from "../../core/i18n.js";
+import { getLanguage, t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { save, useRequest } from "../world/requests.js";
 import { History, worldClockPath } from "./History.js";
+import { DatedEvents, useReachedToast, type ReachedDate } from "./DatedEvents.js";
 
 type Month = { name: string; days: number };
 type WorldDate = { year: number; month: number; day: number };
@@ -16,7 +17,7 @@ type CalendarAction =
 
 const firstDay = { year: 1, month: 1, day: 1 };
 
-export function CalendarPanel({ campaignId, compact }: { campaignId: string; compact?: boolean }) {
+export function CalendarPanel({ campaignId, compact, table }: { campaignId: string; compact?: boolean; table?: boolean }) {
   const base = worldClockPath(campaignId);
   const path = base + "/calendar";
   const [revision, setRevision] = useState(0);
@@ -24,11 +25,13 @@ export function CalendarPanel({ campaignId, compact }: { campaignId: string; com
   const mutation = useMutation();
   const refresh = () => setRevision(value => value + 1);
   const calendar = result?.data;
+  const announce = useReachedToast();
 
   function submit(action: CalendarAction) {
     if (!calendar) return;
     void mutation.run(async () => {
-      await save(path, { ...action, version: calendar.version });
+      const saved = await save<{ reached?: ReachedDate[] }>(path, { ...action, version: calendar.version, language: getLanguage() });
+      announce(saved.reached);
       refresh();
     });
   }
@@ -44,6 +47,7 @@ export function CalendarPanel({ campaignId, compact }: { campaignId: string; com
       <RequestStatus result={result} />
       <MutationError error={mutation.error} reload={refresh} />
       {calendar && <CalendarForms key={calendar.version + ":" + revision} calendar={calendar} busy={mutation.busy} submit={submit} />}
+      {calendar?.months && <DatedEvents campaignId={campaignId} revision={revision} table={table} />}
       <History path={base} revision={revision} onUndo={refresh} />
     </div>
   </details>;

@@ -137,7 +137,7 @@ function syncImprovised(db: Db, campaignId: string, before: z.infer<typeof Impro
     entities.save({
       id: npc.id, campaignId, type: "npc", name: npc.name, summary: npc.line, body: "", imageAssetId: null,
       tags: [], parentId: null, createdAt: now, updatedAt: now, version: 0, deletedAt: null,
-      data: { race: "", profession: "", factionId: null, homeLocationId, motivation: "", quirk: "", voice: "", statsRef: null, alive: true },
+      data: { race: "", profession: "", factionId: null, homeLocationId, motivation: "", quirk: "", voice: "", statsRef: null, alive: true, dates: [] },
     }, true);
   }
 }

@@ -31,3 +31,28 @@ export function formatMention(label: string, target: MentionTarget): string {
   const safe = label.replace(/[[\]]/g, "");
   return target.kind === "entity" ? `@[${safe}](entity:${target.id})` : `@[${safe}](5e:${target.ref})`;
 }
+
+/**
+ * Roll-table embeds in Markdown bodies, written like a mention with the `table:` scheme:
+ *   @[Wilderness weather](table:3f2a…)  -> a custom random table (features/tables), rendered as a roll button.
+ * They are not mentions: no backlinks are stored for them.
+ */
+export interface TableEmbed {
+  label: string;
+  tableId: string;
+  /** Offset of the leading `@` in the body. */
+  index: number;
+}
+
+const TABLE_EMBED_RE = /@\[([^\]\r\n]+)\]\(table:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi;
+
+export function extractTableEmbeds(body: string): TableEmbed[] {
+  return [...body.matchAll(TABLE_EMBED_RE)].map(match => ({
+    label: match[1]!, tableId: match[2]!.toLowerCase(), index: match.index,
+  }));
+}
+
+export function formatTableEmbed(label: string, tableId: string): string {
+  const safe = label.replace(/[[\]\r\n]/g, "").trim() || "table";
+  return `@[${safe}](table:${tableId})`;
+}

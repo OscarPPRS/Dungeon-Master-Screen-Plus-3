@@ -1,4 +1,4 @@
-import { extractMentions, formatMention, type Entity } from "@dmsp/shared";
+import { extractMentions, extractTableEmbeds, formatMention, type Entity } from "@dmsp/shared";
 import { tagToBookRef } from "@dmsp/render-5e";
 import type { Link, Root, Text } from "mdast";
 import type { Parent } from "unist";
@@ -20,6 +20,9 @@ export function insertMention(body: string, range: { start: number; end: number 
   return { body: body.slice(0, range.start) + added + suffix, caret: range.start + added.length };
 }
 
+/** Roll-table embeds `@[Label](table:<uuid>)` become links to this fragment, rendered as roll buttons. */
+export const tableRollHref = (tableId: string) => "#roll-table-" + tableId;
+
 export function remarkMentions(campaignId: string, table = false) {
   return (tree: Root, file: { value: unknown }) => {
     const source = String(file.value);
@@ -32,6 +35,15 @@ export function remarkMentions(campaignId: string, table = false) {
           const text = previous as import("mdast").Text;
           const original = source.slice(start - 1, end);
           const mention = original.startsWith("@[") && text.value.endsWith("@") && extractMentions(original)[0];
+          const embed = !mention && original.startsWith("@[") && text.value.endsWith("@") && extractTableEmbeds(original)[0];
+          if (embed && embed.index === 0) {
+            // Rendered by MarkdownPreview as a roll button (see tableRollHref).
+            const link = node as Link;
+            text.value = text.value.slice(0, -1);
+            link.url = tableRollHref(embed.tableId);
+            link.children = [{ type: "text", value: embed.label }];
+            link.data = { hProperties: { className: ["world-roll"] } };
+          }
           if (mention) {
             const link = node as Link;
             const target = mention.target;

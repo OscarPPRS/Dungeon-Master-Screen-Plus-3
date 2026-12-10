@@ -13,7 +13,8 @@ Shared rules every agent works against. Only the integrator changes `packages/sh
 | --- | --- |
 | `sync.ts` | `SyncFields` on every synced record: client UUID, `createdAt`, `updatedAt`, `version`, soft `deletedAt`. Change log with monotonically increasing `seq`. |
 | `entities.ts` | `Campaign`, `Entity` (discriminated by `type`: location, shop, npc, faction, item, monster, threat, pc, document) with type-specific `data`; `parentId` builds the place hierarchy. `NameCulture` with used names. |
-| `mentions.ts` | Mentions in Markdown bodies: `@[Label](entity:<uuid>)` and `@[Label](5e:<bookRef>)`. |
+| `mentions.ts` | Mentions in Markdown bodies: `@[Label](entity:<uuid>)` and `@[Label](5e:<bookRef>)`. Roll-table embeds `@[Label](table:<uuid>)` (custom table from `features/tables`, rendered as a roll button; not a mention, no backlinks): `extractTableEmbeds` / `formatTableEmbed`. |
+| `calendar.ts` | `DatedEvent` (birth, death, founding, deadline, custom on a `{ year, month, day }` calendar date) stored in `data.dates` of NPCs, factions, locations and threats; `dayOrdinal`, `crossedDates` (dates in `(before, after]` are announced once per advance), `ageOn`. |
 | `zones.ts` | `ZoneProfile` (biome, danger, wealth, civilization, dominant faction, name culture, tone, tables) and `resolveZoneProfile` inheritance. Every generator reads its parameters from here. |
 | `data5e.ts` | `BookRecord` (normalized 5e.tools record, original kept in `raw`), `BookRef` = `<kind>/<slug>\|<source>`, edition rule `isAllowedSource` (published before 2024-09-01). |
 | `api.ts` | Base `/api/v1`, error shape, cursor pages, optimistic concurrency (409 `version_conflict`), route prefix per feature (`ROUTES`). |

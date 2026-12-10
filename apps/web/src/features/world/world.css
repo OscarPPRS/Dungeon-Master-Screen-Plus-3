@@ -210,3 +210,9 @@
 .world-tree-row { display: flex; }
 .world-tree-mover { margin-block: var(--gap-xs); }
 .world-tree summary > .world-tree-move { float: inline-end; }
+.world-dates { margin: 0; padding-inline-start: var(--space); display: grid; gap: var(--gap-xs); }
+.world-dates-edit .world-row { align-items: end; }
+.world-roll { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); vertical-align: middle; }
+.world-roll-result { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs);
+  padding: var(--gap-xs) var(--gap-sm); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); }
+.travel-encounters { list-style: none; margin: 0; padding: 0; }

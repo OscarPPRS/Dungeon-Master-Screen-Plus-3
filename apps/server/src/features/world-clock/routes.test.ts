@@ -195,3 +195,56 @@ it("advances rest hours across midnight and rolls back travel when a clock versi
   expect((await app.inject(sessions + "/" + sessionId)).json().log).toEqual(session.log.slice(0, 1));
   expect((await post(world + "/events/" + last.id + "/undo", {})).statusCode).toBe(409);
 });
+
+it("rolls travel weather and watch checks, announces dated events once and undoes both journal entries", async () => {
+  const calendar = world + "/calendar";
+  const sessionId = randomUUID();
+  expect((await post(campaignPath + "/sessions", { id: sessionId, name: "On the road" })).statusCode).toBe(201);
+  expect((await post(calendar, { action: "configure", months, date: { year: 7, month: 1, day: 1 }, version: 0 })).statusCode).toBe(200);
+  const places = await Promise.all(["Hill", "Bridge"].map(name =>
+    post(campaignPath + "/entities", { type: "location", name, data: { kind: "landmark", zone: { biome: "desert" } } })));
+  const [origin, destination] = places.map(response => response.json<Entity>());
+  const npc = await post(campaignPath + "/entities", { type: "npc", name: "Leira", data: {
+    dates: [{ id: randomUUID(), kind: "birth", label: "", date: { year: 7, month: 1, day: 2 } }],
+  } });
+  expect(npc.statusCode, npc.body).toBe(201);
+  const travel = {
+    activity: "travel", originId: origin!.id, destinationId: destination!.id, version: 1, sessionId, minutes: 2880,
+    weather: true, checks: { watches: 4, chance: 6, die: 6 },
+  };
+  expect((await post(calendar + "/activity", { ...travel, checks: { watches: 4, chance: 7, die: 6 } })).statusCode).toBe(400);
+  const response = await post(calendar + "/activity", travel);
+  expect(response.statusCode, response.body).toBe(200);
+  const result = response.json();
+  expect(result.currentDate).toBe("1 Mist 7");
+  expect(result.travel.weather.map((day: { date: string }) => day.date)).toEqual(["1 Ember 7", "2 Ember 7"]);
+  expect(result.travel.checks).toEqual({ watches: 4, chance: 6, die: 6, total: 8 });
+  expect(result.travel.encounters).toHaveLength(8);
+  expect(result.travel.encounters[2].label).toBe("1 Ember 7 · first night watch");
+  expect(result.reached).toEqual([expect.objectContaining({ entityName: "Leira", kind: "birth", date: "2 Ember 7" })]);
+  const log = (await app.inject(campaignPath + "/sessions/" + sessionId)).json().log;
+  expect(log).toHaveLength(2);
+  expect(log[0].text).toContain("Weather: 1 Ember 7: ");
+  expect(log[0].text).toContain("Watch checks (6 on d6, 8 rolls): 8 encounters");
+  expect(log[1].text).toBe("Dates reached: Birth · Leira (2 Ember 7)");
+  const dates = (await app.inject(calendar + "/dates")).json();
+  expect(dates).toMatchObject({ today: 32, items: [{ entityName: "Leira", ordinal: 31, dateLabel: "2 Ember 7" }] });
+  // Weather is deterministic per campaign and day.
+  const last = (await app.inject(world + "/events")).json().items[0];
+  expect((await post(world + "/events/" + last.id + "/undo", {})).statusCode).toBe(200);
+  expect((await app.inject(campaignPath + "/sessions/" + sessionId)).json().log).toEqual([]);
+  const again = (await post(calendar + "/activity", { ...travel, version: 3, checks: undefined })).json();
+  expect(again.travel.weather).toEqual(result.travel.weather);
+  expect(again.travel.checks).toBeNull();
+  // Advancing further does not announce the same birth again; a manual advance logs into the open session.
+  const advanced = (await post(calendar, { action: "advance", days: 1, version: 4 })).json();
+  expect(advanced.reached).toBeUndefined();
+  await post(campaignPath + "/entities", { type: "threat", name: "Cult", data: {
+    dates: [{ id: randomUUID(), kind: "deadline", label: "Ritual", date: { year: 7, month: 2, day: 3 } }],
+  } });
+  const manual = (await post(calendar, { action: "advance", days: 2, version: 5, language: "es" })).json();
+  expect(manual.reached).toEqual([expect.objectContaining({ entityName: "Cult", label: "Ritual" })]);
+  expect((await app.inject(campaignPath + "/sessions/" + sessionId)).json().log.at(-1).text)
+    .toBe("Fechas alcanzadas: Fecha límite — Ritual · Cult (3 Mist 7)");
+  expect((await app.inject(world + "/events")).json().items[0]).toMatchObject({ kind: "dates_reached" });
+});
