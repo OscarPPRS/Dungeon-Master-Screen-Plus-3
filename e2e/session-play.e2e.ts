@@ -197,6 +197,7 @@ test("Table awards XP using active campaign PCs and accepts a PC with no HP", as
   await throttle.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await page.goto(`/table/combat?campaign=${campaign.id}&encounter=${encounter.id}&session=${session.id}`);
   await page.getByRole("combobox", { name: "Language" }).selectOption("es");
+  await page.getByText("Combatiente personalizado o PJ", { exact: true }).tap();
   const isPc = page.getByRole("checkbox", { name: "Es un PJ" });
   await isPc.check();
   await page.getByRole("textbox", { name: "Nombre del combatiente" }).fill("Nara");
