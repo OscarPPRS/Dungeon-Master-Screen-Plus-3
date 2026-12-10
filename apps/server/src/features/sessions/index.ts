@@ -5,6 +5,7 @@ import type { Statement } from "better-sqlite3";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { recordChange, type Db } from "../../db/db.js";
+import { worldRepository } from "../world/repository.js";
 
 const Id = SyncFields.shape.id;
 const Version = SyncFields.shape.version;
@@ -26,6 +27,25 @@ const Outcome = z.object({
   treasure: Note.default(""),
   consequences: Note.default(""),
 });
+const Loot = z.object({
+  id: Id,
+  at: z.string().datetime(),
+  item: z.string().trim().min(1).max(500),
+  quantity: z.number().int().min(1).max(1000000).default(1),
+  valueCp: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().default(null),
+  source: z.enum(["encounter", "location", "shop", "other"]).default("other"),
+  sourceId: Id.nullable().default(null),
+  sourceLabel: z.string().max(200).default(""),
+  recipient: z.string().max(500).default(""),
+});
+const Improvised = z.object({
+  id: Id,
+  at: z.string().datetime(),
+  name: z.string().trim().min(1).max(120),
+  line: z.string().max(500).default(""),
+  locationId: Id.nullable().default(null),
+});
+export type LootEntry = z.infer<typeof Loot>;
 const State = z.object({
   name: z.string().trim().min(1).max(120),
   status: z.enum(["draft", "ready", "played"]),
@@ -34,6 +54,8 @@ const State = z.object({
   carry: z.array(z.string()).optional(),
   revealed: z.array(z.object({ id: z.string().max(512), at: z.string().datetime() })).optional(),
   log: z.array(z.object({ id: Id, at: z.string().datetime(), text: Note })).optional(),
+  loot: z.array(Loot).max(2000).optional(),
+  improvised: z.array(Improvised).max(500).optional(),
 });
 const Create = State.pick({ name: true, prep: true }).partial({ prep: true }).extend({
   id: Id, status: z.enum(["draft", "ready"]).optional(),
@@ -78,15 +100,46 @@ export function sessionJournal(db: Db, campaignId: string, id: string) {
   const update = db.prepare(updateSession);
   return {
     log: current.log ?? [],
-    write: (log: NonNullable<typeof current.log>) => persist(db, update, current, { log }),
+    loot: current.loot ?? [],
+    write: (log: NonNullable<typeof current.log>, loot = current.loot) => persist(db, update, current, { log, loot }),
   };
 }
 
 function persist(db: Db, update: Statement<unknown[]>, current: ReturnType<typeof hydrate>, patch: Partial<z.infer<typeof State>>) {
-  const { name, status, prep, revealed, log, outcome, carry } = current;
-  update.run(JSON.stringify({ name, status, prep, revealed, log, outcome, carry, ...patch }),
+  const { name, status, prep, revealed, log, loot, improvised, outcome, carry } = current;
+  update.run(JSON.stringify({ name, status, prep, revealed, log, loot, improvised, outcome, carry, ...patch }),
     current.version + 1, new Date().toISOString(), current.id);
   recordChange(db, "sessions", current.id, current.version + 1);
+}
+
+/**
+ * NPCs improvised at the table are written into the session first (so the offline queue carries them) and created
+ * here as `npc` entries with the same id. An id that already exists, even deleted, is never recreated.
+ */
+function syncImprovised(db: Db, campaignId: string, before: z.infer<typeof Improvised>[] | undefined,
+  improvised: z.infer<typeof Improvised>[] | undefined) {
+  if (!before?.length && !improvised?.length) return;
+  const { entities } = worldRepository(db);
+  // Undo at the table drops the NPC from the session: remove its entry too while nobody has edited it.
+  const kept = new Set(improvised?.map(npc => npc.id));
+  for (const npc of before ?? []) {
+    const entity = kept.has(npc.id) ? undefined : entities.get(npc.id);
+    if (!entity || entity.campaignId !== campaignId || entity.deletedAt !== null || entity.version !== 0) continue;
+    const now = new Date().toISOString();
+    entities.save({ ...entity, updatedAt: now, deletedAt: now, version: 1 }, false);
+  }
+  for (const npc of improvised ?? []) {
+    if (entities.get(npc.id)) continue;
+    const home = npc.locationId ? entities.get(npc.locationId) : undefined;
+    const homeLocationId = home && home.campaignId === campaignId && home.type === "location" && home.deletedAt === null
+      ? home.id : null;
+    const now = new Date().toISOString();
+    entities.save({
+      id: npc.id, campaignId, type: "npc", name: npc.name, summary: npc.line, body: "", imageAssetId: null,
+      tags: [], parentId: null, createdAt: now, updatedAt: now, version: 0, deletedAt: null,
+      data: { race: "", profession: "", factionId: null, homeLocationId, motivation: "", quirk: "", voice: "", statsRef: null, alive: true },
+    }, true);
+  }
 }
 
 const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
@@ -127,6 +180,15 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };
   });
 
+  // Full sessions for the campaign journal search and the loot ledger (Table falls back to its synced copy).
+  const journal = db.prepare(`SELECT ${columns}, data FROM sessions
+    WHERE campaign_id = ? AND deleted_at IS NULL ORDER BY created_at, id`);
+  app.get(path + "/journal", request => {
+    const { campaignId } = parse(Scope, request.params);
+    requireCampaign(campaignId);
+    return (journal.all(campaignId) as Row[]).map(hydrate);
+  });
+
   app.get(path + "/:id", request => {
     const { campaignId, id } = parse(Params, request.params);
     return requireSession(campaignId, id);
@@ -153,6 +215,7 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     return db.transaction(() => {
       const current = requireVersion(campaignId, id, version);
       if (current.status === "played") fail(409, "session_closed", "Session is closed.");
+      syncImprovised(db, campaignId, current.improvised, state.improvised);
       persist(db, update, current, state);
       return requireSession(campaignId, id);
     }).immediate();

@@ -22,6 +22,7 @@ El harness levanta Fastify y sirve la compilación real de Vite en dos puertos e
 - Generación de un encuentro, envío de dos enemigos al combate, inicio de ronda y persistencia de los PV y del turno después de recargar.
 - Alta rápida en Combate de Mesa: búsqueda de criaturas del libro con cantidad (Goblin 1…4 numerados), monstruo de la campaña con sus PG y CA, «Añadir grupo» con la ficha de combate del PJ y «Tirar por el resto».
 - Creación y edición de una sesión, apertura en Mesa, preparación de la aplicación y las notas, y recarga sin conexión con las notas visibles.
+- Panel de Grupo en Gestión y Mesa (PJ activos, pasivas, salvaciones, orden por Percepción pasiva). En las notas de Mesa: PNJ improvisado con deshacer, botín con procedencia y receptor, ambos también sin conexión y sincronizados al volver; búsqueda en el diario de campaña con resaltado y registro de botín con filtros.
 - Inicio de campaña con fecha del mundo, número de fichas, «Editado recientemente» y alta rápida de PNJ; «Mover a…» táctil hasta el nivel superior del árbol; salida de Mesa desde el menú de la cabecera con confirmación.
 
 La emulación comprueba interacción táctil y viewport. El dispositivo físico, los presupuestos de rendimiento y la instalación como PWA quedan fuera de esta ejecución.

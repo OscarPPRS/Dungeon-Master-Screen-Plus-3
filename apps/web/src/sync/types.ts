@@ -27,6 +27,31 @@ export interface SessionData {
   prep: SessionPrep;
   revealed?: { id: string; at: string }[];
   log?: { id: string; at: string; text: string }[];
+  loot?: LootEntry[];
+  improvised?: ImprovisedNpc[];
+}
+
+/** Treasure the DM hands out, with where it came from and who took it (DM territory, never a PC inventory). */
+export interface LootEntry {
+  id: string;
+  at: string;
+  item: string;
+  quantity: number;
+  valueCp: number | null;
+  source: "encounter" | "location" | "shop" | "other";
+  sourceId: string | null;
+  sourceLabel: string;
+  /** Free text or a PC mention `@[Name](entity:<uuid>)`. */
+  recipient: string;
+}
+
+/** An NPC made up at the table; the server creates the `npc` entry with this id when the session is saved. */
+export interface ImprovisedNpc {
+  id: string;
+  at: string;
+  name: string;
+  line: string;
+  locationId: string | null;
 }
 
 export type SessionMutation = { id: string } & (

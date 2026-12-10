@@ -102,6 +102,24 @@ it("merges both sides of a session log on conflict and keeps the newer local rev
   store.close();
 });
 
+it("keeps loot and improvised NPCs recorded offline when the remote session is newer", async () => {
+  const at = record.updatedAt;
+  const local = { ...record, version: 3, updatedAt: "2026-01-01T00:01:00.000Z",
+    loot: [{ id: "l1", at, item: "Silver ring" }], improvised: [{ id: "n1", at, name: "Mara" }] };
+  const remote = { ...record, version: 4, loot: [{ id: "l0", at, item: "Map" }] };
+  const request = vi.fn<typeof api>()
+    .mockRejectedValueOnce(new ApiRequestError(409, "version_conflict", "Version conflict"))
+    .mockResolvedValueOnce(remote)
+    .mockImplementationOnce(async (_path, init) => ({ ...JSON.parse(String(init?.body)), version: 5 }));
+  const store = await openLiveStore(campaignId, { indexedDB: new IDBFactory(), request: request as typeof api });
+  await store.queue("sessions", local as typeof record);
+  await store.flush();
+  const sent = JSON.parse(String(request.mock.calls[2]![1]?.body));
+  expect(sent.loot.map((entry: { id: string }) => entry.id)).toEqual(["l0", "l1"]);
+  expect(sent.improvised.map((entry: { id: string }) => entry.id)).toEqual(["n1"]);
+  store.close();
+});
+
 it("creates an encounter made offline with POST, then sends later edits with PUT", async () => {
   const request = vi.fn<typeof api>()
     .mockRejectedValueOnce(new TypeError("offline"))

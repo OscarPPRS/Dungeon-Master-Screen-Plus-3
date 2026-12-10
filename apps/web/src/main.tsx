@@ -57,6 +57,8 @@ const router = createBrowserRouter([
       { path: "generators/*", lazy: () => import("./features/encounters/GeneratorPages.js").then(({ ManageGenerators }) => ({ Component: ManageGenerators })) },
       { path: "sessions/*", lazy: () => import("./features/sessions/SessionsPage.js").then(({ ManageSessions }) => ({ Component: ManageSessions })) },
       { path: "reference/*", lazy: () => import("./features/reference/ReferencePage.js").then(({ ManageReference }) => ({ Component: ManageReference })) },
+      { path: "party", lazy: () => import("./features/party/PartyPage.js").then(({ ManageParty }) => ({ Component: ManageParty })) },
+      { path: "journal", lazy: () => import("./features/sessions/JournalPage.js").then(({ ManageJournal }) => ({ Component: ManageJournal })) },
       { path: "ai", lazy: async () => ({ Component: (await import("./features/ai/PromptsPage.js")).default }) },
       { path: "style", lazy: async () => ({ Component: (await import("./core/StyleGuide.js")).default }) },
     ],
@@ -74,6 +76,8 @@ const router = createBrowserRouter([
       { path: "combat/*", lazy: async () => ({ Component: (await import("./features/combat/CombatPage.js")).default }) },
       { path: "reference/*", lazy: () => import("./features/reference/ReferencePage.js").then(({ TableReference }) => ({ Component: TableReference })) },
       { path: "notes/*", lazy: () => import("./features/sessions/SessionsPage.js").then(({ TableSessions }) => ({ Component: TableSessions })) },
+      { path: "party", lazy: () => import("./features/party/PartyPage.js").then(({ TableParty }) => ({ Component: TableParty })) },
+      { path: "journal", lazy: () => import("./features/sessions/JournalPage.js").then(({ TableJournal }) => ({ Component: TableJournal })) },
     ],
   },
 ]);

@@ -184,7 +184,7 @@
 }
 .table .shell-modes { flex: none; }
 .table .shell-modes a { flex-direction: column; gap: 2px; padding: var(--gap-xs) var(--gap); font-size: var(--font-tiny); }
-.tabbar { grid-template-columns: repeat(7, minmax(max-content, 1fr)); flex: 1; }
+.tabbar { grid-template-columns: repeat(8, minmax(max-content, 1fr)); flex: 1; }
 .table .shell-nav a {
   flex-direction: column;
   justify-content: center;

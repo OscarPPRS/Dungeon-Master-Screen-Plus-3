@@ -68,14 +68,21 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
     }, true);
   }
 
-  function mergeLog(remote: LiveRecord, local: LiveRecord) {
-    type Entry = { id?: string; at: string; text: string };
-    const entries = (record: LiveRecord) => (record as LiveRecord & { log?: Entry[] }).log ?? [];
+  /** Union by id of the append-only lists (journal, loot, improvised NPCs) so neither side loses an addition. */
+  function mergeLists(remote: LiveRecord, local: LiveRecord) {
+    type Entry = { id?: string; at: string; text?: string };
     const key = (entry: Entry) => entry.id ?? JSON.stringify([entry.at, entry.text]);
-    const old = entries(remote);
-    const known = new Set(old.map(key));
-    const extra = entries(local).filter(entry => !known.has(key(entry)));
-    return { added: extra.length > 0, entries: [...old, ...extra] };
+    let added = false;
+    const merged: Record<string, Entry[]> = {};
+    for (const field of ["log", "loot", "improvised"] as const) {
+      const entries = (record: LiveRecord) => (record as LiveRecord & Record<string, Entry[] | undefined>)[field] ?? [];
+      const old = entries(remote);
+      const known = new Set(old.map(key));
+      const extra = entries(local).filter(entry => !known.has(key(entry)));
+      if (extra.length) added = true;
+      if (old.length || extra.length) merged[field] = [...old, ...extra];
+    }
+    return { added, merged };
   }
 
   async function send(draft: LiveDraft): Promise<{ saved: LiveRecord; wrote: boolean }> {
@@ -88,14 +95,14 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
     } catch (error) {
       if (!(error instanceof ApiRequestError) || error.code !== "version_conflict") throw error;
       const remote = await request<LiveRecord>(path, { cache: "no-store" });
-      const log = mergeLog(remote, record);
+      const lists = mergeLists(remote, record);
       const remoteWins = remote.updatedAt >= record.updatedAt && !create;
-      if (remoteWins && !log.added) return { saved: remote, wrote: false };
+      if (remoteWins && !lists.added) return { saved: remote, wrote: false };
       const winner = remoteWins ? remote : record;
       const snapshot = table === "sessions"
         ? { ...remote, revealed: (winner as LiveRecord & { revealed?: unknown }).revealed }
         : winner;
-      const recordToSave = { ...snapshot, ...(log.entries.length && { log: log.entries }), version: remote.version };
+      const recordToSave = { ...snapshot, ...lists.merged, version: remote.version };
       return {
         saved: await request<LiveRecord>(path, { method: "PUT", body: JSON.stringify(recordToSave) }),
         wrote: !remoteWins,

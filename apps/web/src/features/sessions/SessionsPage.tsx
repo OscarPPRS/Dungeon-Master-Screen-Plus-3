@@ -13,6 +13,7 @@ import { campaignKey, remove, save, sortedByName, useRequest } from "../world/re
 import { SessionDiscoveries, SessionLog, TableSession } from "./TableSession.js";
 import { Button, Chip, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
 import { steps, type Step } from "./steps.js";
+import { LootForm, LootList } from "./LootForm.js";
 import "../world/world.css";
 import "./sessions.css";
 
@@ -37,9 +38,12 @@ function SessionsPage({ table }: { table: boolean }) {
   const campaigns = sortedByName(result?.data ?? []);
   const selected = campaigns.find(campaign => campaign.id === campaignId);
   return <section className={"world-feature sessions" + (table ? " is-table" : "")}>
-    <PageHeader title={t("nav.sessions")} actions={!table && selected && !creating
-      ? <Button icon="plus" onClick={() => setCreating(true)}>{t("session.create")}</Button>
-      : undefined} />
+    <PageHeader title={t("nav.sessions")} actions={selected && !creating ? <>
+      <Link className="ui-button ui-secondary" to={(table ? "/table/journal?" : "/manage/journal?") + new URLSearchParams({ campaign: selected.id })}>
+        {t("journal.title")}
+      </Link>
+      {!table && <Button icon="plus" onClick={() => setCreating(true)}>{t("session.create")}</Button>}
+    </> : undefined} />
     <RequestStatus result={result} empty={!campaigns.length} />
     {!table && campaigns.length > 0 && <label className="world-field">{t("sessions.campaign")}
       <select value={selected?.id ?? ""} onChange={event => {
@@ -254,6 +258,13 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
       <SessionLog session={draft} />
       <h3>{t("sessions.discoveries")}</h3>
       <SessionDiscoveries session={draft} />
+    </section>
+    <section className="world-panel world-stack">
+      <h3>{t("loot.title")}</h3>
+      <LootList entries={draft.loot ?? []} campaignId={draft.campaignId} onRemove={draft.status === "played" ? undefined
+        : id => edit({ loot: (draft.loot ?? []).filter(entry => entry.id !== id) })} />
+      {draft.status !== "played" && <LootForm campaignId={draft.campaignId}
+        onAdd={entry => edit({ loot: [...draft.loot ?? [], entry] })} />}
     </section>
     {draft.status !== "played" && <PartyActions campaignId={draft.campaignId} sessionId={draft.id}
       disabled={dirty || mutation.busy} changed={refreshJournal} />}
