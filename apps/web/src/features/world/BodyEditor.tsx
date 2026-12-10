@@ -10,7 +10,9 @@ import { sortedByName, entitiesPath, useRequest } from "./requests.js";
 
 const MarkdownPreview = lazy(() => import("./MarkdownPreview.js"));
 
-export function BodyEditor({ campaignId, body, onChange, label = t("world.body") }: { campaignId: string; body: string; onChange: (body: string) => void; label?: string }) {
+export function BodyEditor({ campaignId, body, onChange, label = t("world.body"), autoGrow = false, rows = 8 }: {
+  campaignId: string; body: string; onChange: (body: string) => void; label?: string; autoGrow?: boolean; rows?: number;
+}) {
   const input = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const [linkAt, setLinkAt] = useState<{ start: number; end: number }>();
@@ -39,7 +41,11 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
     });
   }
 
-  return <section className="world-panel">
+  const renderedPreview = preview && <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
+    <MarkdownPreview campaignId={campaignId} body={body} />
+  </Suspense>;
+
+  return <section className={autoGrow ? "world-panel world-body-grow" : "world-panel"}>
     <header className="world-heading">
       <h3><label htmlFor={preview ? undefined : id}>{label}</label></h3>
       {!preview && <IconButton icon="at-sign" label={t("world.linkEntity")} onClick={() => setLinkAt(linkAt ? undefined : {
@@ -62,12 +68,12 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
       const caret = tableAt.start + added.length;
       requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(caret, caret); });
     }} />}
-    {preview
-      ? <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-        <MarkdownPreview campaignId={campaignId} body={body} />
-      </Suspense>
+    {preview && !autoGrow
+      ? renderedPreview
       : <div className="world-note-split">
-        <div><textarea id={id} ref={input} rows={8} value={body} placeholder={t("world.mentionHint")}
+        <div><textarea id={id} ref={input} rows={rows} value={body} placeholder={t("world.mentionHint")}
+          className={preview ? "is-previewing" : undefined}
+          style={autoGrow ? { minHeight: `calc(${rows}lh + var(--gap) + 2px)` } : undefined}
           aria-describedby={range ? id + "-results" : undefined}
           onChange={event => { onChange(event.target.value); updateRange(event.currentTarget); }}
           onClick={event => updateRange(event.currentTarget)}
@@ -102,7 +108,9 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
           </li>)}</ul>
         </div>}
         </div>
-        <LivePreview campaignId={campaignId} body={body} />
+        {autoGrow
+          ? preview && <div className="world-body-preview">{renderedPreview}</div>
+          : <LivePreview campaignId={campaignId} body={body} />}
       </div>}
   </section>;
 }

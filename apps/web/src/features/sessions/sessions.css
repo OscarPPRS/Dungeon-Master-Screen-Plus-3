@@ -9,9 +9,17 @@
 .session-prep-all { display: grid; gap: var(--gap); }
 .session-steps.is-row { flex-direction: row; flex-wrap: wrap; position: sticky; top: 0; z-index: 1;
   padding-block: var(--gap-xs); background: var(--texture-surface), var(--surface); }
-.session-prep-grid { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
+.session-prep-grid { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1400px) {
+  .session-prep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .session-prep-step { scroll-margin-top: calc(var(--touch) * 2); }
-.sessions:has(.session-prep-all) { max-width: none; }
+.sessions:has(.session-prep-view) { max-width: none; }
+.sessions .world-panel.world-body-grow { max-inline-size: 88ch; margin-inline: auto; padding: var(--gap-sm);
+  border: 0; background: transparent; }
+.session-editor-columns > .world-body-grow { width: 100%; }
+.sessions .world-body-grow .world-heading { justify-content: start; gap: var(--gap-xs); margin-block-end: var(--gap-xs); }
+.sessions .world-body-grow .world-heading h3 { margin-inline-end: auto; }
 .session-live-tabs { display: flex; flex-wrap: wrap; gap: var(--gap-xs); position: sticky; top: 0;
   background: var(--texture-surface), var(--surface); z-index: 1; }
 .session-live a.world-chip, .session-live .ui-chip-main, .session-entity-sheet a.world-chip {

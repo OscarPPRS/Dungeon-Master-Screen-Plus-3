@@ -119,6 +119,12 @@
   .world-note-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
   .world-live-preview { display: block; min-width: 0; }
 }
+.world-body-grow .world-note-split { display: block; position: relative; }
+.world-body-grow textarea { display: block; field-sizing: content; max-block-size: 70dvh; }
+/* Keep the textarea in layout so preview inherits its current height, including manual resizing. */
+.world-body-grow .is-previewing { visibility: hidden; }
+.world-body-preview { position: absolute; inset: 0; overflow: auto; padding: calc(var(--gap) / 2);
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 .world-calendar-compact { position: relative; }
 .world-calendar-compact summary { display: grid; align-items: center; min-height: var(--hit); cursor: pointer; }
 .world-calendar-popover { position: absolute; z-index: 3; inset-inline-end: 0; width: min(30rem, 85vw); max-height: 65dvh; overflow: auto; }
