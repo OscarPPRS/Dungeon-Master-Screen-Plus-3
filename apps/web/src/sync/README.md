@@ -1,6 +1,6 @@
 ﻿# Campaign sync
 
-T2 imports `openCampaignSync` and the exported types from `apps/web/src/sync/index.ts`.
+Table mode imports `openCampaignSync` and the exported types from `apps/web/src/sync/index.ts`.
 
 ```ts
 const sync = await openCampaignSync(campaignId);

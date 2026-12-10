@@ -1,6 +1,6 @@
-# Contracts (wave 0)
+# Contracts
 
-Shared rules every agent works against. Only the integrator changes `packages/shared` or this file.
+Shared rules for all work on the repo. Changes to `packages/shared` or this file are made when integrating into `main`.
 
 ## Stack
 - npm workspaces monorepo, TypeScript strict, Node ≥ 22.
@@ -24,28 +24,28 @@ Shared rules every agent works against. Only the integrator changes `packages/sh
 - Every synced table has the sync columns; every write calls `recordChange` in the same transaction.
 - Entity type-specific fields live in the JSON `data` column.
 
-## Folder ownership
-| Agent | Owns |
+## Folder map
+| Area | Folders |
 | --- | --- |
-| Integrator (A0) | repo root, `packages/shared`, `apps/*/src/core`, `apps/server/src/db`, `docs/` |
-| D1 Data 5e | `packages/data-5e` |
-| D2 Renderer | `packages/render-5e` |
-| D3 Reference | `apps/*/src/features/reference` |
-| M1 World server | `apps/server/src/features/world` |
-| M2 World UI | `apps/web/src/features/world` |
-| P1 Map | `apps/*/src/features/map` |
-| G1–G3 Generators | `packages/generators/*`, `apps/*/src/features/{tables,encounters,generate}` |
-| C1 Combat | `apps/*/src/features/combat` |
-| S1 Sessions | `apps/*/src/features/sessions` |
-| I1 Notion import | `tools/import-notion` |
-| T1 Sync / T2 Table mode | `apps/*/src/sync`, `apps/web/src/table-mode` |
-| V1 Living world | `apps/*/src/features/world-clock` |
-| IA1 AI | `packages/ai`, `apps/*/src/features/ai` |
-| Q1 QA | `e2e/` |
+| Shared contracts, core, database, docs | repo root, `packages/shared`, `apps/*/src/core`, `apps/server/src/db`, `docs/` |
+| Book data import | `packages/data-5e` |
+| Statblock and rules renderer | `packages/render-5e` |
+| Rules reference | `apps/*/src/features/reference` |
+| World (entities, shops, PCs) | `apps/*/src/features/world` |
+| Map | `apps/*/src/features/map` |
+| Generators and custom tables | `packages/generators`, `apps/*/src/features/{tables,encounters,generate}` |
+| Combat tracker | `apps/*/src/features/combat` |
+| Sessions, journal and loot ledger | `apps/*/src/features/sessions` |
+| Party panel | `apps/web/src/features/party` |
+| Living world (calendar, clocks, travel, rests, dates) | `apps/*/src/features/world-clock` |
+| AI prompts | `apps/web/src/features/ai` |
+| Sync and Table mode (offline) | `apps/web/src/sync`, `apps/web/src/table-mode` |
+| Notion import | `tools/import-notion` |
+| End-to-end tests | `e2e/` |
 
 A feature registers server routes as a Fastify plugin under its `ROUTES` prefix, and web routes by replacing
 its `Placeholder` in `apps/web/src/main.tsx` (the only shared file features may touch, one line each).
-New migrations: send the SQL to the integrator.
+New migrations are appended in `apps/server/src/db/migrations.ts`.
 
 ## Privacy (public repo)
 - Never commit book data, campaign data, Notion exports or keys. Paths come from `.env` (`FIVETOOLS_DATA_DIR`, `APP_DATA_DIR`), see `.env.example`.
@@ -94,18 +94,18 @@ shell), `Skeleton`/`SkeletonCard`, `Badge`/`Chip`, `ConfirmDialog`/`useConfirm()
 - Initial JS budget for this redesign: ≤ 120 kB gzip (112 kB after UI v2).
 
 ## Budgets (reference tablet: Redmi Pad SE, 11" 1920×1200, Snapdragon 680, 4 GB RAM, Chrome)
-- Initial JS ≤ 300 KB gzip in table mode; every feature lazy-loaded.
+- Initial JS ≤ 120 KB gzip (reported by `npm run build`); every feature and the Castellano catalogue lazy-loaded.
 - Book data on the tablet: preprocessed and compressed, target ≤ 40 MB, never the raw 120 MB JSON.
 - Interaction response ≤ 100 ms; search results ≤ 300 ms on the tablet.
 - Map images tiled when larger than 4096 px on either side.
 
 ## Delivery
-Branch `ola-N/<agent>` in its own worktree → PR with: what it does, how to test it, what is pending,
-assumptions about other agents. `npm run check` green.
+Work on a branch in its own worktree and merge into `main` with: what it does, how to test it, what is pending.
+Before merging: `npm run check` green, `npm run build` within budget and the e2e suite (`e2e/`, `npm test`) green.
 
 ## Product rule: DM territory vs player territory
 The app is the Dungeon Master's tool. Players manage their own characters.
-- **Player territory (do not manage):** PC hit points outside combat, spell slots, hit dice, class resources, personal inventory, death saves, levelling up, character sheets. PC records stay a light reference: name, player, AC, passives, languages, goals, optional max HP.
+- **Player territory (do not manage):** PC hit points outside combat, spell slots, hit dice, class resources, personal inventory, death saves, levelling up, character sheets. PC records stay a light reference the DM types once: name, player, AC, passives, languages, goals and an optional combat sheet (max HP, initiative bonus, speed, saves, spell save DC, combat notes) copied into combat.
 - **DM territory (manage fully):** the world (places, NPCs, factions, shops and their stock), monsters and encounters, the calendar, faction clocks and consequences, sessions (prep, revealed secrets, timed log, outcome), and rewards the DM grants (XP awards, treasure found, prices agreed).
 - **Party-wide events are DM actions** (long rest, short rest, travel, XP/treasure award): the app records them, advances time and the world, and logs them to the session — it never applies per-PC bookkeeping (no HP/slot restoration).
 - In combat, PCs need initiative and AC; their HP is optional and informational.

@@ -288,7 +288,7 @@ const en = {
   "world.confirmDelete": "Delete this world entry?",
   "world.deleteCulture": "Delete name culture",
   "world.confirmDeleteCulture": "Delete this name culture? Zones using it will need a different name culture.",
-  "world.cultureHelp": "A name culture groups names that fit together, for example Aleria or Norse-inspired names. Use it for a fictional culture or take inspiration from a real one.",
+  "world.cultureHelp": "A name culture groups names that fit together, for example Valdmark or Norse-inspired names. Use it for a fictional culture or take inspiration from a real one.",
   "world.cultureListHelp": "Add a list, give it a title such as First names, then enter one name per line. Save the culture before drawing names.",
   "world.zoneSetup": "To link a random table or a name culture, enable its override under Zone profile and choose it here. Locations below this one inherit the setting.",
   "world.noCampaign": "Set a current campaign to open its world.",

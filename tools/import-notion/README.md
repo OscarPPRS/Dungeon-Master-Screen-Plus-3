@@ -2,12 +2,12 @@
 
 Use an extracted Notion **Markdown & CSV** export of the campaign with subpages included. Keep the export, mapping and staging database outside the repository. The importer runs offline and uses no Notion credentials.
 
-Create a UTF-8 mapping JSON alongside the export. This example starts a campaign named Aleria. An empty `pages` object imports every Markdown page as a document.
+Create a UTF-8 mapping JSON alongside the export. This example starts a campaign named Valdmark. An empty `pages` object imports every Markdown page as a document.
 
 ```json
 {
-  "campaignKey": "aleria",
-  "campaignName": "Aleria",
+  "campaignKey": "valdmark",
+  "campaignName": "Valdmark",
   "pages": {}
 }
 ```
@@ -30,7 +30,7 @@ npx tsx tools/import-notion/cli.ts --export "C:/private/export" --mapping "C:/pr
 
 This writes `notion-import.sqlite` in the scratch directory. The app normally opens `app.sqlite`. The staging write uses one transaction with the world repository, sync log and backlink index. Repeating the command inserts newly found pages and skips existing IDs, preserving local edits. To review a revised mapping or export from scratch, use a fresh staging directory. A missing page in a later export never triggers deletion. A matching soft-deleted record aborts the transaction.
 
-CSV files are counted but row data and database properties are outside this import. Row pages with Markdown are imported like other pages. Attachments, HTML exports and Markdown reference-style links are outside this import. Attachment links remain in the Markdown and the assets are not copied. The workflow was validated with synthetic pages. The Aleria export layout, types and coverage still need verification against a local copy.
+CSV files are counted but row data and database properties are outside this import. Row pages with Markdown are imported like other pages. Attachments, HTML exports and Markdown reference-style links are outside this import. Attachment links remain in the Markdown and the assets are not copied. The workflow was validated with synthetic pages.
 
 ```powershell
 npm test -- tools/import-notion

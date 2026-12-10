@@ -1,4 +1,4 @@
-﻿# V1 Living world
+﻿# Living world
 
 Open **World** in Manage or Table mode. **Campaign calendar** shows the current world date and opens its controls. An existing date stays free-form until the GM configures a calendar. Set the ordered month names and lengths and explicitly choose the starting date. From then on, the GM can set the date or advance it by a positive number of days. Switching back to free form from the UI retains the displayed date as text.
 
@@ -8,7 +8,7 @@ Open a faction or threat for its **Progress clocks**. Each entry supports multip
 
 **Dated events.** NPCs, factions, locations and threats keep `data.dates` (`DatedEvent` in `@dmsp/shared`). When time advances (calendar advance or set date, rests, travel) every dated event in `(old date, new date]` is announced once: the response returns `reached`, a `dates_reached` history event is stored (calendar actions) and a journal entry is written to the activity session or, for calendar actions, to the given `sessionId` or the most recently edited open session. Undoing an activity removes its dates entry too. `GET …/world/calendar/dates` lists every valid dated event with its day ordinal.
 
-## Handoff for T1 sync
+## Storage and sync
 
 The server migration is exported from `migration.ts` and appended to the normal migration list. It creates empty tables and leaves existing campaign rows intact. These tables use the standard sync columns `id`, `created_at`, `updated_at`, `version` and `deleted_at`.
 
@@ -20,4 +20,4 @@ The server migration is exported from `migration.ts` and appended to the normal 
 
 Continue to sync `campaigns.current_date` as nullable text. With a configured calendar it stores `year/month/day` using one-based month and day numbers. Otherwise it holds the legacy free-form value. The calendar endpoint returns the display label and structured date. A calendar action uses the campaign version as its concurrency token and commits calendar settings, campaign data, event and their change-log entries atomically. Consumers should apply the settings and corresponding campaign date together before exposing the new calendar state. On a pull, clock and event records must resolve their foreign keys after campaigns and entities have been applied. Preserve event IDs and snapshots and retain archived clocks as long as their events reference them.
 
-Each V1 mutation goes through `recordChange` within the same transaction. The generic campaign PUT preserves the configured date when omitted and rejects changes to it. V1 currently uses the normal online API, with no offline command replay. If T1 adds offline mutations, route them through equivalent version checks and atomic event creation so an accepted replay records the change once.
+Each living-world mutation goes through `recordChange` within the same transaction. The generic campaign PUT preserves the configured date when omitted and rejects changes to it. It currently uses the normal online API, with no offline command replay. If offline mutations are added, route them through equivalent version checks and atomic event creation so an accepted replay records the change once.

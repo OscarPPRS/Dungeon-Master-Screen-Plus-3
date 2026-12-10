@@ -251,7 +251,7 @@ export const es: Partial<Record<MessageKey, string>> = {
   "world.confirmDelete": "¿Eliminar esta ficha del mundo?",
   "world.deleteCulture": "Eliminar cultura de nombres",
   "world.confirmDeleteCulture": "¿Eliminar esta cultura de nombres? Las zonas que la usen necesitarán otra.",
-  "world.cultureHelp": "Una cultura de nombres reúne nombres que encajan entre sí. Puedes crear una cultura ficticia, como Aleria, o inspirarte en una real, como la nórdica.",
+  "world.cultureHelp": "Una cultura de nombres reúne nombres que encajan entre sí. Puedes crear una cultura ficticia, como Valdmark, o inspirarte en una real, como la nórdica.",
   "world.cultureListHelp": "Añade una lista, ponle un título como «Nombres de pila» y escribe un nombre por línea. Guarda la cultura antes de sacar nombres.",
   "world.zoneSetup": "Para vincular una tabla aleatoria o una cultura de nombres, marca su opción «Personalizar» en el perfil de zona y selecciónala aquí. Las ubicaciones que contiene esta zona heredan el ajuste.",
   "world.noCampaign": "Elige la campaña actual para abrir su mundo.",

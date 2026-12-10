@@ -8,14 +8,14 @@ Plain HTTP on the LAN supports connected use. It requires a trusted HTTPS deploy
 
 The worker caches production HTML, icons, manifest and generated static assets by build. It serves the cached entry point for Table navigations, including deep links. Campaign media and API writes are outside the shell cache. Campaign preparation separately saves up to 12 MiB of resolved roster and linked prep creatures, conditions, and quick rules. The 50 most recently opened book records have a separate 4 MiB budget. The Reference view reports saved records and any requested references the preparation could not save.
 
-## T1 integration
+## Campaign data provider
 
 The Table layout connects the provider in `campaign-data.ts`. Preparing a selection downloads the campaign snapshot to IndexedDB. Combat and session play read cached records after losing the server. Prepare each campaign while connected. Live edits are stored together with the existing campaign snapshot and queued by record. Keep a Table screen open while reconnecting to retry pending writes. A temporary local journal bridges the IndexedDB commit if the page closes immediately after an edit. Entity sheets can open campaign entries downloaded with the snapshot. Full reference entries and campaign media still need the server.
 
-Wrap the Table layout in `TableDataPreparationContext.Provider` with an implementation from T1. The UI derives the scope from the current `campaign` query parameter or existing selected campaign, and the explicit `session` parameter in Notes when present.
+Wrap the Table layout in `TableDataPreparationContext.Provider` with an implementation of the provider. The UI derives the scope from the current `campaign` query parameter or existing selected campaign, and the explicit `session` parameter in Notes when present.
 
 - `inspect(scope, signal)` reads durable local availability and works offline. Report `ready` only if Table feature readers can actually access the required data for that scope offline. Report `missing` if the data is absent or partial.
-- `prepare(scope)` downloads the selected scope through T1 while connected. Reject on failure and let the next inspection establish whether the data is usable.
+- `prepare(scope)` downloads the selected scope through campaign sync while connected. Reject on failure and let the next inspection establish whether the data is usable.
 - `subscribe(scope, onChange)` notifies the UI when availability or progress changes. Return a cleanup callback. While preparing, report a percent from 0 to 100 if measurable.
 
 The provider also owns connecting the feature readers to local data. With no provider, the UI explicitly reports that offline campaign and session downloads are unavailable.
@@ -23,7 +23,7 @@ The provider also owns connecting the feature readers to local data. With no pro
 
 ## Trusted HTTPS on the LAN
 
-1. On the host, run `mkcert -install`, then generate a certificate for the exact LAN address the tablet will open. For example, `mkcert -cert-file table.pem -key-file table-key.pem 192.168.1.25`. Substitute your host address. Keep the private key outside the repository.
+1. On the host, run `mkcert -install`, then generate a certificate for the exact LAN address the tablet will open. For example, `mkcert -cert-file table.pem -key-file table-key.pem 192.168.x.y`. Substitute your host address. Keep the private key outside the repository.
 2. Run `mkcert -CAROOT` on the host. Transfer only `rootCA.pem` to the tablet and install it as a CA certificate in Android's security settings. Never transfer `rootCA-key.pem`.
 3. Configure your HTTPS reverse proxy with the generated certificate and key. Serve the production web build and proxy `/api/*` to Fastify on the same origin. Allow the chosen proxy port on the private network.
 4. Open the LAN HTTPS URL in Chrome. Check that the browser accepts the certificate, select **Prepare Table app** and prepare the selected campaign. Install the app using Chrome's menu.

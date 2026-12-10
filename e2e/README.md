@@ -1,4 +1,4 @@
-# Q1 · Regresión de los recorridos de Mesa
+# Regresión de los recorridos de Mesa
 
 Ejecuta estos comandos desde la raíz con Node.js 22 o posterior.
 
@@ -29,6 +29,6 @@ El harness levanta Fastify y sirve la compilación real de Vite en dos puertos e
 
 La emulación comprueba interacción táctil y viewport. El dispositivo físico, los presupuestos de rendimiento y la instalación como PWA quedan fuera de esta ejecución.
 
-## Q1-01 · Texto alternativo desactualizado al cambiar de versión del mapa
+## Texto alternativo desactualizado al cambiar de versión del mapa
 
 El caso `map image alternative text follows the selected version when both versions reuse an asset` crea las versiones Morning y Evening con la misma imagen. Al elegir Evening en Mesa, tanto los marcadores como el texto alternativo deben corresponder a esa versión. Ejecuta la regresión con `npx playwright test -g "map image alternative text"` desde `e2e/`.
