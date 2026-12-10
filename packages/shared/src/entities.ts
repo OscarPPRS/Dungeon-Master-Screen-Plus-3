@@ -93,9 +93,19 @@ export const ThreatData = z.object({
   ifUnchecked: z.string().default(""),
 });
 
+export const ABILITIES = ["str", "dex", "con", "int", "wis", "cha"] as const;
+export type Ability = typeof ABILITIES[number];
+const Save = z.number().int().min(-20).max(30);
+
 export const PcData = z.object({
   maxHp: z.number().int().min(0).max(999999).optional(),
   ac: z.number().int().min(0).max(999999).optional(),
+  // Combat reference the DM types once (DM territory): never tracked resources, slots or money.
+  initiativeBonus: z.number().int().min(-20).max(30).optional(),
+  speed: z.string().max(120).optional(),
+  spellSaveDc: z.number().int().min(0).max(99).optional(),
+  saves: z.object({ str: Save, dex: Save, con: Save, int: Save, wis: Save, cha: Save }).partial().default({}),
+  combatNotes: z.string().max(500).optional(),
   player: z.string().default(""),
   race: z.string().default(""),
   className: z.string().default(""),

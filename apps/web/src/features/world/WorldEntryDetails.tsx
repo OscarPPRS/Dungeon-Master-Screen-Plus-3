@@ -1,5 +1,5 @@
 import { priceParts } from "./entityForm.js";
-import type { Entity, EntityOf, NameCulture } from "@dmsp/shared";
+import { ABILITIES, type Entity, type EntityOf, type NameCulture } from "@dmsp/shared";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../core/ui/index.js";
@@ -62,8 +62,14 @@ export function EntryDetails({ entity, context, cultures, npcPart }: {
     }
     case "pc": {
       const { player, race, className, level, background, goals, skills, languages, passives } = entity.data;
+      const { ac, maxHp, initiativeBonus, speed, spellSaveDc, combatNotes } = entity.data;
+      const bonus = (value: number) => (value < 0 ? "−" + Math.abs(value) : "+" + value);
+      const saves = ABILITIES.flatMap(key => entity.data.saves?.[key] === undefined ? []
+        : [fieldLabel(key) + " " + bonus(entity.data.saves[key]!)]).join(" · ");
       return <>
         <DetailPanel values={{ player, race, className, level, background, goals, skills: skills.join(", "), languages: languages.join(", ") }} />
+        <DetailPanel title={t("combat.pcSheet")} values={{ ac, maxHp, speed, spellSaveDc,
+          initiativeBonus: initiativeBonus === undefined ? undefined : bonus(initiativeBonus), saves, combatNotes }} />
         {Object.keys(passives).length > 0 && <section className="world-panel world-stack">
           <h3>{fieldLabel("passives")}</h3><Facts values={passives} />
         </section>}

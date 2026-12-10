@@ -1,4 +1,4 @@
-import type { SyncFields } from "@dmsp/shared";
+import type { Ability, EntityOf, SyncFields } from "@dmsp/shared";
 
 export interface Condition {
   id: string;
@@ -8,6 +8,16 @@ export interface Condition {
   expiresOn?: { combatantId: string; at: "start" | "end"; round: number };
 }
 
+/** The DM's combat reference copy of a PC, taken from the PC record when it joins (never live resources). */
+export interface PcSheet {
+  initiativeBonus?: number;
+  speed?: string;
+  passivePerception?: number;
+  spellSaveDc?: number;
+  saves?: Partial<Record<Ability, number>>;
+  notes?: string;
+}
+
 export interface Combatant {
   id: string;
   name: string;
@@ -15,6 +25,9 @@ export interface Combatant {
   hp: number;
   maxHp: number;
   ref?: string;
+  /** Campaign monster entity this combatant was created from. */
+  entityId?: string;
+  sheet?: PcSheet;
   kind?: "pc" | "monster" | "lair";
   order?: number;
   ac?: number;
@@ -200,4 +213,124 @@ export function referenceStats(raw: unknown): Pick<Combatant, "dexMod" | "ac" | 
     ...(typeof actions === "number" && Number.isInteger(actions) && actions > 0 && actions <= 20 &&
       { legendary: { max: actions, used: 0 } }),
   };
+}
+
+export const ROSTER_LIMIT = 100;
+
+/** Adds rows in order and stops at the roster limit. */
+export function addCombatants(encounter: Encounter, rows: readonly Combatant[]): Encounter {
+  return rows.slice(0, Math.max(0, ROSTER_LIMIT - encounter.combatants.length)).reduce(addCombatant, encounter);
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Names for `quantity` new copies of `base`: "Goblin" alone, or "Goblin 1..N".
+ * Numbering continues after copies already in the roster (a bare "Goblin" counts as 1).
+ */
+export function numberedNames(existing: readonly Pick<Combatant, "name">[], base: string, quantity: number, limit = 120) {
+  const name = base.trim().slice(0, limit);
+  const pattern = new RegExp("^" + escapeRegExp(name) + "(?: (\\d+))?$", "i");
+  const highest = existing.reduce((max, row) => {
+    const match = pattern.exec(row.name.trim());
+    return match ? Math.max(max, match[1] ? Number(match[1]) : 1) : max;
+  }, 0);
+  if (!highest && quantity === 1) return [name];
+  return Array.from({ length: quantity }, (_, index) => {
+    const suffix = " " + (highest + index + 1);
+    return name.slice(0, limit - suffix.length) + suffix;
+  });
+}
+
+/** Rolls "2d6 + 4"-style expressions; undefined when the formula is not plain dice plus a modifier. */
+export function rollDice(formula: string, roll = Math.random) {
+  const terms = formula.replace(/\s+/g, "").match(/^(\d*)d(\d+)((?:[+-]\d+)*)$/i);
+  if (!terms) return undefined;
+  const count = Number(terms[1] || 1);
+  const sides = Number(terms[2]);
+  if (count > 100 || sides < 1 || sides > 1000) return undefined;
+  const modifier = (terms[3]!.match(/[+-]\d+/g) ?? []).reduce((sum, value) => sum + Number(value), 0);
+  let total = modifier;
+  for (let index = 0; index < count; index++) total += 1 + Math.floor(roll() * sides);
+  return total;
+}
+
+export function referenceHpFormula(raw: unknown) {
+  if (!raw || typeof raw !== "object" || !("hp" in raw)) return undefined;
+  const hp = raw.hp;
+  if (!hp || typeof hp !== "object" || !("formula" in hp)) return undefined;
+  return typeof hp.formula === "string" ? hp.formula : undefined;
+}
+
+export interface CreatureTemplate {
+  name: string;
+  ref?: string;
+  entityId?: string;
+  hp?: number;
+  hpFormula?: string;
+  stats: Pick<Combatant, "dexMod" | "ac" | "xp" | "legendary">;
+}
+
+/** A template from a 5e.tools-shaped stat block (book record or campaign monster). */
+export function creatureTemplate(name: string, raw: unknown, links: Pick<CreatureTemplate, "ref" | "entityId"> = {}): CreatureTemplate {
+  return { name, ...links, hp: referenceHp(raw), hpFormula: referenceHpFormula(raw), stats: referenceStats(raw) };
+}
+
+/** A template copied from a combatant already in the roster ("one more goblin"). */
+export function combatantTemplate(row: Combatant): CreatureTemplate {
+  const base = row.name.replace(/ \d+$/, "");
+  return { name: base, ref: row.ref, entityId: row.entityId, hp: row.maxHp,
+    stats: { dexMod: row.dexMod, ac: row.ac, xp: row.xp, legendary: row.legendary && { max: row.legendary.max, used: 0 } } };
+}
+
+/** Ready-to-add monsters: numbered names, average (or rolled) HP and individually rolled initiative. */
+export function creatureCombatants(template: CreatureTemplate, existing: readonly Combatant[], quantity: number,
+  { newId, roll = Math.random, rollHp = false }: { newId: () => string; roll?: () => number; rollHp?: boolean }): Combatant[] {
+  const room = Math.max(0, Math.min(quantity, ROSTER_LIMIT - existing.length));
+  return numberedNames(existing, template.name, room).map(name => {
+    const rolled = rollHp && template.hpFormula ? rollDice(template.hpFormula, roll) : undefined;
+    const maxHp = Math.min(999999, Math.max(rolled === undefined ? 0 : 1, rolled ?? template.hp ?? 0));
+    const stats = Object.fromEntries(Object.entries(template.stats).filter(([, value]) => value !== undefined));
+    return {
+      id: newId(), name, kind: "monster" as const, initiative: rollInitiative(template.stats.dexMod, roll),
+      // Unknown HP (no average in the stat block): keep it in the fight at 0 / 0 until the DM sets it.
+      hp: maxHp, maxHp, ...(maxHp === 0 && { defeated: false }), conditions: [], ...stats,
+      ...(template.ref && { ref: template.ref }), ...(template.entityId && { entityId: template.entityId }),
+    };
+  });
+}
+
+/** The combat sheet copied from a PC record; undefined when the DM recorded none of it. */
+export function pcSheet(data: EntityOf<"pc">["data"]): PcSheet | undefined {
+  const saves = Object.fromEntries(Object.entries(data.saves ?? {}).filter(([, value]) => typeof value === "number"));
+  const notes = data.combatNotes?.trim();
+  const speed = data.speed?.trim();
+  const sheet: PcSheet = {
+    ...(data.initiativeBonus !== undefined && { initiativeBonus: data.initiativeBonus }),
+    ...(speed && { speed }),
+    ...(data.passives?.perception !== undefined && { passivePerception: data.passives.perception }),
+    ...(data.spellSaveDc !== undefined && { spellSaveDc: data.spellSaveDc }),
+    ...(Object.keys(saves).length > 0 && { saves }),
+    ...(notes && { notes }),
+  };
+  return Object.keys(sheet).length ? sheet : undefined;
+}
+
+/** PCs join with initiative 0 (players roll their own); HP is optional and informational. */
+export function pcCombatant(pc: Pick<EntityOf<"pc">, "id" | "name" | "data">): Combatant {
+  const sheet = pcSheet(pc.data);
+  return {
+    id: pc.id, name: pc.name.trim().slice(0, 120) || pc.id, kind: "pc", initiative: 0,
+    hp: pc.data.maxHp ?? 0, maxHp: pc.data.maxHp ?? 0,
+    ...(pc.data.ac !== undefined && { ac: pc.data.ac }), ...(sheet && { sheet }), conditions: [],
+  };
+}
+
+/** Rolls d20 + initiative bonus for PCs still at 0 (no score entered yet). */
+export function rollMissingPcInitiative(encounter: Encounter, roll = Math.random): Encounter {
+  if (!encounter.combatants.some(row => row.kind === "pc" && row.initiative === 0)) return encounter;
+  return { ...encounter, combatants: encounter.combatants.map(row => row.kind === "pc" && row.initiative === 0 && !isDefeated(row)
+    ? { ...row, initiative: rollInitiative(row.sheet?.initiativeBonus ?? row.dexMod ?? 0, roll) } : row) };
 }

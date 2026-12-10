@@ -66,3 +66,16 @@ it("pages encounters without leaking them into another campaign", async () => {
     .toMatchObject({ nextCursor: null, items: [{ id: ids[1] }] });
   expect((await app.inject(combats(await createCampaign()))).json()).toEqual({ items: [], nextCursor: null });
 });
+
+it("keeps the PC combat sheet and the campaign monster link of each combatant", async () => {
+  const pc = { id: randomUUID(), name: "Nara", kind: "pc", initiative: 0, hp: 0, maxHp: 0, ac: 15, conditions: [],
+    sheet: { initiativeBonus: 3, speed: "30 ft.", passivePerception: 14, spellSaveDc: 13, saves: { dex: 5, wis: 2 }, notes: "Fire resistance" } };
+  const monster = { id: randomUUID(), name: "Bog troll 1", kind: "monster", initiative: 9, hp: 30, maxHp: 30, conditions: [],
+    entityId: randomUUID(), ref: "creature/troll|mm" };
+  const created = await app.inject({ method: "POST", url: path, payload: { id: randomUUID(), name: "Marsh", combatants: [pc, monster] } });
+  expect(created.statusCode, created.body).toBe(201);
+  expect(created.json().combatants).toEqual([pc, monster]);
+  const invalid = { ...pc, id: randomUUID(), sheet: { saves: { dex: 99 } } };
+  expect((await app.inject({ method: "POST", url: path, payload: { id: randomUUID(), name: "Bad", combatants: [invalid] } }))
+    .statusCode).toBe(400);
+});
