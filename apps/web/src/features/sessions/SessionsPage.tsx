@@ -258,7 +258,7 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
           </nav>
           <div className="session-prep-grid">
             {steps.map(key => <div key={key} id={stepAnchor(key)} className="session-prep-step">
-              <BodyEditor campaignId={draft.campaignId} body={draft.prep[key]} label={t(`sessions.${key}`)}
+              <BodyEditor autoGrow rows={12} campaignId={draft.campaignId} body={draft.prep[key]} label={t(`sessions.${key}`)}
                 onChange={body => edit({ prep: { ...draft.prep, [key]: body } })} />
             </div>)}
           </div>
@@ -267,7 +267,7 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
             {steps.map(key => <Chip key={key} icon={draft.prep[key].trim() ? "success" : "info"} selected={step === key}
               onClick={() => setStep(key)}>{t(`sessions.${key}`)}</Chip>)}
           </nav>
-          <BodyEditor key={step} campaignId={draft.campaignId} body={draft.prep[step]} label={t(`sessions.${step}`)}
+          <BodyEditor key={step} autoGrow rows={12} campaignId={draft.campaignId} body={draft.prep[step]} label={t(`sessions.${step}`)}
             onChange={body => edit({ prep: { ...draft.prep, [step]: body } })} />
         </div>}
         {tooLong && <p role="alert">{t("sessions.tooLong")}</p>}
