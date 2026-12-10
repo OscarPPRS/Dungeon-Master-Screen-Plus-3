@@ -113,7 +113,51 @@
 /* Desk: initiative list on the left, actions and the selected creature on the right */
 .combat-desk { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
 .combat-inspector { display: grid; gap: var(--gap-sm); min-width: 0; }
-.combat-add { padding: var(--gap); }
+.combat-add { display: grid; gap: var(--gap); padding: var(--gap); }
+.combat-custom { border-top: 1px solid var(--border); padding-top: var(--gap-xs); }
+.combat-custom > form { margin-top: var(--gap-sm); }
+
+/* Quick add: one search box, tappable result rows with a quantity stepper */
+.combat-quick { display: grid; gap: var(--gap-sm); }
+.combat-quick-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm); }
+.combat .combat-search {
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: center;
+  gap: var(--gap-sm);
+  padding-inline: var(--gap);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+.combat .combat-search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.combat .combat-search input { flex: 1; border: 0; padding-inline: 0; background: transparent; font-size: var(--font-heading); }
+.combat .combat-search input:focus-visible { outline: none; }
+.combat-quick-group { display: grid; gap: var(--gap-xs); }
+.combat-quick-group h3 { margin: var(--gap-xs) 0 0; }
+.combat-quick-list { display: grid; gap: var(--gap-xs); margin: 0; padding: 0; list-style: none; }
+.combat-quick-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--gap-sm);
+  padding: var(--gap-xs) var(--gap-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.combat-quick-name { display: grid; min-width: 0; }
+.combat-quick-name small, .combat-muted { color: var(--text-muted); font-size: var(--font-small); }
+.combat-stepper { display: inline-flex; align-items: center; gap: var(--gap-xs); }
+.combat-stepper output { min-width: 2ch; text-align: center; font: 700 var(--font-heading) var(--combat-serif); font-variant-numeric: tabular-nums; }
+
+/* PC combat sheet (the DM's reference copy) */
+.combat-statblock { display: grid; gap: var(--gap-xs); padding-block: var(--gap-xs); border-top: 1px solid var(--border); }
+.combat-statblock dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--gap-xs) var(--gap); margin: 0; }
+.combat-statblock dt { color: var(--text-muted); font-size: var(--font-tiny); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.combat-statblock dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.combat-statblock-wide { grid-column: 1 / -1; }
 .combat-roster { display: grid; gap: var(--gap-xs); margin: 0; padding: 0; list-style: none; }
 .combat-roster > li {
   display: grid;
@@ -279,6 +323,8 @@ li[data-kind="pc"] .combat-portrait, .combat-portrait[data-kind="pc"] { color: v
   .combat-actions { position: static; }
 }
 @media (max-width: 600px) {
+  .combat-quick-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .combat-quick-item > .ui-button { grid-column: 1 / -1; }
   .combat-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
   .combat-turns { grid-column: 1 / -1; }
   .combat-turn .combat-portrait { display: none; }

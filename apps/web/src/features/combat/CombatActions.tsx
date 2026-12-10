@@ -19,6 +19,8 @@ export function conditionIcon(effect: Condition) {
 }
 type RowChange = (row: Combatant, encounter: Encounter) => Combatant;
 
+export const signed = (value: number) => (value < 0 ? "−" + Math.abs(value) : "+" + value);
+
 export function conditionLabel(effect: Condition) {
   const kind = conditions.find(key => key === effect.kind);
   return kind ? t(`combat.condition.${kind}`) : effect.name;
@@ -114,8 +116,8 @@ export function CombatActions({ selected, targetNames, hasHpTargets, amount, set
 }
 
 /** One keypad for the whole party: type a score, Next moves to the following PC. Empty Next keeps the score. */
-export function PartyInitiative({ rows, save, close }: {
-  rows: Combatant[]; save: (id: string, initiative: number) => void; close: () => void;
+export function PartyInitiative({ rows, save, close, rollMissing }: {
+  rows: Combatant[]; save: (id: string, initiative: number) => void; close: () => void; rollMissing: () => void;
 }) {
   const [index, setIndex] = useState(0);
   const [draft, setDraft] = useState("");
@@ -133,13 +135,22 @@ export function PartyInitiative({ rows, save, close }: {
       {rows.map((entry, position) => <li key={entry.id}>
         <button type="button" className="combat-party-row" aria-pressed={position === index}
           onClick={() => { if (row && draft !== "") save(row.id, value); setIndex(position); setDraft(""); }}>
-          <span>{entry.name}</span>
+          <span>{entry.name}{entry.sheet?.initiativeBonus !== undefined &&
+            <small> · {t("combat.initBonusShort")} {signed(entry.sheet.initiativeBonus)}</small>}</span>
           <strong>{position === index && draft !== "" ? draft : entry.initiative}</strong>
         </button>
       </li>)}
     </ol>
     {row && <NumberPad key={row.id} value={draft} setValue={setDraft} max={999} signed
       label={row.name + " · " + t("combat.initiative")} />}
-    <Button variant="primary" disabled={!valid} onClick={next}>{t(last ? "combat.done" : "combat.nextPc")}</Button>
+    <div className="combat-row">
+      <Button variant="primary" disabled={!valid} onClick={next}>{t(last ? "combat.done" : "combat.nextPc")}</Button>
+      {/* Players roll their own; this only fills PCs still at 0 (d20 + initiative bonus from the PC record). */}
+      <Button variant="ghost" icon="dice" disabled={!rows.some(entry => entry.initiative === 0)} onClick={() => {
+        if (row && draft !== "") save(row.id, value);
+        setDraft("");
+        rollMissing();
+      }}>{t("combat.rollMissing")}</Button>
+    </div>
   </CombatSheet>;
 }

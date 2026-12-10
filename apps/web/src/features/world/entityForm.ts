@@ -1,5 +1,5 @@
 import {
-  Civilization, Danger, ENTITY_DATA, Entity, LocationKind, Wealth, newSyncFields, type EntityType,
+  ABILITIES, Civilization, Danger, ENTITY_DATA, Entity, LocationKind, Wealth, newSyncFields, type EntityType,
 } from "@dmsp/shared";
 
 type FieldSpec =
@@ -59,6 +59,9 @@ export const dataFields = {
   pc: {
     player: text, race: text, className: text, level: { kind: "number" }, background: text,
     maxHp: { kind: "optionalNumber" }, ac: { kind: "optionalNumber" },
+    initiativeBonus: { kind: "optionalNumber" }, speed: text, spellSaveDc: { kind: "optionalNumber" },
+    saves: { kind: "group", fields: Object.fromEntries(ABILITIES.map(key => [key, { kind: "optionalNumber" } as const])) },
+    combatNotes: text,
     passives: { kind: "group", fields: {
       perception: { kind: "optionalNumber" }, investigation: { kind: "optionalNumber" }, insight: { kind: "optionalNumber" },
     } },

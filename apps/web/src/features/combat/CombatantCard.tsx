@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../core/i18n.js";
 import { Button, Card, Chip, Icon, entityIcon } from "../../core/ui/index.js";
+import { ABILITIES, type EntityOf } from "@dmsp/shared";
 import { CombatReference } from "./CombatReference.js";
-import { CombatSheet, NumberPad, conditionLabel } from "./CombatActions.js";
+import { CombatSheet, NumberPad, conditionLabel, signed } from "./CombatActions.js";
 import { isDefeated, tracksHp, type Combatant } from "./model.js";
 
 export function CombatPortrait({ row }: { row: Combatant }) {
@@ -33,8 +34,31 @@ export function CombatHp({ row }: { row: Combatant }) {
   </span>;
 }
 
-export function CombatantCard({ row, active, editable, update, remove }: {
-  row: Combatant; active: boolean; editable: boolean; running: boolean;
+/** The DM's reference copy of a PC's combat numbers (typed once on the PC record). */
+export function PcStatblock({ row }: { row: Combatant }) {
+  const sheet = row.sheet ?? {};
+  const facts: Array<[string, string | number | undefined]> = [
+    [t("combat.ac"), row.ac],
+    [t("combat.maxHp"), row.maxHp > 0 ? row.maxHp : undefined],
+    [t("combat.speed"), sheet.speed],
+    [t("combat.passivePerception"), sheet.passivePerception],
+    [t("combat.spellDc"), sheet.spellSaveDc],
+    [t("combat.initBonus"), sheet.initiativeBonus === undefined ? undefined : signed(sheet.initiativeBonus)],
+  ];
+  const saves = ABILITIES.flatMap(key => sheet.saves?.[key] === undefined ? [] : [t(`world.field.${key}`) + " " + signed(sheet.saves[key]!)]);
+  const shown = facts.filter(([, value]) => value !== undefined);
+  if (!shown.length && !saves.length && !sheet.notes) return null;
+  return <section className="combat-statblock" aria-label={t("combat.pcSheet")}>
+    <dl>
+      {shown.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      {saves.length > 0 && <div className="combat-statblock-wide"><dt>{t("combat.saves")}</dt><dd>{saves.join(" · ")}</dd></div>}
+    </dl>
+    {sheet.notes && <p>{sheet.notes}</p>}
+  </section>;
+}
+
+export function CombatantCard({ row, active, editable, update, remove, campaignId, monster }: {
+  row: Combatant; active: boolean; editable: boolean; running: boolean; campaignId: string; monster?: EntityOf<"monster">;
   update: (change: (row: Combatant) => Combatant) => Promise<boolean>; remove: () => void;
 }) {
   const [showReference, setShowReference] = useState(false);
@@ -49,6 +73,11 @@ export function CombatantCard({ row, active, editable, update, remove }: {
       </div>
     </header>
     <div className="combat-card-body">
+      {row.kind === "pc" && <PcStatblock row={row} />}
+      {(row.ref || monster) && <details onToggle={event => setShowReference(event.currentTarget.open)}>
+        <summary>{t("combat.referenceLink")}</summary>
+        {showReference && <CombatReference refId={row.ref} campaignId={campaignId} monster={monster} />}
+      </details>}
       {!!row.conditions.length && <div className="combat-row">
         {row.conditions.map(effect => <Chip key={effect.id}
           onRemove={editable ? () => void update(current => ({
@@ -94,10 +123,6 @@ export function CombatantCard({ row, active, editable, update, remove }: {
           <Button onClick={() => void update(current => ({ ...current, concentration: undefined }))}>{t("combat.lost")}</Button>
         </div>}
       </>}
-      {row.ref && <details onToggle={event => setShowReference(event.currentTarget.open)}>
-        <summary>{t("combat.referenceLink")}</summary>
-        {showReference && <CombatReference refId={row.ref} />}
-      </details>}
       {editable && <details>
         <summary>{t("combat.editCombatant")}</summary>
         {row.kind !== "lair" && <CombatInitiative row={row} update={updated =>

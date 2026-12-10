@@ -5,7 +5,7 @@ import { Danger, ROUTES, type Campaign, type EntityOf, type ZoneProfile } from "
 import { api, ApiRequestError } from "../../core/api.js";
 import { getLanguage, t } from "../../core/i18n.js";
 import { Badge, Button, Card, Chip, Icon, IconButton, PageHeader, Skeleton, useToast } from "../../core/ui/index.js";
-import type { Encounter } from "../combat/model.js";
+import { pcCombatant, type Encounter } from "../combat/model.js";
 import WorldGeneratorPage, { biomeLabel, useGeneratorZone } from "../generate/WorldGeneratorPage.js";
 import { freshRecord } from "../map/requests.js";
 import { ManageTables, TableTables } from "../tables/TablesPage.js";
@@ -184,10 +184,7 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
       const extras = extraGroups.flatMap(group => encounterCombat(group.id, group.creature, group.count, group.hp,
         () => freshRecord().id).combatants);
       // Same shape as the combat tracker's "Add party": the PC id doubles as the combatant id.
-      const allies = includeParty ? party.map(pc => ({
-        id: pc.id, name: pc.name.trim().slice(0, 120) || pc.id, kind: "pc" as const, initiative: 0,
-        hp: pc.data.maxHp ?? 0, maxHp: pc.data.maxHp ?? 0, ...(pc.data.ac !== undefined && { ac: pc.data.ac }), conditions: [],
-      })) : [];
+      const allies = includeParty ? party.map(pcCombatant) : [];
       try {
         await save<Encounter>(combatPath, { ...payload, combatants: [...payload.combatants, ...extras, ...allies] });
       } catch (reason) {

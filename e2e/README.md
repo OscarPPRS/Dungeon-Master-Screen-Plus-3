@@ -20,6 +20,7 @@ El harness levanta Fastify y sirve la compilación real de Vite en dos puertos e
 - Mapa de Mesa con imagen cargada, pines compartidos y exclusivos por versión y ocultación de un pin privado. El pin vinculado abre una ficha de tienda con Markdown, inventario, precio, cantidad y enlace al objeto.
 - Referencia de Mesa desde el inventario, búsqueda filtrada por criaturas y apertura de una ficha con acciones.
 - Generación de un encuentro, envío de dos enemigos al combate, inicio de ronda y persistencia de los PV y del turno después de recargar.
+- Alta rápida en Combate de Mesa: búsqueda de criaturas del libro con cantidad (Goblin 1…4 numerados), monstruo de la campaña con sus PG y CA, «Añadir grupo» con la ficha de combate del PJ y «Tirar por el resto».
 - Creación y edición de una sesión, apertura en Mesa, preparación de la aplicación y las notas, y recarga sin conexión con las notas visibles.
 - Inicio de campaña con fecha del mundo, número de fichas, «Editado recientemente» y alta rápida de PNJ; «Mover a…» táctil hasta el nivel superior del árbol; salida de Mesa desde el menú de la cabecera con confirmación.
 

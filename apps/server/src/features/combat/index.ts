@@ -9,6 +9,16 @@ const Name = z.string().trim().min(1).max(120);
 const Points = z.number().int().min(0).max(999999);
 const Condition = z.object({ id: Id, name: Name, turns: Points.positive().nullable(), kind: z.string().max(40).optional(),
   expiresOn: z.object({ combatantId: Id, at: z.enum(["start", "end"]), round: Points }).optional() });
+const Bonus = z.number().int().min(-20).max(30);
+/** The DM's combat reference copy of a PC record (see PcData). */
+const PcSheet = z.object({
+  initiativeBonus: Bonus.optional(),
+  speed: z.string().max(120).optional(),
+  passivePerception: z.number().int().min(-99).max(99).optional(),
+  spellSaveDc: z.number().int().min(0).max(99).optional(),
+  saves: z.object({ str: Bonus, dex: Bonus, con: Bonus, int: Bonus, wis: Bonus, cha: Bonus }).partial().optional(),
+  notes: z.string().max(500).optional(),
+});
 const Combatant = z.object({
   id: Id,
   name: Name,
@@ -27,6 +37,8 @@ const Combatant = z.object({
   reactionUsed: z.boolean().optional(),
   concentration: z.object({ spell: Name, dc: Points.optional() }).optional(),
   ref: z.string().max(512).refine(ref => parseBookRef(ref)?.kind === "creature").optional(),
+  entityId: Id.optional(),
+  sheet: PcSheet.optional(),
   conditions: z.array(Condition).max(30).default([]),
 }).refine(row => row.hp <= row.maxHp && unique(row.conditions.map(condition => condition.id)));
 const Roster = z.array(Combatant).max(100).refine(rows => unique(rows.map(row => row.id)));
