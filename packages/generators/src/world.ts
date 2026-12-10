@@ -100,7 +100,7 @@ export function generateWorldDraft(
     const name = pick(pool.settlements);
     return {
       draft: { ...common, type: "location", name, summary: pool.settlementSummary(pool.civilization[Civilization.options.indexOf(civilization)] ?? civilization),
-        data: { kind: "settlement", zone: { civilization }, status: "", discovered: false } },
+        data: { kind: "settlement", zone: { civilization }, status: "", discovered: false, dates: [] } },
       profile, cultureName: null,
     };
   }
@@ -141,7 +141,7 @@ export function generateWorldDraft(
       data: { race: "", profession, factionId: profile.dominantFactionId, homeLocationId: parentId,
         motivation: pick(pool.motivations),
         quirk: pick(pool.quirks),
-        voice: "", statsRef: null, alive: true } },
+        voice: "", statsRef: null, alive: true, dates: [] } },
     profile, cultureName: culture && culturalName ? { cultureId: culture.id, name: culturalName } : null,
   };
 }

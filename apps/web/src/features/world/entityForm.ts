@@ -3,7 +3,7 @@ import {
 } from "@dmsp/shared";
 
 type FieldSpec =
-  | { kind: "text" | "nullable" | "number" | "optionalNumber" | "nullableNumber" | "boolean" | "lines" | "json" | "culture" }
+  | { kind: "text" | "nullable" | "number" | "optionalNumber" | "nullableNumber" | "boolean" | "lines" | "json" | "culture" | "dates" }
   | { kind: "enum" | "nullableEnum"; options: readonly string[] }
   | { kind: "entity"; types: readonly EntityType[] }
   | { kind: "group" | "overrides"; fields: Fields }
@@ -17,6 +17,7 @@ const nullable = { kind: "nullable" } as const;
 const toggle = { kind: "boolean" } as const;
 const lines = { kind: "lines" } as const;
 const culture = { kind: "culture" } as const;
+const dates = { kind: "dates" } as const;
 const choice = (options: readonly string[]) => ({ kind: "enum", options }) as const;
 const entity = (...types: EntityType[]) => ({ kind: "entity", types }) as const;
 const rows = (fields: Fields, defaults: FormData) => ({ kind: "rows", fields, defaults }) as const;
@@ -35,6 +36,7 @@ export const dataFields = {
         tone: lines, tableIds: lines,
       },
     },
+    dates,
   },
   shop: {
     businessType: text, ownerId: entity("npc"), wealth: { kind: "nullableEnum", options: Wealth.options },
@@ -42,7 +44,7 @@ export const dataFields = {
   },
   npc: {
     race: text, profession: text, factionId: entity("faction"), homeLocationId: entity("location"),
-    motivation: text, quirk: text, voice: text, statsRef: nullable, alive: toggle,
+    motivation: text, quirk: text, voice: text, statsRef: nullable, alive: toggle, dates,
   },
   faction: {
     motivation: text, structure: rows({ rank: text, description: text }, { rank: "", description: "" }),
@@ -50,11 +52,12 @@ export const dataFields = {
       factionId: entity("faction"), stance: choice(["ally", "neutral", "rival", "enemy"]),
     }, { factionId: null, stance: "neutral" }),
     attitudeToParty: choice(["friendly", "neutral", "hostile", "unknown"]),
+    dates,
   },
   item: { ref: nullable, holderId: entity("npc", "pc", "location") },
   monster: { baseRef: nullable, statblock: { kind: "json" } },
   threat: {
-    goal: text, steps: rows({ text, done: toggle }, { text: "", done: false }), ifUnchecked: text,
+    goal: text, steps: rows({ text, done: toggle }, { text: "", done: false }), ifUnchecked: text, dates,
   },
   pc: {
     player: text, race: text, className: text, level: { kind: "number" }, background: text,

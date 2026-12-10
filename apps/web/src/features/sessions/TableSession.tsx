@@ -73,6 +73,13 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
     setEntityId(id);
   }
 
+  /** Table rolls from notes can be copied into the journal (offline-safe, through the live session record). */
+  const appendLog = current.status === "played" ? undefined : (text: string) => {
+    void update(latest => ({
+      ...latest, log: [...(latest.log ?? []), { id: newSessionId(), at: new Date().toISOString(), text }],
+    })).catch(() => {});
+  };
+
   function toggleReveal(id: string) {
     void update(latest => {
       const revealed = latest.revealed ?? [];
@@ -100,7 +107,7 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
         </nav>
         {!populated.length && <p>{t("sessions.noNotes")}</p>}
         <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-          {step === "discoveries" ? <SessionDiscoveries session={current} table onReveal={toggleReveal} /> : <MarkdownPreview campaignId={campaignId} body={current.prep[step]} table />}
+          {step === "discoveries" ? <SessionDiscoveries session={current} table onReveal={toggleReveal} /> : <MarkdownPreview campaignId={campaignId} body={current.prep[step]} table onAppend={appendLog} />}
         </Suspense>
       </Card>
       <Card>
@@ -134,12 +141,14 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
       </Card>
     </div>
     <Link to={"/manage/sessions?" + sessionQuery(campaignId, session.id)}>{t("sessions.openManage")}</Link>
-    {entityId && <EntitySheet key={entityId} campaignId={campaignId} id={entityId}
+    {entityId && <EntitySheet key={entityId} campaignId={campaignId} id={entityId} onAppend={appendLog}
       cached={activeRecord(cached, "entities", entityId) as Entity | undefined} close={() => setEntityId(undefined)} />}
   </article>;
 }
 
-function EntitySheet({ campaignId, id, cached, close }: { campaignId: string; id: string; cached?: Entity; close: () => void }) {
+function EntitySheet({ campaignId, id, cached, close, onAppend }: {
+  campaignId: string; id: string; cached?: Entity; close: () => void; onAppend?: (text: string) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRequest<Entity>(entitiesPath(campaignId) + "/" + id);
   const entity = result?.data ?? cached;
@@ -151,7 +160,7 @@ function EntitySheet({ campaignId, id, cached, close }: { campaignId: string; id
       <IconButton icon="close" label={t("combat.close")} onClick={close} />
     </header>
     {entity && <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-      <MarkdownPreview body={entity.body} campaignId={campaignId} table />
+      <MarkdownPreview body={entity.body} campaignId={campaignId} table onAppend={onAppend} />
     </Suspense>}
     <Link to={worldUrl(campaignId, id, true)}>{t("session.openEntity")}</Link>
   </dialog>;

@@ -111,3 +111,4 @@ export function rollTable(
 }
 export * from "./encounters.js";
 export * from "./world.js";
+export * from "./travel.js";

@@ -11,7 +11,7 @@ export const worldClockPath = (campaignId: string) => ROUTES.world.replace(":cam
 type Snapshot = { name: string; filled: number; segments: number };
 type EventBase = { id: string; createdAt: string; worldDate: string | null };
 type WorldEvent = EventBase & (
-  | { kind: "date_set" | "calendar_configured" | "date_advanced" | "party_activity_undone"; detail: { before: string | null; after: string | null } }
+  | { kind: "date_set" | "calendar_configured" | "date_advanced" | "party_activity_undone" | "dates_reached"; detail: { before: string | null; after: string | null } }
   | { kind: "party_activity"; detail: { before: string | null; after: string | null; undo?: object } }
   | { kind: "clock_created" | "clock_adjusted" | "clock_archived"; detail: { before: Snapshot | null; after: Snapshot | null } }
 );

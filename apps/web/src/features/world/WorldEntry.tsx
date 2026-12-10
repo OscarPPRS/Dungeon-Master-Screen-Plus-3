@@ -5,6 +5,7 @@ import { Card, CardGrid, Chip, IconButton, ViewToggle, entityIcon, useViewMode }
 import { t } from "../../core/i18n.js";
 import { ZoneTableNames } from "../tables/ZoneTablePicker.js";
 import { ClocksPanel } from "../world-clock/ClocksPanel.js";
+import { EntityDatesPanel } from "../world-clock/EntityDates.js";
 import { EntityPortrait } from "./EntityPortrait.js";
 import MarkdownPreview from "./MarkdownPreview.js";
 import { CultureName, EntryDetails, Facts, RelatedLink } from "./WorldEntryDetails.js";
@@ -46,6 +47,8 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
       {action && <div className="world-entry-action">{action}</div>}
     </header>
     <EntryDetails entity={entity} context={context} cultures={cultures} npcPart={splitNpc ? "facts" : undefined} />
+    {"dates" in entity.data && entity.data.dates.length > 0 &&
+      <EntityDatesPanel key={entity.version} campaignId={campaignId} dates={entity.data.dates} npc={type === "npc"} />}
     {!!entity.body.trim() && <section className="world-panel world-stack">
       <h3>{t("world.reader.notes")}</h3>
       <MarkdownPreview campaignId={campaignId} body={entity.body} table={table} />

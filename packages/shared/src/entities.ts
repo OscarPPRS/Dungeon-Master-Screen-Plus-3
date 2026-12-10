@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { SyncFields } from "./sync.js";
 import { PartialZoneProfile, Wealth } from "./zones.js";
+import { DatedEvent } from "./calendar.js";
+
+/** Dated events on the campaign calendar (see `calendar.ts`); NPCs, factions, locations and threats. */
+const Dates = z.array(DatedEvent).max(50).default([]);
 
 const Id = z.string().uuid();
 /** Reference to book content, see `data5e.ts` (`creature/goblin|mm`). */
@@ -30,6 +34,7 @@ export const LocationData = z.object({
   zone: PartialZoneProfile.default({}),
   status: z.string().default(""), // "intact", "ruined", "taken by …"
   discovered: z.boolean().default(false),
+  dates: Dates,
 });
 
 export const InventoryLine = z.object({
@@ -66,6 +71,7 @@ export const NpcData = z.object({
   voice: z.string().default(""),
   statsRef: BookRef.nullable().default(null), // book creature or `entity:<monster id>`
   alive: z.boolean().default(true),
+  dates: Dates,
 });
 
 export const FactionData = z.object({
@@ -74,6 +80,7 @@ export const FactionData = z.object({
   nameCultureId: Id.nullable().default(null),
   relations: z.array(z.object({ factionId: Id, stance: z.enum(["ally", "neutral", "rival", "enemy"]) })).default([]),
   attitudeToParty: z.enum(["friendly", "neutral", "hostile", "unknown"]).default("unknown"),
+  dates: Dates,
 });
 
 export const ItemData = z.object({
@@ -91,6 +98,7 @@ export const ThreatData = z.object({
   goal: z.string().default(""),
   steps: z.array(z.object({ text: z.string(), done: z.boolean() })).default([]),
   ifUnchecked: z.string().default(""),
+  dates: Dates,
 });
 
 export const ABILITIES = ["str", "dex", "con", "int", "wis", "cha"] as const;
