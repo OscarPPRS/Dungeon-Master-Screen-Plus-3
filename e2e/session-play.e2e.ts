@@ -51,7 +51,7 @@ test("prepared session opens in Table and survives reload with the device offlin
   await page.getByLabel("Session title").fill("The synthetic bridge");
   await page.getByRole("button", { name: "Create draft" }).click();
   await page.getByRole("navigation", { name: "Preparation step" }).getByRole("button", { name: "Opening beat" }).click();
-  await page.getByPlaceholder("Write Markdown. Type @ to link a campaign entity.").fill("Cross the **silver bridge**.");
+  await page.getByRole("textbox", { name: "Opening beat" }).fill("Cross the **silver bridge**.");
   await page.getByLabel("Preparation status").selectOption("ready");
   await page.getByRole("button", { name: "Save session" }).click();
   await expect(page.getByText("Session saved.").first()).toBeVisible();

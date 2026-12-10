@@ -149,11 +149,31 @@ function SessionDetail({ path, table, cached, onSave, onRemove }: {
       reload={() => setRevision(value => value + 1)} />;
 }
 
+type PrepView = "all" | "steps";
+const PREP_VIEW_KEY = "dmsp.sessionPrepView";
+const stepAnchor = (key: Step) => "session-prep-" + key;
+
+function readPrepView(): PrepView {
+  try { return localStorage.getItem(PREP_VIEW_KEY) === "steps" ? "steps" : "all"; } catch { return "all"; }
+}
+
 function SessionEditor({ session, path, onSave, onRemove, reload }: {
   session: Session; path: string; onSave: () => void; onRemove: () => void; reload: () => void;
 }) {
   const [draft, setDraft] = useState(session);
   const [step, setStep] = useState<Step>(steps[0]);
+  const [view, setView] = useState<PrepView>(readPrepView);
+
+  function changeView(next: PrepView) {
+    setView(next);
+    try { localStorage.setItem(PREP_VIEW_KEY, next); } catch { /* storage unavailable: keep in memory */ }
+  }
+
+  function jumpTo(key: Step) {
+    const section = document.getElementById(stepAnchor(key));
+    section?.scrollIntoView({ behavior: "smooth", block: "start" });
+    section?.querySelector("textarea")?.focus({ preventScroll: true });
+  }
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [journalRevision, setJournalRevision] = useState(0);
@@ -227,14 +247,29 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
             </select>
           </label>
         </div>
-        <div className="session-editor-columns">
+        <div className="session-prep-view" role="group" aria-label={t("sessions.prepView")}>
+          <Chip icon="layers" selected={view === "all"} onClick={() => changeView("all")}>{t("sessions.viewAll")}</Chip>
+          <Chip icon="list" selected={view === "steps"} onClick={() => changeView("steps")}>{t("sessions.viewSteps")}</Chip>
+        </div>
+        {view === "all" ? <div className="session-prep-all">
+          <nav className="session-steps is-row" aria-label={t("sessions.step")}>
+            {steps.map(key => <Chip key={key} icon={draft.prep[key].trim() ? "success" : "info"}
+              onClick={() => jumpTo(key)}>{t(`sessions.${key}`)}</Chip>)}
+          </nav>
+          <div className="session-prep-grid">
+            {steps.map(key => <div key={key} id={stepAnchor(key)} className="session-prep-step">
+              <BodyEditor campaignId={draft.campaignId} body={draft.prep[key]} label={t(`sessions.${key}`)}
+                onChange={body => edit({ prep: { ...draft.prep, [key]: body } })} />
+            </div>)}
+          </div>
+        </div> : <div className="session-editor-columns">
           <nav className="session-steps" aria-label={t("sessions.step")}>
             {steps.map(key => <Chip key={key} icon={draft.prep[key].trim() ? "success" : "info"} selected={step === key}
               onClick={() => setStep(key)}>{t(`sessions.${key}`)}</Chip>)}
           </nav>
-          <BodyEditor key={step} campaignId={draft.campaignId} body={draft.prep[step]}
+          <BodyEditor key={step} campaignId={draft.campaignId} body={draft.prep[step]} label={t(`sessions.${step}`)}
             onChange={body => edit({ prep: { ...draft.prep, [step]: body } })} />
-        </div>
+        </div>}
         {tooLong && <p role="alert">{t("sessions.tooLong")}</p>}
         <div className="world-row">
           <Button type="submit" variant="primary" disabled={tooLong}>{t("sessions.save")}</Button>
