@@ -175,6 +175,63 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 768, height: 1024
   });
 }
 
+test("Atlas resizes by touch and keyboard and remembers the size per mode", async ({ page, request, context }) => {
+  const { campaign } = await seedMap(request, "Resizable Atlas");
+  const panel = page.getByRole("dialog");
+  const widthHandle = panel.getByRole("button", { name: /^Resize panel width/ });
+  const heightHandle = panel.getByRole("button", { name: /^Resize panel height/ });
+  const width = () => panel.evaluate(element => (element as HTMLElement).offsetWidth);
+  const height = () => panel.evaluate(element => (element as HTMLElement).offsetHeight);
+  const close = () => panel.getByRole("button", { name: "Back to map" }).click();
+  const open = () => page.getByRole("region", { name: "Interactive campaign map" })
+    .getByLabel("Armory pin", { exact: true }).click();
+
+  await page.goto(`/table/map?campaign=${campaign.id}`);
+  await open();
+  await expect(panel.getByText("copper key", { exact: true })).toBeVisible();
+  await widthHandle.click({ trial: true });
+  const originalWidth = await width();
+  const rect = (await widthHandle.boundingBox())!;
+  expect(rect.width).toBeGreaterThanOrEqual(44);
+  expect(rect.height).toBeGreaterThanOrEqual(44);
+  const touch = await context.newCDPSession(page);
+  const x = Math.round(rect.x + rect.width / 2);
+  const y = Math.round(rect.y + rect.height / 2);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - 80, y }] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await touch.detach();
+  await expect.poll(width).toBe(originalWidth + 80);
+
+  const originalHeight = await height();
+  await heightHandle.press("ArrowUp");
+  await expect.poll(height).toBe(originalHeight - 16);
+  await close();
+  await open();
+  await expect.poll(width).toBe(originalWidth + 80);
+  await expect.poll(height).toBe(originalHeight - 16);
+  await expect(panel.getByText("copper key", { exact: true })).toBeVisible();
+  await heightHandle.press("Enter");
+  await expect.poll(height).toBe(originalHeight);
+  await widthHandle.click({ trial: true });
+  const tap = (await widthHandle.boundingBox())!;
+  await page.touchscreen.tap(tap.x + tap.width / 2, tap.y + tap.height / 2);
+  await page.touchscreen.tap(tap.x + tap.width / 2, tap.y + tap.height / 2);
+  await expect.poll(width).toBe(originalWidth);
+  await widthHandle.press("ArrowLeft");
+  await expect.poll(width).toBe(originalWidth + 16);
+
+  await page.goto(`/manage/map?campaign=${campaign.id}`);
+  await open();
+  await expect(widthHandle).toBeVisible();
+  await expect(panel).not.toHaveAttribute("style", /--sheet-width/);
+  const manageWidth = await width();
+  await widthHandle.press("ArrowLeft");
+  await expect.poll(width).toBe(manageWidth + 16);
+  await widthHandle.dblclick();
+  await expect.poll(width).toBe(manageWidth);
+});
+
 test("Reference opens a directly linked item and keeps search available", async ({ page }) => {
   await page.goto("/table/reference?ref=item%2Flongsword%7Cphb");
   await expect(page.getByRole("heading", { name: "Longsword", exact: true })).toBeVisible();

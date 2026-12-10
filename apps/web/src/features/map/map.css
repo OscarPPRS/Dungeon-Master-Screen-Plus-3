@@ -91,9 +91,13 @@
 }
 
 .atlas-panel {
-  width: 100%;
-  max-width: 100%;
-  padding: 0;
+  width: var(--sheet-width, 100%);
+  min-width: min(20rem, 90vw);
+  max-width: 90vw;
+  height: var(--sheet-height, auto);
+  min-height: min(12rem, 80dvh);
+  overflow: hidden;
+  padding: 0 0 var(--hit) var(--hit);
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
@@ -135,9 +139,10 @@
 
 @media (orientation: portrait), (max-width: 760px) {
   .atlas-panel {
-    width: min(100%, 42rem);
+    width: var(--sheet-width, min(90vw, 42rem));
     max-height: calc(100dvh - 2 * var(--gap));
-    margin: auto;
+    inset: var(--gap) var(--gap) auto auto;
+    margin: 0;
   }
 }
 
@@ -239,7 +244,16 @@
 }
 @media (orientation: landscape) and (min-width: 761px) {
   .atlas-open .atlas-layout:has(> .atlas-panel) { grid-template-columns: minmax(0, 1fr); }
-  .atlas-open .atlas-panel { position: absolute; inset: var(--gap) var(--gap) auto auto; width: min(36%, 30rem); max-height: calc(100% - 2 * var(--gap)); z-index: 520; }
+  .atlas-open .atlas-panel {
+    position: absolute;
+    inset: var(--gap) var(--gap) auto auto;
+    width: var(--sheet-width, min(36%, 30rem));
+    min-width: min(20rem, 90%);
+    max-width: min(90vw, 90%);
+    min-height: min(12rem, 80%);
+    max-height: calc(100% - 2 * var(--gap));
+    z-index: 520;
+  }
 }
 
 .atlas-versions { display: flex; flex-wrap: wrap; gap: var(--gap-xs); }
@@ -253,9 +267,9 @@
 .atlas-more summary { display: flex; align-items: center; justify-content: center; min-height: var(--hit); width: var(--hit); cursor: pointer; }
 .atlas-more summary::-webkit-details-marker { display: none; }
 
-/* Keep zoom and places controls reachable beside an open side panel. */
+/* Keep zoom and places controls reachable when the panel covers the map's right edge. */
 @media (orientation: landscape) and (min-width: 761px) {
-  .atlas-open .atlas-layout:has(> .atlas-panel) .atlas-controls { inset-inline-end: calc(min(36%, 30rem) + 2 * var(--gap)); }
+  .atlas-open .atlas-layout:has(> .atlas-panel) .atlas-controls { inset-inline: var(--gap) auto; }
 }
 .atlas-ghost-draft { border-style: solid; background: var(--accent); box-shadow: var(--glow-accent); }
 @keyframes atlas-found { 50% { transform: rotate(-45deg) scale(1.35); } }

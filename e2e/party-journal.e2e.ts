@@ -71,6 +71,22 @@ test("Table saves an improvised NPC and loot with provenance, offline too, and t
   await expect.poll(async () => (await npcs()).map(npc => [npc.name, npc.summary, npc.type === "npc" && npc.data.homeLocationId]))
     .toEqual([["Mara", "Ferry keeper who owes the guild", harbor.id]]);
 
+  const mara = page.locator(".session-log").getByRole("link", { name: "Mara" });
+  await mara.tap();
+  const sheet = page.getByRole("dialog", { name: "Mara" });
+  const resize = sheet.getByRole("button", { name: /^Resize panel width/ });
+  const width = () => sheet.evaluate(element => (element as HTMLElement).offsetWidth);
+  const originalWidth = await width();
+  await resize.press("ArrowLeft");
+  await expect.poll(width).toBe(originalWidth + 16);
+  await sheet.getByRole("button", { name: "Close", exact: true }).tap();
+  await mara.tap();
+  await expect.poll(width).toBe(originalWidth + 16);
+  await resize.press("Enter");
+  await expect.poll(width).toBe(originalWidth);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+
   // Loot with its source and the PC who took it.
   await page.getByRole("button", { name: "Record loot" }).tap();
   await page.getByLabel("Item").fill("Silver ring");

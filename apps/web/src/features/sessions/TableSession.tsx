@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent }
 import { Link } from "react-router-dom";
 import { type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
+import { SheetResize } from "../../core/ui/SheetResize.js";
 import { Badge, Button, Card, Chip, IconButton, useToast } from "../../core/ui/index.js";
 import { newSessionId } from "../../sync/index.js";
 import { useLiveRecords, useSettledPending } from "../../sync/use-live.js";
@@ -205,16 +206,19 @@ function EntitySheet({ campaignId, id, cached, close, onAppend }: {
   useEffect(() => { dialog.current?.showModal(); }, []);
   return <dialog ref={dialog} className="ui-dialog anim-dialog session-entity-sheet world-reader" aria-label={entity?.name ?? t("session.entity")}
     onCancel={event => { event.preventDefault(); close(); }}>
-    <header className="world-heading">
-      <h2>{entity?.name ?? t("session.entity")}</h2>
-      <IconButton icon="close" label={t("combat.close")} onClick={close} />
-    </header>
-    {entity?.summary && <p className="world-entry-summary">{entity.summary}</p>}
-    {entity && <EntryDetails entity={entity} context={{ campaignId, table: true }} />}
-    {entity?.body.trim() && <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-      <MarkdownPreview body={entity.body} campaignId={campaignId} table onAppend={onAppend} />
-    </Suspense>}
-    <Link to={worldUrl(campaignId, id, true)}>{t("session.openEntity")}</Link>
+    <div className="session-entity-scroll">
+      <header className="world-heading">
+        <h2>{entity?.name ?? t("session.entity")}</h2>
+        <IconButton icon="close" label={t("combat.close")} onClick={close} />
+      </header>
+      {entity?.summary && <p className="world-entry-summary">{entity.summary}</p>}
+      {entity && <EntryDetails entity={entity} context={{ campaignId, table: true }} />}
+      {entity?.body.trim() && <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
+        <MarkdownPreview body={entity.body} campaignId={campaignId} table onAppend={onAppend} />
+      </Suspense>}
+      <Link to={worldUrl(campaignId, id, true)}>{t("session.openEntity")}</Link>
+    </div>
+    <SheetResize sheet={dialog} mode="table" name="session" />
   </dialog>;
 }
 

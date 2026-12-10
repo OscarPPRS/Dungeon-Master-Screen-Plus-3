@@ -145,6 +145,8 @@ export const es: Partial<Record<MessageKey, string>> = {
   "map.invalidReference": "El elemento vinculado no está disponible en esta campaña.",
   "map.conflict": "Este elemento ha cambiado. Revisa los valores actuales e inténtalo de nuevo.",
   "map.requestFailed": "Ha fallado la solicitud del mapa. Inténtalo de nuevo.",
+  "ui.sheet.width": "Ajustar el ancho del panel. Usa Izquierda y Derecha, o Intro para restablecerlo.",
+  "ui.sheet.height": "Ajustar la altura del panel. Usa Arriba y Abajo, o Intro para restablecerla.",
   "reference.search": "Buscar en los libros",
   "reference.filters": "Filtrar por tipo",
   "reference.all": "Todo",

@@ -555,7 +555,7 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
         <Button type="button" onClick={() => setDraftPosition(undefined)}>{t("map.cancel")}</Button>
       </form>}
     </div>
-    {selected && <AtlasPanel key={selected.id} title={nameOf(selected)} close={() => closeMarker(true)}>
+    {selected && <AtlasPanel key={selected.id} title={nameOf(selected)} table={table} close={() => closeMarker(true)}>
       <MarkerPanel key={selected.id + ":" + selected.version} marker={selected} maps={maps} versions={versions}
         table={table} busy={busy} openMap={openMap} save={updateMarker} remove={() => deleteMarker(selected)} />
       {selected.entityId && <TableWorldEntry campaignId={campaignId} entityId={selected.entityId} />}

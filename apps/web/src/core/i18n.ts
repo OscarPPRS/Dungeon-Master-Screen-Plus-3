@@ -27,6 +27,8 @@ const en = {
   "atlas.backToEntry": "Back to {name}",
   "atlas.backToMap": "Back to map",
   "ui.view": "View",
+  "ui.sheet.width": "Resize panel width. Use Left and Right, or Enter to reset.",
+  "ui.sheet.height": "Resize panel height. Use Up and Down, or Enter to reset.",
   "ui.view.list": "List",
   "ui.view.cards": "Cards",
   "ui.view.grid": "Grid",

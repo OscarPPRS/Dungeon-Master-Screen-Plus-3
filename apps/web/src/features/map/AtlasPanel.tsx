@@ -4,13 +4,15 @@ import { t } from "../../core/i18n.js";
 import { atlasText } from "./atlas-text.js";
 
 import { IconButton } from "../../core/ui/index.js";
+import { SheetResize } from "../../core/ui/SheetResize.js";
 
 type Card = { reference: string; label: string; trigger: HTMLElement | null };
 
-export function AtlasPanel({ title, children, close }: {
+export function AtlasPanel({ title, children, close, table }: {
   title: string;
   children: ReactNode;
   close: () => void;
+  table: boolean;
 }) {
   const panel = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -85,5 +87,6 @@ export function AtlasPanel({ title, children, close }: {
       hidden={index !== cards.length - 1}>
       <LinkedRecord reference={reference} onRef={open} />
     </div>)}
+    <SheetResize sheet={panel} mode={table ? "table" : "manage"} name="atlas" height />
   </dialog>;
 }
