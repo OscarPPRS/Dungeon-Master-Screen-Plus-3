@@ -547,7 +547,7 @@ const en = {
   "table.tonightSession": "Tonight’s session: {name}",
   "combat.logToSession": "Log to session",
   "session.create": "Create session",
-  "combat.editStats": "Edit HP and AC",
+  "combat.editStats": "Edit name, AC, HP and note",
   "sync.pendingOne": "1 change waiting to sync",
   "world.saved": "Saved",
   "world.discardPrompt": "Discard changes?",

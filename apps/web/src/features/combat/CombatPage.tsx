@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ROUTES, type Entity, type EntityOf } from "@dmsp/shared";
+import { xpDifficulty } from "@dmsp/generators";
 import { Badge, Button, DragHandle, EmptyState, Icon, IconButton, PageHeader, arrayMove, useConfirm, useSortable, useToast } from "../../core/ui/index.js";
 import { useSavedCampaign } from "../../table-mode/campaign-data.js";
 import { useLiveRecords, useSettledPending } from "../../sync/use-live.js";
 import { t } from "../../core/i18n.js";
 import { freshRecord } from "../map/requests.js";
 import { campaignKey, entitiesPath, useRequest } from "../world/requests.js";
-import { CombatantCard, CombatHp, CombatInitiative, CombatPortrait } from "./CombatantCard.js";
+import { CombatantCard, CombatHp, CombatInitiative, CombatPortrait, HpStateBadge } from "./CombatantCard.js";
 import { QuickAdd } from "./QuickAdd.js";
-import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, initiativeOrder, isDefeated, nextTurn, numberedNames, pcCombatant, removeCombatant,
-  rollInitiative, rollMissingPcInitiative, tracksHp, type Combatant, type Encounter } from "./model.js";
+import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, enemyXp, enterCombat, holdBack, hpState, initiativeOrder, isDefeated, nextTurn,
+  numberedNames, pcCombatant, removeCombatant, rollMissingPcInitiative, rollMonsterInitiative, setInitiative, sideOf, tracksHp,
+  type Combatant, type Encounter } from "./model.js";
 import { CombatActions, CombatSheet, PartyInitiative, conditionIcon, conditionLabel } from "./CombatActions.js";
 import { CombatSummary, formatLogTime } from "./CombatSummary.js";
 import "./combat.css";
@@ -115,7 +117,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
   const [confirmDialog, confirm] = useConfirm();
   const [amount, setAmount] = useState("1");
   const [targetIds, setTargets] = useState<string[]>([]);
-  const targets = targetIds.filter(id => encounter.combatants.some(row => row.id === id && row.kind !== "lair" && !isDefeated(row)));
+  const targets = targetIds.filter(id => encounter.combatants.some(row => row.id === id && row.kind !== "lair" && !row.waiting && !isDefeated(row)));
   const [half, setHalf] = useState(false);
   const [sheet, setSheet] = useState<"party" | "menu">();
   const saved = useSavedCampaign(encounter.campaignId);
@@ -137,9 +139,18 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
   const running = encounter.round > 0 && !encounter.finished;
   const upcoming = running && ordered.length ? nextTurn(encounter).activeId : null;
   const next = ordered.find(row => row.id === upcoming);
-  const selected = ordered.find(row => row.id === selection) ?? active ?? ordered[0];
+  const waiting = encounter.combatants.filter(row => row.waiting);
+  const selected = encounter.combatants.find(row => row.id === selection) ?? active ?? ordered[0] ?? waiting[0];
+  // Party levels for the 2014 difficulty budget: PCs in this fight, else the active party.
+  const levels = (pcIds => (pcIds.length ? campaignPcs.filter(pc => pcIds.includes(pc.id)) : party).map(pc => pc.data.level))(
+    encounter.combatants.filter(row => row.kind === "pc").map(row => row.id));
+  const enemies = enemyXp(encounter);
+  const difficulty = levels.length && enemies.length ? xpDifficulty(enemies, levels) : undefined;
+  const difficultyBadge = difficulty && <Badge tone={difficulty.difficulty === "deadly" ? "danger" : difficulty.difficulty === "hard" ? "warning" : "neutral"}>
+    {t("combat.difficulty").replace("{difficulty}", t(`encounters.difficulty.${difficulty.difficulty}`))
+      .replace("{xp}", String(difficulty.adjustedXp))}</Badge>;
   const pcs = ordered.filter(row => row.kind === "pc");
-  const full = ordered.length >= 100;
+  const full = encounter.combatants.length >= ROSTER_LIMIT;
   const actionRows = targets.length ? ordered.filter(row => targets.includes(row.id)) : selected ? [selected] : [];
 
   useEffect(() => {
@@ -175,6 +186,11 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
   function advance() {
     const before = latest();
     const advanced = nextTurn(before);
+    const recharges = advanced.combatants.find(row => row.id === advanced.activeId)?.resources?.flatMap(entry => {
+      const prior = before.combatants.find(row => row.id === advanced.activeId)?.resources?.find(item => item.id === entry.id);
+      if (!prior || prior.used < prior.max || entry.kind !== "recharge" || entry.lastRoll === undefined) return [];
+      return [t(entry.used ? "combat.notRecharged" : "combat.recharged").replace("{name}", entry.name).replace("{roll}", String(entry.lastRoll))];
+    }) ?? [];
     const expired = before.combatants.flatMap(row => {
       const remaining = advanced.combatants.find(item => item.id === row.id)?.conditions ?? [];
       const names = row.conditions.filter(effect => !remaining.some(item => item.id === effect.id)).map(conditionLabel);
@@ -182,7 +198,9 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
     });
     const turn = advanced.combatants.find(row => row.id === advanced.activeId)?.name;
     const round = t("combat.round") + " " + advanced.round + (turn ? " · " + turn : "");
-    void apply(nextTurn, expired.length ? round + ". " + t("combat.expired") + " " + expired.join("; ") : round);
+    const message = [expired.length ? round + ". " + t("combat.expired") + " " + expired.join("; ") : round, ...recharges].join(". ");
+    // The same rolls that built the message are saved (unless a newer change arrived meanwhile).
+    void apply(current => current === before ? advanced : nextTurn(current), message);
     setSelection(undefined);
   }
 
@@ -219,11 +237,19 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
       names + " · " + (delta < 0 ? "−" : "+") + Math.abs(delta) + " " + t("combat.hp"));
   }
 
-  function editRow(id: string, change: (row: Combatant, state: Encounter) => Combatant) {
+  function editRow(id: string, change: (row: Combatant, state: Encounter) => Combatant, message?: string) {
     return apply(before => ({
       ...before, combatants: before.combatants.map(row => row.id === id ? change(row, before) : row),
-    }));
+    }), message);
   }
+
+  function enter(ids: string[]) {
+    const names = latest().combatants.filter(row => ids.includes(row.id) && row.waiting).map(row => row.name).join(", ");
+    return apply(before => enterCombat(before, ids), t("combat.entered").replace("{name}", names));
+  }
+
+  /** The waiting row plus its waiting group mates enter together. */
+  const entering = (row: Combatant) => waiting.filter(item => item.id === row.id || (row.group && item.group === row.group)).map(item => item.id);
 
   const partyWithAc = party.filter(pc => pc.data.ac !== undefined);
 
@@ -240,8 +266,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
       party.filter(pc => pc.data.ac === undefined).map(pc => pc.name).join(", "))}</small>}
     <Button disabled={!pcs.length} onClick={() => setSheet("party")}>{t("combat.partyInitiative")}</Button>
     {!running && <Button icon="dice" disabled={!ordered.some(row => row.kind !== "pc" && row.kind !== "lair")}
-      onClick={() => void apply(before => ({ ...before, combatants: before.combatants.map(row =>
-        row.kind === "pc" || row.kind === "lair" ? row : { ...row, initiative: rollInitiative(row.dexMod) }) }))}>
+      onClick={() => void apply(before => rollMonsterInitiative(before))}>
       {t("combat.rollInitiative")}
     </Button>}
     <Button disabled={full || ordered.some(row => row.kind === "lair")}
@@ -282,6 +307,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
         <p className="combat-eyebrow">{t(encounter.finished ? "combat.finished" : "combat.preparation")}</p>
         <h1>{encounter.name}</h1>
         {!encounter.finished && <p>{t("combat.ready")}</p>}
+        {!encounter.finished && difficultyBadge}
       </div>
       <div className="combat-sync">{status}</div>
       {!encounter.finished && <button className="combat-next" type="button" disabled={!ordered.some(row => !isDefeated(row))}
@@ -312,20 +338,22 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
     {sheet === "party" && pcs.length > 0 && <PartyInitiative rows={pcs} close={() => setSheet(undefined)}
       save={(id, initiative) => void editRow(id, current => ({ ...current, initiative }))}
       rollMissing={() => void apply(before => rollMissingPcInitiative(before), t("combat.rolledMissing"))} />}
-    {!ordered.length && !encounter.finished && <EmptyState title={t("combat.noCombatants")} />}
-    {!!ordered.length && <div className={running ? "combat-desk" : "combat-desk combat-preparation"}>
+    {!encounter.combatants.length && !encounter.finished && <EmptyState title={t("combat.noCombatants")} />}
+    {!!encounter.combatants.length && <div className={running ? "combat-desk" : "combat-desk combat-preparation"}>
+      <div className="combat-lists">
       <ol ref={roster} className={running ? "combat-roster combat-order" : "combat-roster combat-plantel"} aria-label={t("combat.roster")}>
         {ordered.map((row, index) => {
           const sortableItem = sortable.itemProps(row, index);
           const targeted = targets.includes(row.id);
           return <li key={row.id} {...sortableItem} className={sortableItem.className + (isDefeated(row) ? " combat-defeated" : "")}
-            data-kind={row.kind ?? "monster"} data-targeted={targeted || undefined}
+            data-kind={row.kind ?? "monster"} data-targeted={targeted || undefined} data-hp-state={hpState(row)}
+            data-side={row.kind === "lair" ? undefined : sideOf(row)}
             aria-current={row.id === encounter.activeId ? "step" : undefined}>
             {!encounter.finished && <DragHandle {...sortable.handleProps(row, index)} />}
             {encounter.finished || row.kind === "lair" ? <span className="combat-score" aria-label={t("combat.initiative") + " " + row.initiative}>
               {row.initiative}</span>
               : <CombatInitiative compact row={row}
-                update={updated => editRow(row.id, current => ({ ...current, initiative: updated.initiative }))} />}
+                update={updated => apply(before => setInitiative(before, row.id, updated.initiative))} />}
             <button type="button" className="combat-fighter" aria-pressed={row.id === selected?.id}
               onPointerDown={event => {
                 press.current = { x: event.clientX, y: event.clientY, fired: false, timer: window.setTimeout(() => {
@@ -350,10 +378,14 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
               <span className="combat-fighter-name">
                 <strong>{row.name}</strong>
                 <span className="combat-fighter-status">
-                  {isDefeated(row) && <span className="combat-status"><Icon name="skull" />{t("combat.defeated")}</span>}
+                  <HpStateBadge row={row} />
                   {row.kind === "pc" && row.hp === 0 && row.maxHp > 0 && !isDefeated(row) &&
-                    <span className="combat-status"><Icon name="heart" />
-                      {t((row.deathSaves?.successes ?? 0) === 3 ? "combat.stable" : "combat.dying")}</span>}
+                    <span className="combat-status">{t((row.deathSaves?.successes ?? 0) === 3 ? "combat.stable" : "combat.dying")}</span>}
+                  {row.kind !== "pc" && row.kind !== "lair" && sideOf(row) !== "enemy" &&
+                    <span className="combat-side-marker">{t(`combat.side.${sideOf(row)}`)}</span>}
+                  {row.resources?.filter(entry => entry.kind === "recharge" && entry.used < entry.max).map(entry =>
+                    <span className="combat-condition-marker combat-recharge-ready" key={entry.id}><Icon name="zap" />{entry.name}</span>)}
+                  {row.note && <span className="combat-condition-marker combat-note-marker">{row.note}</span>}
                   {row.concentration && <span className="combat-condition-marker"><Icon name="flame" />{row.concentration.spell}</span>}
                   {row.conditions.map(effect => <span className="combat-condition-marker" key={effect.id}>
                     <Icon name={conditionIcon(effect)} />{conditionLabel(effect)}
@@ -371,6 +403,31 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
         })}
       </ol>
       {sortable.status}
+      {waiting.length > 0 && <section className="combat-waiting" aria-label={t("combat.reinforcements")}>
+        <h2 className="combat-eyebrow"><Icon name="hourglass" /> {t("combat.reinforcements")}</h2>
+        <ul>
+          {waiting.filter((row, index) => !row.group || waiting.findIndex(item => item.group === row.group) === index).map(row => {
+            const ids = entering(row);
+            const name = ids.length > 1 ? waiting.filter(item => ids.includes(item.id)).map(item => item.name).join(", ") : row.name;
+            return <li key={row.id} data-side={sideOf(row)}>
+              <button type="button" className="combat-fighter" aria-pressed={row.id === selected?.id} onClick={() => setSelection(row.id)}>
+                <CombatPortrait row={row} />
+                <span className="combat-fighter-name"><strong>{name}</strong>
+                  <span className="combat-fighter-status">
+                    {ids.length > 1 && <span className="combat-condition-marker">{t("combat.group")} × {ids.length}</span>}
+                    {row.kind !== "pc" && sideOf(row) !== "enemy" && <span className="combat-side-marker">{t(`combat.side.${sideOf(row)}`)}</span>}
+                    {row.note && <span className="combat-condition-marker combat-note-marker">{row.note}</span>}
+                  </span>
+                </span>
+                <CombatHp row={row} />
+              </button>
+              {!encounter.finished && <Button variant="primary" icon="forward"
+                aria-label={t("combat.enterNamed").replace("{name}", name)} onClick={() => void enter(ids)}>{t("combat.enter")}</Button>}
+            </li>;
+          })}
+        </ul>
+      </section>}
+      </div>
       {selected && <aside className="combat-inspector" aria-label={t("combat.selected")}>
         {!encounter.finished && selected.kind !== "lair" && <CombatActions
           selected={selected} amount={amount} setAmount={setAmount} half={half} setHalf={setHalf}
@@ -387,12 +444,16 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
           }} />}
         <CombatantCard key={selected.id} row={selected} active={selected.id === active?.id} campaignId={encounter.campaignId}
           monster={selected.entityId ? monsters.find(entry => entry.id === selected.entityId) : undefined}
-          editable={!encounter.finished} running={running} update={change => editRow(selected.id, change)}
+          editable={!encounter.finished} running={running} update={(change, message) => editRow(selected.id, change, message)}
+          setScore={initiative => apply(before => setInitiative(before, selected.id, initiative))}
+          enter={selected.waiting && !encounter.finished ? () => void enter(entering(selected)) : undefined}
+          hold={!selected.waiting && !encounter.finished && selected.kind !== "lair" && selected.id !== encounter.activeId
+            ? () => void apply(before => holdBack(before, selected.id), t("combat.heldBack").replace("{name}", selected.name)) : undefined}
           remove={() => void apply(before => removeCombatant(before, selected.id),
             t("combat.removed").replace("{name}", selected.name))} />
       </aside>}
     </div>}
-    {encounter.finished && <CombatSummary encounter={encounter} activePcCount={party.length} />}
+    {encounter.finished && <CombatSummary encounter={encounter} activePcCount={party.length} difficulty={difficultyBadge || undefined} />}
     {!!encounter.log?.length && <details className="combat-log">
       <summary>{t("combat.log")}</summary>
       <ol>{[...encounter.log].reverse().map((entry, index) => <li key={entry.id ?? index}>

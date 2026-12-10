@@ -21,6 +21,7 @@ const icons = {
   dice: "dices", sword: "sword", shield: "shield", heart: "heart", skull: "skull", crown: "crown", scroll: "scroll-text",
   book: "book", user: "user", users: "users", flag: "flag", store: "store", gem: "gem", castle: "castle",
   calendar: "calendar", mountain: "mountain", tree: "trees", waves: "waves-horizontal", compass: "compass", pin: "map-pin", flame: "flame",
+  droplet: "droplet", zap: "zap", hourglass: "hourglass",
   // State
   eye: "eye", "eye-off": "eye-off", lock: "lock", sun: "sun", moon: "moon", check: "check", warning: "triangle-exclamation-point",
   info: "info", success: "circle-check", error: "circle-x",

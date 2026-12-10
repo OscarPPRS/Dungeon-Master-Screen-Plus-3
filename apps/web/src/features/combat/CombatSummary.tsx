@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ROUTES } from "@dmsp/shared";
 import { api } from "../../core/api.js";
@@ -23,7 +23,7 @@ export function summaryText({ xp, perPc, rounds }: ReturnType<typeof combatSumma
   return [count, award, split].join(" · ");
 }
 
-export function CombatSummary({ encounter, activePcCount }: { encounter: Encounter; activePcCount: number }) {
+export function CombatSummary({ encounter, activePcCount, difficulty }: { encounter: Encounter; activePcCount: number; difficulty?: ReactNode }) {
   const summary = combatSummary(encounter, activePcCount);
   const { defeated } = summary;
   const [query] = useSearchParams();
@@ -74,6 +74,7 @@ export function CombatSummary({ encounter, activePcCount }: { encounter: Encount
     <h2>{t("combat.summary")}</h2>
     <ul>{defeated.map(row => <li key={row.id}>{row.name} · {row.xp ?? 0} {t("combat.xp")}</li>)}</ul>
     <p>{totals}</p>
+    {difficulty}
     {!!sessions.length && <div className="combat-row">
       <label>{t("sessions.pickSession")}
         <select value={sessionId} onChange={event => setSelected(event.target.value)}>

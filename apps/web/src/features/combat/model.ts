@@ -18,6 +18,23 @@ export interface PcSheet {
   notes?: string;
 }
 
+/**
+ * A monster's limited ability: "recharge" (max 1, back on a d6 ≥ `recharge` at the start of its turn),
+ * "uses" (X/day or per rest) or "slot" (spell slots of `level`). `used` counts spent uses.
+ */
+export interface Resource {
+  id: string;
+  name: string;
+  kind: "recharge" | "uses" | "slot";
+  max: number;
+  used: number;
+  recharge?: number;
+  level?: number;
+  lastRoll?: number;
+}
+
+export type Side = "enemy" | "ally" | "neutral";
+
 export interface Combatant {
   id: string;
   name: string;
@@ -39,6 +56,15 @@ export interface Combatant {
   legendary?: { max: number; used: number };
   reactionUsed?: boolean;
   concentration?: { spell: string; dc?: number };
+  /** Allies fight beside the party: they never count toward difficulty or XP. Default: PCs ally, others enemy. */
+  side?: Side;
+  /** A prepared reinforcement: out of the initiative order until it enters. */
+  waiting?: boolean;
+  /** Shared by copies that roll one initiative and act consecutively. */
+  group?: string;
+  /** The DM's short note (reskins, tactics). */
+  note?: string;
+  resources?: Resource[];
   conditions: Condition[];
 }
 
@@ -53,9 +79,9 @@ export interface Encounter extends SyncFields {
   log?: { id?: string; at: string; text: string }[];
 }
 
-// Equal initiatives keep roster insertion order, including across reloads.
+// Equal initiatives keep roster insertion order, including across reloads. Waiting reinforcements are not in the order.
 export function initiativeOrder(combatants: Combatant[]) {
-  return [...combatants].sort((a, b) =>
+  return combatants.filter(row => !row.waiting).sort((a, b) =>
     Number(isDefeated(a)) - Number(isDefeated(b)) || b.initiative - a.initiative ||
     Number(a.kind === "lair") - Number(b.kind === "lair") || (a.order ?? 0) - (b.order ?? 0));
 }
@@ -70,7 +96,39 @@ function expiry(row: Combatant, combatantId: string | null, at: "start" | "end",
 
 }
 
-export function nextTurn(encounter: Encounter): Encounter {
+export function sideOf(row: Combatant): Side {
+  return row.side ?? (row.kind === "pc" ? "ally" : "enemy");
+}
+
+export type HpState = "healthy" | "bloodied" | "down" | "defeated";
+
+/** Bloodied at half HP or less; PCs at 0 are "down" (dying or stable), never dead by HP alone. */
+export function hpState(row: Combatant): HpState {
+  if (row.kind === "lair") return "healthy";
+  if (isDefeated(row)) return "defeated";
+  if (!tracksHp(row) || row.maxHp <= 0) return "healthy";
+  if (row.hp === 0) return row.kind === "pc" ? "down" : "defeated";
+  return row.hp * 2 <= row.maxHp ? "bloodied" : "healthy";
+}
+
+export function rollDie(sides: number, roll = Math.random) {
+  return 1 + Math.floor(roll() * sides);
+}
+
+/** Rolls a spent recharge ability: available again on d6 ≥ its threshold. */
+export function rollRecharge(resource: Resource, roll = Math.random): Resource {
+  if (resource.kind !== "recharge" || resource.used < resource.max) return resource;
+  const lastRoll = rollDie(6, roll);
+  return { ...resource, lastRoll, used: lastRoll >= (resource.recharge ?? 6) ? 0 : resource.used };
+}
+
+/** Recharge rolls made for the combatant whose turn starts (spent abilities only). */
+export function startTurnRecharge(row: Combatant, roll = Math.random): Combatant {
+  if (!row.resources?.some(entry => entry.kind === "recharge" && entry.used >= entry.max)) return row;
+  return { ...row, resources: row.resources.map(entry => rollRecharge(entry, roll)) };
+}
+
+export function nextTurn(encounter: Encounter, roll = Math.random): Encounter {
   const { activeId, combatants, acted, round } = encounter;
   if (encounter.finished || !combatants.length) return encounter;
   const roster = combatants.map(row => ({
@@ -81,10 +139,10 @@ export function nextTurn(encounter: Encounter): Encounter {
     }),
   }));
   const completed = activeId ? [...acted, activeId] : acted;
-  return selectTurn({ ...encounter, combatants: roster }, completed);
+  return selectTurn({ ...encounter, combatants: roster }, completed, roll);
 }
 
-function selectTurn(encounter: Encounter, acted: string[]): Encounter {
+function selectTurn(encounter: Encounter, acted: string[], roll = Math.random): Encounter {
   const order = initiativeOrder(encounter.combatants).filter(row => !isDefeated(row));
   if (!order.length) return { ...encounter, activeId: null, acted: [] };
   const next = encounter.round ? order.find(row => !acted.includes(row.id)) : undefined;
@@ -96,6 +154,7 @@ function selectTurn(encounter: Encounter, acted: string[]): Encounter {
     ...(row.id === activeId ? {
       ...(row.reactionUsed && { reactionUsed: false }),
       ...(row.legendary && { legendary: { ...row.legendary, used: 0 } }),
+      ...(row.resources && { resources: startTurnRecharge(row, roll).resources }),
     } : {}),
   })) };
 }
@@ -112,8 +171,64 @@ export function addCombatant(encounter: Encounter, row: Combatant): Encounter {
   return {
     ...encounter,
     combatants: [...encounter.combatants, row],
-    activeId: encounter.round && !encounter.activeId && !isDefeated(row) ? row.id : encounter.activeId,
+    activeId: encounter.round && !encounter.finished && !encounter.activeId && !isDefeated(row) && !row.waiting
+      ? row.id : encounter.activeId,
   };
+}
+
+/** Sets a score; grouped copies move together so they keep acting consecutively. */
+export function setInitiative(encounter: Encounter, id: string, initiative: number): Encounter {
+  const group = encounter.combatants.find(row => row.id === id)?.group;
+  return { ...encounter, combatants: encounter.combatants.map(row =>
+    row.id === id || (group && row.group === group && !row.waiting) ? { ...row, initiative } : row) };
+}
+
+/** Rolls monster initiative: one d20 per group, one per ungrouped creature. Waiting reinforcements roll when they enter. */
+export function rollMonsterInitiative(encounter: Encounter, roll = Math.random): Encounter {
+  const groups = new Map<string, number>();
+  return { ...encounter, combatants: encounter.combatants.map(row => {
+    if (row.kind === "pc" || row.kind === "lair" || row.waiting) return row;
+    if (!row.group) return { ...row, initiative: rollInitiative(row.dexMod, roll) };
+    if (!groups.has(row.group)) groups.set(row.group, rollInitiative(row.dexMod, roll));
+    return { ...row, initiative: groups.get(row.group)! };
+  }) };
+}
+
+/**
+ * Brings waiting reinforcements in with a fresh initiative (one per group). Mid-round, a newcomer whose
+ * score has already passed waits for the next round instead of jumping the queue.
+ */
+export function enterCombat(encounter: Encounter, ids: readonly string[], roll = Math.random): Encounter {
+  const entering = new Set(ids.filter(id => encounter.combatants.some(row => row.id === id && row.waiting)));
+  if (!entering.size) return encounter;
+  const groups = new Map<string, number>();
+  const combatants = encounter.combatants.map(row => {
+    if (!entering.has(row.id)) return row;
+    const { waiting: _, ...rest } = row;
+    let initiative = rollInitiative(row.dexMod, roll);
+    if (row.group) {
+      if (!groups.has(row.group)) groups.set(row.group, initiative);
+      initiative = groups.get(row.group)!;
+    }
+    return { ...rest, initiative };
+  });
+  const next = { ...encounter, combatants };
+  if (!encounter.round || encounter.finished) return next;
+  if (!encounter.activeId) {
+    const first = initiativeOrder(combatants).find(row => entering.has(row.id) && !isDefeated(row));
+    return first ? { ...next, activeId: first.id } : next;
+  }
+  const order = initiativeOrder(combatants);
+  const activeIndex = order.findIndex(row => row.id === encounter.activeId);
+  const passed = order.slice(0, Math.max(0, activeIndex)).filter(row => entering.has(row.id)).map(row => row.id);
+  return { ...next, acted: [...encounter.acted, ...passed] };
+}
+
+/** Holds a combatant back as a reinforcement (never the one whose turn it is). */
+export function holdBack(encounter: Encounter, id: string): Encounter {
+  if (encounter.activeId === id) return encounter;
+  return { ...encounter, acted: encounter.acted.filter(entry => entry !== id),
+    combatants: encounter.combatants.map(row => row.id === id && row.kind !== "lair" ? { ...row, waiting: true } : row) };
 }
 
 export function tracksHp(row: Combatant) {
@@ -171,8 +286,10 @@ export function applyHp(encounter: Encounter, ids: readonly string[], delta: num
   return { ...encounter, combatants: encounter.combatants.map(row => ids.includes(row.id) ? adjustHp(row, delta) : row) };
 }
 
+/** XP goes for defeated enemies and neutrals that entered the fight; allies never award XP. */
 export function combatSummary(encounter: Encounter, activePcCount: number) {
-  const defeated = encounter.combatants.filter(row => row.kind !== "pc" && row.kind !== "lair" && isDefeated(row));
+  const defeated = encounter.combatants.filter(row => row.kind !== "pc" && row.kind !== "lair" && !row.waiting &&
+    sideOf(row) !== "ally" && isDefeated(row));
   const xp = defeated.reduce((sum, row) => sum + (row.xp ?? 0), 0);
   return { defeated, xp, perPc: activePcCount ? Math.floor(xp / activePcCount) : undefined, rounds: encounter.round };
 
@@ -197,6 +314,85 @@ const xpByCr: Record<string, number> = {
   "21": 33000, "22": 41000, "23": 50000, "24": 62000, "25": 75000, "26": 90000, "27": 105000,
   "28": 120000, "29": 135000, "30": 155000,
 };
+
+/** XP of the enemies the party faces (reinforcements included, allies and neutrals left out), for the difficulty budget. */
+export function enemyXp(encounter: Pick<Encounter, "combatants">) {
+  return encounter.combatants.filter(row => row.kind !== "pc" && row.kind !== "lair" && sideOf(row) === "enemy")
+    .map(row => row.xp ?? 0);
+}
+
+const RESOURCE_LIMIT = 30;
+const tagText = (value: string) => value.replace(/\{@\w+\s*([^}|]*)[^}]*\}/g, "$1").replace(/\s+/g, " ").trim();
+
+/** "Fire Breath {@recharge 5}" → recharge 5; "Teleport (3/Day)" → 3 uses. */
+function parseNamed(name: string): Omit<Resource, "id"> | undefined {
+  const recharge = /\{@recharge\s*(\d)?\}|\(recharge (\d)(?:\s*[–-]\s*6)?\)/i.exec(name);
+  const daily = /\((\d+)\/day(?: each)?\)/i.exec(name);
+  const rest = /\(recharges? after a (?:short or long|long) rest\)/i.exec(name);
+  const clean = (pattern: RegExpExecArray) => tagText(name.replace(pattern[0], "")).slice(0, 120);
+  if (recharge) {
+    const value = Number(recharge[1] ?? recharge[2] ?? 6);
+    return { name: clean(recharge), kind: "recharge", max: 1, used: 0, recharge: Math.min(6, Math.max(2, value)) };
+  }
+  if (daily) return { name: clean(daily), kind: "uses", max: Math.min(20, Math.max(1, Number(daily[1]))), used: 0 };
+  if (rest) return { name: clean(rest), kind: "uses", max: 1, used: 0 };
+}
+
+const spellName = (value: unknown) =>
+  typeof value === "string" ? tagText(value) : value && typeof value === "object" && typeof Reflect.get(value, "entry") === "string"
+    ? tagText(Reflect.get(value, "entry") as string) : "";
+
+/**
+ * Limited abilities from a 5e.tools stat block: recharge and X/Day actions or traits,
+ * innate X/day spells (shared or "each") and spell slots per level.
+ */
+export function referenceResources(raw: unknown): Omit<Resource, "id">[] {
+  if (!raw || typeof raw !== "object") return [];
+  const data = raw as Record<string, unknown>;
+  const found: Omit<Resource, "id">[] = [];
+  for (const key of ["trait", "action", "bonus", "reaction", "legendary", "mythic"]) {
+    const list = data[key];
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) {
+      const name = entry && typeof entry === "object" ? Reflect.get(entry, "name") : undefined;
+      const parsed = typeof name === "string" ? parseNamed(name) : undefined;
+      if (parsed?.name) found.push(parsed);
+    }
+  }
+  for (const casting of Array.isArray(data.spellcasting) ? data.spellcasting : []) {
+    if (!casting || typeof casting !== "object") continue;
+    const title = tagText(String(Reflect.get(casting, "name") ?? "")).slice(0, 80) || "Spellcasting";
+    const daily = Reflect.get(casting, "daily");
+    if (daily && typeof daily === "object") {
+      for (const [key, spells] of Object.entries(daily as Record<string, unknown>)) {
+        const match = /^(\d+)(e?)$/.exec(key);
+        if (!match || !Array.isArray(spells)) continue;
+        const max = Math.min(20, Math.max(1, Number(match[1])));
+        const names = spells.map(spellName).filter(Boolean);
+        if (match[2]) names.forEach(name => found.push({ name: name.slice(0, 120), kind: "uses", max, used: 0 }));
+        else if (names.length) found.push({ name: names.join(", ").slice(0, 120), kind: "uses", max, used: 0 });
+      }
+    }
+    const levels = Reflect.get(casting, "spells");
+    if (levels && typeof levels === "object") {
+      for (const [level, entry] of Object.entries(levels as Record<string, unknown>)) {
+        const slots = entry && typeof entry === "object" ? Reflect.get(entry, "slots") : undefined;
+        const number = Number(level);
+        if (number >= 1 && number <= 9 && typeof slots === "number" && Number.isInteger(slots) && slots > 0) {
+          found.push({ name: title, kind: "slot", level: number, max: Math.min(20, slots), used: 0 });
+        }
+      }
+    }
+  }
+  return found.slice(0, RESOURCE_LIMIT);
+}
+
+/** Fresh copies of template resources for one combatant (ids unique within it). */
+function freshResources(resources: readonly Omit<Resource, "id">[] | undefined) {
+  return resources?.length
+    ? resources.slice(0, RESOURCE_LIMIT).map(({ lastRoll: _, ...entry }, index) => ({ ...entry, used: 0, id: "r" + index }))
+    : undefined;
+}
 
 export function referenceStats(raw: unknown): Pick<Combatant, "dexMod" | "ac" | "xp" | "legendary"> {
   if (!raw || typeof raw !== "object") return {};
@@ -271,30 +467,48 @@ export interface CreatureTemplate {
   hp?: number;
   hpFormula?: string;
   stats: Pick<Combatant, "dexMod" | "ac" | "xp" | "legendary">;
+  resources?: Omit<Resource, "id">[];
 }
 
 /** A template from a 5e.tools-shaped stat block (book record or campaign monster). */
 export function creatureTemplate(name: string, raw: unknown, links: Pick<CreatureTemplate, "ref" | "entityId"> = {}): CreatureTemplate {
-  return { name, ...links, hp: referenceHp(raw), hpFormula: referenceHpFormula(raw), stats: referenceStats(raw) };
+  const resources = referenceResources(raw);
+  return { name, ...links, hp: referenceHp(raw), hpFormula: referenceHpFormula(raw), stats: referenceStats(raw),
+    ...(resources.length > 0 && { resources }) };
 }
 
 /** A template copied from a combatant already in the roster ("one more goblin"). */
 export function combatantTemplate(row: Combatant): CreatureTemplate {
   const base = row.name.replace(/ \d+$/, "");
   return { name: base, ref: row.ref, entityId: row.entityId, hp: row.maxHp,
-    stats: { dexMod: row.dexMod, ac: row.ac, xp: row.xp, legendary: row.legendary && { max: row.legendary.max, used: 0 } } };
+    stats: { dexMod: row.dexMod, ac: row.ac, xp: row.xp, legendary: row.legendary && { max: row.legendary.max, used: 0 } },
+    ...(!!row.resources?.length && { resources: row.resources.map(({ id: _, ...entry }) => entry) }) };
 }
 
-/** Ready-to-add monsters: numbered names, average (or rolled) HP and individually rolled initiative. */
+export interface CreatureOptions {
+  newId: () => string;
+  roll?: () => number;
+  rollHp?: boolean;
+  /** One initiative for all copies (they act consecutively). */
+  groupInitiative?: boolean;
+  /** Add as waiting reinforcements, out of the order until they enter. */
+  waiting?: boolean;
+}
+
+/** Ready-to-add monsters: numbered names, average (or rolled) HP and rolled initiative (one per creature or per group). */
 export function creatureCombatants(template: CreatureTemplate, existing: readonly Combatant[], quantity: number,
-  { newId, roll = Math.random, rollHp = false }: { newId: () => string; roll?: () => number; rollHp?: boolean }): Combatant[] {
+  { newId, roll = Math.random, rollHp = false, groupInitiative = false, waiting = false }: CreatureOptions): Combatant[] {
   const room = Math.max(0, Math.min(quantity, ROSTER_LIMIT - existing.length));
+  const group = groupInitiative && room > 1 ? newId() : undefined;
+  const shared = group ? rollInitiative(template.stats.dexMod, roll) : undefined;
   return numberedNames(existing, template.name, room).map(name => {
     const rolled = rollHp && template.hpFormula ? rollDice(template.hpFormula, roll) : undefined;
     const maxHp = Math.min(999999, Math.max(rolled === undefined ? 0 : 1, rolled ?? template.hp ?? 0));
     const stats = Object.fromEntries(Object.entries(template.stats).filter(([, value]) => value !== undefined));
+    const resources = freshResources(template.resources);
     return {
-      id: newId(), name, kind: "monster" as const, initiative: rollInitiative(template.stats.dexMod, roll),
+      id: newId(), name, kind: "monster" as const, initiative: shared ?? rollInitiative(template.stats.dexMod, roll),
+      ...(group && { group }), ...(waiting && { waiting: true }), ...(resources && { resources }),
       // Unknown HP (no average in the stat block): keep it in the fight at 0 / 0 until the DM sets it.
       hp: maxHp, maxHp, ...(maxHp === 0 && { defeated: false }), conditions: [], ...stats,
       ...(template.ref && { ref: template.ref }), ...(template.entityId && { entityId: template.entityId }),

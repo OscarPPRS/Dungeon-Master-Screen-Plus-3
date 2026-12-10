@@ -53,6 +53,8 @@ function monsterMeta(monster: EntityOf<"monster">) {
 export function QuickAdd({ encounter, monsters, apply }: { encounter: Encounter; monsters: EntityOf<"monster">[]; apply: Apply }) {
   const [query, setQuery] = useState("");
   const [rollHp, setRollHp] = useState(false);
+  const [groupInitiative, setGroupInitiative] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState("");
@@ -90,7 +92,7 @@ export function QuickAdd({ encounter, monsters, apply }: { encounter: Encounter;
       const template = await option.template();
       const label = quantity > 1 ? template.name + " × " + quantity : template.name;
       const added = await apply(before => addCombatants(before, creatureCombatants(template, before.combatants, quantity,
-        { newId: () => freshRecord().id, rollHp })), t("combat.added").replace("{name}", label));
+        { newId: () => freshRecord().id, rollHp, groupInitiative, waiting })), t("combat.added").replace("{name}", label));
       if (added) setQuantities(({ [option.key]: _, ...rest }) => rest);
     } catch (reason) {
       setError(bookError(reason));
@@ -133,6 +135,8 @@ export function QuickAdd({ encounter, monsters, apply }: { encounter: Encounter;
           aria-label={t("combat.search")} onChange={event => { setQuery(event.target.value); setError(""); }} />
       </label>
       <Chip selected={rollHp} icon="dice" onClick={() => setRollHp(!rollHp)}>{t("combat.rollHp")}</Chip>
+      <Chip selected={groupInitiative} icon="users" onClick={() => setGroupInitiative(!groupInitiative)}>{t("combat.groupInitiative")}</Chip>
+      <Chip selected={waiting} icon="hourglass" onClick={() => setWaiting(!waiting)}>{t("combat.asReinforcements")}</Chip>
     </div>
     {room < 1 && <p role="status">{t("combat.rosterFull")}</p>}
     {list(t("combat.inEncounter"), roster)}

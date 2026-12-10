@@ -21,6 +21,7 @@ El harness levanta Fastify y sirve la compilación real de Vite en dos puertos e
 - Referencia de Mesa desde el inventario, búsqueda filtrada por criaturas y apertura de una ficha con acciones.
 - Generación de un encuentro, envío de dos enemigos al combate, inicio de ronda y persistencia de los PV y del turno después de recargar.
 - Alta rápida en Combate de Mesa: búsqueda de criaturas del libro con cantidad (Goblin 1…4 numerados), monstruo de la campaña con sus PG y CA, «Añadir grupo» con la ficha de combate del PJ y «Tirar por el resto».
+- Combate de Mesa avanzado: iniciativa de grupo, usos limitados leídos del bloque de estadísticas (recarga con d6, X/día, espacios de conjuro), bando aliado fuera de la dificultad, retoque rápido de nombre/CA/PG/nota, estado «Ensangrentado» y refuerzo en espera que entra con iniciativa tirada.
 - Creación y edición de una sesión, apertura en Mesa, preparación de la aplicación y las notas, y recarga sin conexión con las notas visibles.
 - Inicio de campaña con fecha del mundo, número de fichas, «Editado recientemente» y alta rápida de PNJ; «Mover a…» táctil hasta el nivel superior del árbol; salida de Mesa desde el menú de la cabecera con confirmación.
 

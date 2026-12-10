@@ -19,6 +19,17 @@ const PcSheet = z.object({
   saves: z.object({ str: Bonus, dex: Bonus, con: Bonus, int: Bonus, wis: Bonus, cha: Bonus }).partial().optional(),
   notes: z.string().max(500).optional(),
 });
+/** A monster's limited ability: recharge (d6 ≥ recharge), X/day uses or spell slots of a level. */
+const Resource = z.object({
+  id: z.string().min(1).max(64),
+  name: Name,
+  kind: z.enum(["recharge", "uses", "slot"]),
+  max: Points.min(1).max(20),
+  used: Points.max(20),
+  recharge: z.number().int().min(2).max(6).optional(),
+  level: z.number().int().min(1).max(9).optional(),
+  lastRoll: z.number().int().min(1).max(6).optional(),
+}).refine(entry => entry.used <= entry.max);
 const Combatant = z.object({
   id: Id,
   name: Name,
@@ -39,6 +50,11 @@ const Combatant = z.object({
   ref: z.string().max(512).refine(ref => parseBookRef(ref)?.kind === "creature").optional(),
   entityId: Id.optional(),
   sheet: PcSheet.optional(),
+  side: z.enum(["enemy", "ally", "neutral"]).optional(),
+  waiting: z.boolean().optional(),
+  group: Id.optional(),
+  note: z.string().max(200).optional(),
+  resources: z.array(Resource).max(30).refine(rows => unique(rows.map(row => row.id))).optional(),
   conditions: z.array(Condition).max(30).default([]),
 }).refine(row => row.hp <= row.maxHp && unique(row.conditions.map(condition => condition.id)));
 const Roster = z.array(Combatant).max(100).refine(rows => unique(rows.map(row => row.id)));
