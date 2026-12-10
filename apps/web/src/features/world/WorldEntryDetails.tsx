@@ -5,9 +5,11 @@ import { Link } from "react-router-dom";
 import { Button } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { fieldLabel, optionLabel } from "./controls.js";
+import { BookLink, refLabel } from "./BookLink.js";
 import { culturesPath, entitiesPath, useRequest, worldUrl } from "./requests.js";
 
 const ShopSale = lazy(() => import("./ShopSale.js"));
+const StatsPanel = lazy(() => import("../reference/BookSheet.js").then(module => ({ default: module.StatsPanel })));
 
 export interface EntryContext {
   campaignId: string;
@@ -35,8 +37,12 @@ export function EntryDetails({ entity, context, cultures, npcPart }: {
       const facts = { race, profession, voice, quirk, motivation };
       const relations = { factionId: related(factionId), homeLocationId: related(homeLocationId),
         statsRef: statsRef && <Reference {...context} reference={statsRef} /> };
-      return <DetailPanel title={npcPart === "relations" ? t("world.connections") : undefined}
-        values={npcPart === "facts" ? facts : npcPart === "relations" ? relations : { ...facts, ...relations }} />;
+      return <>
+        <DetailPanel title={npcPart === "relations" ? t("world.connections") : undefined}
+          values={npcPart === "facts" ? facts : npcPart === "relations" ? relations : { ...facts, ...relations }} />
+        {npcPart !== "relations" && <SpellsPanel spells={entity.data.spells} table={context.table} />}
+        {npcPart !== "relations" && statsRef && <StatsSection key={statsRef} campaignId={context.campaignId} statsRef={statsRef} />}
+      </>;
     }
     case "location":
       return <DetailPanel values={{ status: entity.data.status }} />;
@@ -89,12 +95,38 @@ export function EntryDetails({ entity, context, cultures, npcPart }: {
         ref: entity.data.ref && <Reference {...context} reference={entity.data.ref} />,
       }} />;
     case "monster":
-      return <DetailPanel values={{
-        baseRef: entity.data.baseRef && <Reference {...context} reference={entity.data.baseRef} />,
-      }} />;
+      return <>
+        <DetailPanel values={{
+          baseRef: entity.data.baseRef && <Reference {...context} reference={entity.data.baseRef} />,
+        }} />
+        <SpellsPanel spells={entity.data.spells} table={context.table} />
+      </>;
     case "document":
       return null;
   }
+}
+
+/** Book spells as tappable links that open the spell in a sheet. */
+export function SpellsPanel({ spells, table }: { spells?: string[]; table?: boolean }) {
+  if (!spells?.length) return null;
+  return <section className="world-panel world-stack">
+    <h3>{fieldLabel("spells")}</h3>
+    <ul className="world-entry-tags world-spells" aria-label={fieldLabel("spells")}>{spells.map(ref => <li key={ref}>
+      <BookLink reference={ref} label={refLabel(ref)} table={table} />
+    </li>)}</ul>
+  </section>;
+}
+
+/** The NPC's linked stat block (book creature or campaign monster), drawn in place; collapsible. */
+function StatsSection({ campaignId, statsRef }: { campaignId: string; statsRef: string }) {
+  const [open, setOpen] = useState(true);
+  return <details className="world-panel world-stack world-stats" open={open}
+    onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary><h3>{t("world.statBlock")}</h3></summary>
+    {open && <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
+      <StatsPanel campaignId={campaignId} statsRef={statsRef} />
+    </Suspense>}
+  </details>;
 }
 
 function definedFacts(values: Record<string, ReactNode>) {

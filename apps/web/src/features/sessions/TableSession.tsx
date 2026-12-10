@@ -15,7 +15,9 @@ import { LootForm, LootList } from "./LootForm.js";
 import type { ImprovisedNpc, LootEntry } from "../../sync/index.js";
 
 const ImprovisedNpcForm = lazy(() => import("./ImprovisedNpc.js"));
-import { steps, type Step } from "./steps.js";
+import { steps } from "./steps.js";
+import { TableCast, TableCombats } from "./SessionCast.js";
+import { EntryDetails } from "../world/WorldEntryDetails.js";
 
 const MarkdownPreview = lazy(() => import("../world/MarkdownPreview.js"));
 
@@ -30,10 +32,6 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
   const current = live.records[session.id] ?? session;
   const populated = steps.filter(step => current.prep[step].trim());
   const storageKey = "dmsp.session-view." + session.id;
-  const [step, setStep] = useState<Step>(() => {
-    const value = localStorage.getItem(storageKey);
-    return steps.find(key => key === value && session.prep[key].trim()) ?? populated[0] ?? steps[0];
-  });
   const [note, setNote] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const [range, setRange] = useState<ReturnType<typeof mentionQuery>>(null);
@@ -42,6 +40,12 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
   const names = useRequest<Entity[]>(range ? entitiesPath(campaignId) : null, 0, true);
   const cachedEntities = Object.values(cached?.records ?? {}).filter(item => item.table === "entities" && !item.record.deletedAt)
     .map(item => item.record as unknown as Entity);
+  const cast = current.cast ?? [];
+  const linkedCombats = current.combats ?? [];
+  // Cast and difficulty read the campaign entities: the server when connected, else the prepared snapshot.
+  const allEntities = useRequest<Entity[]>(cast.length || linkedCombats.length ? entitiesPath(campaignId) : null, 0, true);
+  const entityMap = useMemo(() => new Map([...cachedEntities, ...allEntities?.data ?? []]
+    .filter(entity => entity.deletedAt === null).map(entity => [entity.id, entity])), [cached, allEntities?.data]);
   const matches = range ? (names?.data ?? cachedEntities)
     .filter(entity => entity.name.toLocaleLowerCase().includes(range.query.toLocaleLowerCase())).slice(0, 6) : [];
   const toast = useToast();
@@ -139,16 +143,18 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
     </Card>}
     {open && <PartyActions campaignId={campaignId} sessionId={current.id}
       disabled={live.pending > 0 || live.status !== "idle"} changed={reload} />}
+    {linkedCombats.length > 0 && <TableCombats ids={linkedCombats} entities={entityMap} campaignId={campaignId} />}
+    <TableCast cast={cast} entities={entityMap} campaignId={campaignId} onOpen={setEntityId} />
     <div className="session-live-columns">
       <Card>
-        <nav className="session-live-tabs" aria-label={t("sessions.step")}>
-          {populated.map(key => <Chip key={key} selected={step === key} onClick={() => {
-            setStep(key); localStorage.setItem(storageKey, key);
-          }}>{t(`sessions.${key}`)}</Chip>)}
-        </nav>
+        <h2 className="session-prep-title">{t("sessions.prep")}</h2>
         {!populated.length && <p>{t("sessions.noNotes")}</p>}
         <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-          {step === "discoveries" ? <SessionDiscoveries session={current} table onReveal={toggleReveal} /> : <MarkdownPreview campaignId={campaignId} body={current.prep[step]} table onAppend={appendLog} />}
+          {populated.map(key => <section key={key} className="session-live-step" aria-labelledby={"session-step-" + key}>
+            <h3 id={"session-step-" + key}>{t(`sessions.${key}`)}</h3>
+            {key === "discoveries" ? <SessionDiscoveries session={current} table onReveal={toggleReveal} />
+              : <MarkdownPreview campaignId={campaignId} body={current.prep[key]} table onAppend={appendLog} />}
+          </section>)}
         </Suspense>
       </Card>
       <Card>
@@ -197,13 +203,15 @@ function EntitySheet({ campaignId, id, cached, close, onAppend }: {
   const result = useRequest<Entity>(entitiesPath(campaignId) + "/" + id);
   const entity = result?.data ?? cached;
   useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} className="ui-dialog anim-dialog session-entity-sheet" aria-label={entity?.name ?? t("session.entity")}
+  return <dialog ref={dialog} className="ui-dialog anim-dialog session-entity-sheet world-reader" aria-label={entity?.name ?? t("session.entity")}
     onCancel={event => { event.preventDefault(); close(); }}>
     <header className="world-heading">
       <h2>{entity?.name ?? t("session.entity")}</h2>
       <IconButton icon="close" label={t("combat.close")} onClick={close} />
     </header>
-    {entity && <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
+    {entity?.summary && <p className="world-entry-summary">{entity.summary}</p>}
+    {entity && <EntryDetails entity={entity} context={{ campaignId, table: true }} />}
+    {entity?.body.trim() && <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
       <MarkdownPreview body={entity.body} campaignId={campaignId} table onAppend={onAppend} />
     </Suspense>}
     <Link to={worldUrl(campaignId, id, true)}>{t("session.openEntity")}</Link>

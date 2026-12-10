@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { BookRecord } from "@dmsp/shared";
 import type { CampaignSyncState } from "../../sync/index.js";
-import { creatureReferences, searchCachedBook, selectBookRecords } from "./book-cache.js";
+import { creatureReferences, linkedBookReferences, searchCachedBook, selectBookRecords } from "./book-cache.js";
 
 const prone: BookRecord = {
   ref: "condition/prone|phb", kind: "condition", name: "Prone", source: "PHB", page: null,
@@ -46,4 +46,19 @@ it("finds a standalone quick rule when a chapter heading is unavailable", () => 
   expect(searchCachedBook([falling], new URLSearchParams({ q: "caida" }))).toMatchObject({
     items: [{ ref: falling.ref, alias: "Caída" }], hasMore: false,
   });
+});
+
+it("collects linked book entries of any kind from notes, NPC stats and spells", () => {
+  const fields = { id: "fake", createdAt: "", updatedAt: "", version: 0, deletedAt: null };
+  const snapshot: CampaignSyncState = { pending: [], records: {
+    notes: { table: "sessions", record: { ...fields, prep: { scenes: "Cast @[Fire Bolt](5e:spell/fire-bolt|phb) at @[Ann](entity:x)." },
+      log: [{ text: "@[Prone](5e:condition/prone|phb)" }] } },
+    npc: { table: "entities", record: { ...fields, type: "npc", body: "Carries @[Dagger](5e:item/dagger|phb)",
+      data: { statsRef: "creature/goblin|mm", spells: ["spell/light|phb"] } } },
+    own: { table: "entities", record: { ...fields, type: "npc", data: { statsRef: "entity:abc", spells: [] } } },
+    gone: { table: "entities", record: { ...fields, deletedAt: "x", data: { spells: ["spell/wish|phb"] } } },
+  } };
+  expect([...linkedBookReferences(snapshot)].sort()).toEqual([
+    "condition/prone|phb", "creature/goblin|mm", "item/dagger|phb", "spell/fire-bolt|phb", "spell/light|phb",
+  ]);
 });

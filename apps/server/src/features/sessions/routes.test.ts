@@ -165,3 +165,23 @@ it("keeps loot provenance, creates improvised NPCs once and serves the full jour
   expect(journal.json()).toMatchObject([{ id, name: "Bridge, again", loot: [{ item: "Silver ring" }], prep: { opening: "" } }]);
   expect((await app.inject(API_BASE + ROUTES.sessions.replace(":campaignId", randomUUID()) + "/journal")).statusCode).toBe(404);
 });
+
+it("keeps the session cast and linked combats through saves and closing, and rejects duplicates", async () => {
+  const path = await campaignPath();
+  const id = randomUUID();
+  const draft = (await app.inject({ method: "POST", url: path, payload: { id, name: "Cast session" } })).json();
+  expect(draft.cast).toBeUndefined();
+  const cast = [randomUUID(), randomUUID()];
+  const combats = [randomUUID()];
+  const saved = await app.inject({ method: "PUT", url: path + "/" + id, payload: { ...draft, cast, combats } });
+  expect(saved.statusCode, saved.body).toBe(200);
+  expect(saved.json()).toMatchObject({ cast, combats, version: 1 });
+  expect((await app.inject(path + "/" + id)).json()).toMatchObject({ cast, combats });
+  const duplicate = await app.inject({ method: "PUT", url: path + "/" + id, payload: { ...saved.json<object>(), cast: [cast[0], cast[0]] } });
+  expect(duplicate.statusCode).toBe(400);
+  const outcome = { summary: "Done.", xp: 0, xpNote: "", treasure: "", consequences: "" };
+  const closed = await app.inject({ method: "POST", url: path + "/" + id + "/close", payload: { version: 1, outcome } });
+  expect(closed.statusCode, closed.body).toBe(200);
+  expect(closed.json()).toMatchObject({ status: "played", cast, combats });
+  expect((await app.inject(path + "/journal")).json()).toMatchObject([{ id, cast, combats }]);
+});

@@ -9,6 +9,8 @@ const Dates = z.array(DatedEvent).max(50).default([]);
 const Id = z.string().uuid();
 /** Reference to book content, see `data5e.ts` (`creature/goblin|mm`). */
 const BookRef = z.string();
+/** Book spells an NPC or campaign monster casts (`spell/fireball|phb`), shown as links on its sheet. */
+const Spells = z.array(BookRef.max(512)).max(100).default([]);
 
 export const Campaign = SyncFields.extend({
   name: z.string().min(1),
@@ -70,6 +72,7 @@ export const NpcData = z.object({
   quirk: z.string().default(""),
   voice: z.string().default(""),
   statsRef: BookRef.nullable().default(null), // book creature or `entity:<monster id>`
+  spells: Spells,
   alive: z.boolean().default(true),
   dates: Dates,
 });
@@ -92,6 +95,7 @@ export const MonsterData = z.object({
   baseRef: BookRef.nullable().default(null), // copied-and-modified book creature
   /** Stat block in 5e.tools monster JSON shape so the renderer (D2) can draw it. */
   statblock: z.record(z.unknown()).default({}),
+  spells: Spells,
 });
 
 export const ThreatData = z.object({

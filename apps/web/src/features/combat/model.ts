@@ -548,3 +548,29 @@ export function rollMissingPcInitiative(encounter: Encounter, roll = Math.random
   return { ...encounter, combatants: encounter.combatants.map(row => row.kind === "pc" && row.initiative === 0 && !isDefeated(row)
     ? { ...row, initiative: rollInitiative(row.sheet?.initiativeBonus ?? row.dexMod ?? 0, roll) } : row) };
 }
+
+/**
+ * One-tap start of a prepared combat (from the session at the table). Rolls monster initiative unless the DM
+ * already set some; when PCs still lack initiative it stops there so the DM can enter the players' rolls.
+ * A running or finished combat is returned unchanged.
+ */
+export function startPrepared(encounter: Encounter, roll = Math.random): { encounter: Encounter; needsParty: boolean } {
+  if (encounter.finished || encounter.round > 0) return { encounter, needsParty: false };
+  const monsters = encounter.combatants.filter(row => row.kind !== "pc" && row.kind !== "lair" && !row.waiting);
+  const rolled = monsters.length && monsters.every(row => row.initiative === 0) ? rollMonsterInitiative(encounter, roll) : encounter;
+  if (rolled.combatants.some(row => row.kind === "pc" && !row.waiting && !isDefeated(row) && row.initiative === 0)) {
+    return { encounter: rolled, needsParty: true };
+  }
+  return { encounter: nextTurn(rolled, roll), needsParty: false };
+}
+
+/** "Goblin ×3 · Bugbear": combatants grouped by name (numbered copies together), PCs excluded, in roster order. */
+export function rosterSummary(combatants: readonly Combatant[]) {
+  const counts = new Map<string, number>();
+  for (const row of combatants) {
+    if (row.kind === "pc" || row.kind === "lair") continue;
+    const name = row.name.replace(/\s+\d+$/, "");
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts].map(([name, count]) => count > 1 ? `${name} ×${count}` : name).join(" · ");
+}

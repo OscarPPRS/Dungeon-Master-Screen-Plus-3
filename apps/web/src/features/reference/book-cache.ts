@@ -99,6 +99,29 @@ export function creatureReferences(snapshot: CampaignSyncState) {
   return { refs, names };
 }
 
+/**
+ * Book links the DM may tap at the table: `5e:` mentions in session notes and entity bodies, NPC stat blocks
+ * and spells, campaign monster spells (any kind, not only creatures).
+ */
+export function linkedBookReferences(snapshot: CampaignSyncState) {
+  const refs = new Set<string>();
+  const mentions = (value: unknown) => {
+    if (typeof value === "string") for (const match of value.matchAll(/\]\(5e:([a-z-]+\/[^|)\s]+\|[^)\s]+)\)/gi)) refs.add(match[1]!.toLowerCase());
+    else if (value && typeof value === "object") Object.values(value).forEach(mentions);
+  };
+  const add = (value: unknown) => { if (typeof value === "string" && /^[a-z-]+\/[^|]+\|.+$/.test(value)) refs.add(value.toLowerCase()); };
+  for (const { table, record } of Object.values(snapshot.records)) {
+    if (record.deletedAt !== null) continue;
+    if (table === "sessions") { mentions(record.prep); mentions(record.log); }
+    if (table !== "entities") continue;
+    mentions(record.body);
+    const data = record.data as { statsRef?: unknown; spells?: unknown } | undefined;
+    add(data?.statsRef);
+    if (Array.isArray(data?.spells)) data.spells.forEach(add);
+  }
+  return refs;
+}
+
 async function fetchRecord(ref: string) {
   try {
     return await api<BookRecord>(ROUTES.book + "/record?" + new URLSearchParams({ ref }));
@@ -133,6 +156,7 @@ export async function prepareBookCache(snapshot: CampaignSyncState) {
     if (match && normalizeReferenceQuery(match.name) === normalizeReferenceQuery(q)) refs.add(match.ref);
   }
   refs.forEach(ref => required.add(ref));
+  linkedBookReferences(snapshot).forEach(ref => required.add(ref));
   const records: BookRecord[] = [];
   const keys = [...required];
   for (let start = 0; start < keys.length; start += 8) {

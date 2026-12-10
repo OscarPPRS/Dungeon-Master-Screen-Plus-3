@@ -22,6 +22,7 @@
 .sessions .world-body-grow .world-heading h3 { margin-inline-end: auto; }
 .session-live-tabs { display: flex; flex-wrap: wrap; gap: var(--gap-xs); position: sticky; top: 0;
   background: var(--texture-surface), var(--surface); z-index: 1; }
+.sessions:has(.session-prep-all) { max-width: none; }
 .session-live a.world-chip, .session-live .ui-chip-main, .session-entity-sheet a.world-chip {
   min-height: var(--hit); display: inline-flex; align-items: center;
 }
@@ -78,3 +79,21 @@
 @media (max-width: 740px) {
   .journal-results ul li { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
+/* Cast ("likely to appear") and linked prepared combats */
+.session-links { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
+.session-cast-chips { display: flex; flex-wrap: wrap; gap: var(--gap-xs); list-style: none; padding: 0; margin: 0; }
+.session-combat-links { list-style: none; padding: 0; margin: 0; }
+.session-combat-links li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs) var(--gap-sm);
+  padding-block: var(--gap-xs); border-block-end: 1px solid var(--border); }
+.session-combat-links small { color: var(--text-muted); }
+.session-combat-links li > :last-child { margin-inline-start: auto; }
+.sessions.is-table:has(.session-live) { max-width: none; }
+.session-cast { display: grid; gap: var(--gap-sm); }
+.session-cast > h2, .session-prep-title { margin: 0; font: 600 var(--font-heading) / 1.2 var(--font-display); }
+.session-cast-type { margin: var(--gap-xs) 0; font-size: var(--font-small); color: var(--text-muted);
+  letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.session-cast .ui-card-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
+.session-cast .ui-card-footer > .ui-button { margin-inline-start: auto; min-height: var(--touch); }
+.session-live-step + .session-live-step { border-block-start: 1px solid var(--border); margin-block-start: var(--gap-sm); }
+.session-live-step > h3 { margin: var(--gap-sm) 0 var(--gap-xs); font-size: var(--font-small); color: var(--text-muted);
+  letter-spacing: var(--tracking-caps); text-transform: uppercase; }

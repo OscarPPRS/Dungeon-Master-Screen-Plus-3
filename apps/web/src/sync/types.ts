@@ -29,6 +29,10 @@ export interface SessionData {
   log?: { id: string; at: string; text: string }[];
   loot?: LootEntry[];
   improvised?: ImprovisedNpc[];
+  /** Campaign entity ids likely to appear this session, in the DM's order. */
+  cast?: string[];
+  /** Prepared combat ids linked to this session, in the DM's order. */
+  combats?: string[];
 }
 
 /** Treasure the DM hands out, with where it came from and who took it (DM territory, never a PC inventory). */

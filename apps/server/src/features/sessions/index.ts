@@ -56,6 +56,10 @@ const State = z.object({
   log: z.array(z.object({ id: Id, at: z.string().datetime(), text: Note })).optional(),
   loot: z.array(Loot).max(2000).optional(),
   improvised: z.array(Improvised).max(500).optional(),
+  /** Campaign entities likely to appear this session, in the DM's order. */
+  cast: z.array(Id).max(200).refine(ids => new Set(ids).size === ids.length, "Duplicate cast entry.").optional(),
+  /** Prepared combats linked to this session, in the DM's order. */
+  combats: z.array(Id).max(50).refine(ids => new Set(ids).size === ids.length, "Duplicate combat.").optional(),
 });
 const Create = State.pick({ name: true, prep: true }).partial({ prep: true }).extend({
   id: Id, status: z.enum(["draft", "ready"]).optional(),
@@ -106,8 +110,8 @@ export function sessionJournal(db: Db, campaignId: string, id: string) {
 }
 
 function persist(db: Db, update: Statement<unknown[]>, current: ReturnType<typeof hydrate>, patch: Partial<z.infer<typeof State>>) {
-  const { name, status, prep, revealed, log, loot, improvised, outcome, carry } = current;
-  update.run(JSON.stringify({ name, status, prep, revealed, log, loot, improvised, outcome, carry, ...patch }),
+  const { name, status, prep, revealed, log, loot, improvised, cast, combats, outcome, carry } = current;
+  update.run(JSON.stringify({ name, status, prep, revealed, log, loot, improvised, cast, combats, outcome, carry, ...patch }),
     current.version + 1, new Date().toISOString(), current.id);
   recordChange(db, "sessions", current.id, current.version + 1);
 }
@@ -137,7 +141,7 @@ function syncImprovised(db: Db, campaignId: string, before: z.infer<typeof Impro
     entities.save({
       id: npc.id, campaignId, type: "npc", name: npc.name, summary: npc.line, body: "", imageAssetId: null,
       tags: [], parentId: null, createdAt: now, updatedAt: now, version: 0, deletedAt: null,
-      data: { race: "", profession: "", factionId: null, homeLocationId, motivation: "", quirk: "", voice: "", statsRef: null, alive: true, dates: [] },
+      data: { race: "", profession: "", factionId: null, homeLocationId, motivation: "", quirk: "", voice: "", statsRef: null, spells: [], alive: true, dates: [] },
     }, true);
   }
 }

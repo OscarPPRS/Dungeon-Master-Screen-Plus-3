@@ -56,3 +56,33 @@ export function formatTableEmbed(label: string, tableId: string): string {
   const safe = label.replace(/[[\]\r\n]/g, "").trim() || "table";
   return `@[${safe}](table:${tableId})`;
 }
+
+/**
+ * Prepared-combat links in Markdown bodies, written like a mention with the `combat:` scheme:
+ *   @[Ambush at the ford](combat:3f2a…)  -> a combat (features/combat), rendered as a link that opens it.
+ * They are not mentions: no backlinks are stored for them.
+ */
+export interface CombatLink {
+  label: string;
+  combatId: string;
+  /** Offset of the leading `@` in the body. */
+  index: number;
+}
+
+const COMBAT_LINK_RE = /@\[([^\]\r\n]+)\]\(combat:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi;
+
+export function extractCombatLinks(body: string): CombatLink[] {
+  return [...body.matchAll(COMBAT_LINK_RE)].map(match => ({
+    label: match[1]!, combatId: match[2]!.toLowerCase(), index: match.index,
+  }));
+}
+
+export function formatCombatLink(label: string, combatId: string): string {
+  const safe = label.replace(/[[\]\r\n]/g, "").trim() || "combat";
+  return `@[${safe}](combat:${combatId})`;
+}
+
+/** Ids of campaign entities mentioned in a body, in first-appearance order, without repeats. */
+export function mentionedEntityIds(body: string): string[] {
+  return [...new Set(extractMentions(body).flatMap(mention => mention.target.kind === "entity" ? [mention.target.id] : []))];
+}
