@@ -79,3 +79,26 @@ it("keeps the PC combat sheet and the campaign monster link of each combatant", 
   expect((await app.inject({ method: "POST", url: path, payload: { id: randomUUID(), name: "Bad", combatants: [invalid] } }))
     .statusCode).toBe(400);
 });
+
+it("keeps sides, reinforcements, groups, notes and monster resources instead of dropping them", async () => {
+  const id = randomUUID();
+  const group = randomUUID();
+  const resources = [
+    { id: "r0", name: "Fire Breath", kind: "recharge", max: 1, used: 1, recharge: 5, lastRoll: 3 },
+    { id: "r1", name: "Spellcasting", kind: "slot", level: 1, max: 4, used: 2 },
+    { id: "r2", name: "Teleport", kind: "uses", max: 3, used: 0 },
+  ];
+  const drake = { id: randomUUID(), name: "Ash drake", initiative: 12, hp: 30, maxHp: 30, side: "neutral", note: "Reskinned wyvern",
+    group, resources, conditions: [] };
+  const scout = { id: randomUUID(), name: "Scout", initiative: 0, hp: 8, maxHp: 8, side: "ally", waiting: true, group, conditions: [] };
+  const created = await app.inject({ method: "POST", url: path, payload: { id, name: "Ash", combatants: [drake, scout] } });
+  expect(created.statusCode, created.body).toBe(201);
+  expect((await app.inject(path + "/" + id)).json().combatants).toEqual([drake, scout]);
+  const bad = (change: object) => app.inject({ method: "PUT", url: path + "/" + id, payload: {
+    ...created.json<object>(), combatants: [{ ...drake, ...change }],
+  } });
+  expect((await bad({ side: "friend" })).statusCode).toBe(400);
+  expect((await bad({ resources: [{ ...resources[0], used: 2 }] })).statusCode).toBe(400);
+  expect((await bad({ resources: [resources[0], { ...resources[2], id: "r0" }] })).statusCode).toBe(400);
+  expect((await bad({ note: "x".repeat(201) })).statusCode).toBe(400);
+});

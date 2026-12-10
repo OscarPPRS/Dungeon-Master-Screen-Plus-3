@@ -339,3 +339,35 @@ li[data-kind="pc"] .combat-portrait, .combat-portrait[data-kind="pc"] { color: v
   width: min(26rem, calc(100% - 2 * var(--gap)));
 }
 .campaign-shell:has(section.combat) .ui-toasts > div { justify-items: end; }
+
+/* HP states: bloodied (≤ half), down (PC at 0) and defeated; sides; reinforcements; limited abilities */
+.combat-lists { display: grid; gap: var(--gap-sm); min-width: 0; }
+.combat-hp-track > .combat-hp-bloodied { background: var(--warning); }
+.combat-bloodied { color: var(--danger-text); }
+.combat-roster > li[data-hp-state="bloodied"] { border-inline-start-color: var(--danger); }
+.combat-roster > li[data-hp-state="bloodied"] .combat-hp-value { color: var(--danger-text); }
+.combat-roster > li[data-hp-state="down"] { border-inline-start-color: var(--danger-solid); background: var(--danger-bg); }
+.combat-roster > li[data-side="ally"]:not([data-kind="pc"]) { border-inline-start-style: double; }
+.combat-card[data-hp-state="bloodied"] { border-color: var(--danger); }
+.combat-card[data-hp-state="down"], .combat-card[data-hp-state="defeated"] { border-color: var(--danger-solid); }
+.combat-side-marker {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--gap-xs);
+  border-radius: var(--radius-pill);
+  background: var(--info-bg);
+  color: var(--text);
+  font-weight: 600;
+}
+.combat-recharge-ready { color: var(--accent); }
+.combat-note-marker { max-width: 16rem; overflow: hidden; font-style: italic; text-overflow: ellipsis; white-space: nowrap; }
+.combat-note { margin: 0; color: var(--text-muted); font-style: italic; }
+.combat-wide { grid-column: 1 / -1; flex: 1 1 100%; }
+.combat-resources { display: grid; gap: var(--gap-xs); padding-block: var(--gap-xs); border-top: 1px solid var(--border); }
+.combat-resources h3 { margin: 0; }
+.combat-resource { align-items: center; }
+.combat-waiting { display: grid; gap: var(--gap-xs); padding: var(--gap-sm); border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+.combat-waiting h2 { display: flex; gap: var(--gap-xs); align-items: center; margin: 0; }
+.combat-waiting h2 svg { width: 1em; height: 1em; }
+.combat-waiting ul { display: grid; gap: var(--gap-xs); margin: 0; padding: 0; list-style: none; }
+.combat-waiting li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap-xs); align-items: center; opacity: .85; }

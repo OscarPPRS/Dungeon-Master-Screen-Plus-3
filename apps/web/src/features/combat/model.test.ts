@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { addCombatant, addCombatants, combatantTemplate, creatureCombatants, creatureTemplate, numberedNames, pcCombatant,
-  rollDice, rollMissingPcInitiative, isDefeated, addCondition, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, referenceStats, removeCombatant, rollInitiative, setHp, type Combatant, type Encounter } from "./model.js";
+  rollDice, rollMissingPcInitiative, isDefeated, hpState, referenceResources, rollRecharge, enterCombat, holdBack, setInitiative,
+  rollMonsterInitiative, initiativeOrder, enemyXp, type Resource, addCondition, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, referenceStats, removeCombatant, rollInitiative, setHp, type Combatant, type Encounter } from "./model.js";
 
 function row(id: string, initiative: number): Combatant {
   return { id, name: id, initiative, hp: 3, maxHp: 5, conditions: [] };
@@ -236,4 +237,129 @@ it("carries the PC combat sheet into combat and rolls only missing PC initiative
   const rolled = rollMissingPcInitiative(state, () => 0.5);
   expect(rolled.combatants.map(entry => entry.initiative)).toEqual([14, 17, 0]);
   expect(rollMissingPcInitiative(rolled)).toBe(rolled);
+});
+
+// Fixed rolls: each call returns the next value (as Math.random would).
+const rolls = (...values: number[]) => () => values.shift() ?? 0;
+const d = (face: number, sides: number) => (face - 1) / sides + 0.0001;
+
+it("marks bloodied at half HP, down for PCs at 0 and defeated for monsters", () => {
+  expect(hpState({ ...row("orc", 1), hp: 8, maxHp: 15 })).toBe("healthy");
+  expect(hpState({ ...row("orc", 1), hp: 7, maxHp: 15 })).toBe("bloodied");
+  expect(hpState({ ...row("orc", 1), hp: 5, maxHp: 10 })).toBe("bloodied");
+  expect(hpState(adjustHp({ ...row("orc", 1), kind: "monster" }, -10))).toBe("defeated");
+  const pc: Combatant = { ...row("nara", 1), kind: "pc", hp: 0, maxHp: 20 };
+  expect(hpState(pc)).toBe("down");
+  expect(hpState({ ...pc, hp: 0, maxHp: 0 })).toBe("healthy");
+  expect(hpState({ ...row("lair", 20), kind: "lair", hp: 0, maxHp: 0 })).toBe("healthy");
+});
+
+it("parses recharge, X/Day and spellcasting resources from a 5e.tools stat block", () => {
+  const raw = {
+    trait: [{ name: "Legendary Resistance (3/Day)" }, { name: "Amphibious" }],
+    action: [{ name: "Multiattack" }, { name: "Acid Breath {@recharge 5}" }, { name: "Web {@recharge}" },
+      { name: "Change Shape (Recharge 4–6)" }, { name: "Teleport (Recharges after a Short or Long Rest)" }],
+    spellcasting: [
+      { name: "Innate Spellcasting", will: ["{@spell detect magic}"],
+        daily: { "1e": ["{@spell fireball|phb}", "{@spell fly}"], "3": ["{@spell darkness}", "{@spell fog cloud}"] } },
+      { name: "Spellcasting", spells: { "0": { spells: ["{@spell light}"] }, "1": { slots: 4, spells: [] }, "3": { slots: 2, spells: [] } } },
+    ],
+  };
+  expect(referenceResources(raw)).toEqual([
+    { name: "Legendary Resistance", kind: "uses", max: 3, used: 0 },
+    { name: "Acid Breath", kind: "recharge", max: 1, used: 0, recharge: 5 },
+    { name: "Web", kind: "recharge", max: 1, used: 0, recharge: 6 },
+    { name: "Change Shape", kind: "recharge", max: 1, used: 0, recharge: 4 },
+    { name: "Teleport", kind: "uses", max: 1, used: 0 },
+    { name: "darkness, fog cloud", kind: "uses", max: 3, used: 0 },
+    { name: "fireball", kind: "uses", max: 1, used: 0 },
+    { name: "fly", kind: "uses", max: 1, used: 0 },
+    { name: "Spellcasting", kind: "slot", level: 1, max: 4, used: 0 },
+    { name: "Spellcasting", kind: "slot", level: 3, max: 2, used: 0 },
+  ]);
+  expect(referenceResources(null)).toEqual([]);
+  const [drake] = creatureCombatants(creatureTemplate("Drake", raw), [], 1, { newId: () => "drake", roll: () => 0 });
+  expect(drake!.resources?.map(entry => entry.id)).toEqual(["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9"]);
+  expect(combatantTemplate({ ...drake!, resources: [{ ...drake!.resources![0]!, used: 2 }] }).resources?.[0]).toMatchObject({ max: 3 });
+});
+
+it("rolls a spent recharge on tap and at the start of the creature's turn", () => {
+  const breath: Resource = { id: "r0", name: "Breath", kind: "recharge", max: 1, used: 1, recharge: 5 };
+  expect(rollRecharge(breath, () => d(4, 6))).toMatchObject({ used: 1, lastRoll: 4 });
+  expect(rollRecharge(breath, () => d(5, 6))).toMatchObject({ used: 0, lastRoll: 5 });
+  expect(rollRecharge({ ...breath, used: 0 }, () => d(1, 6))).toEqual({ ...breath, used: 0 });
+  const dragon: Combatant = { ...row("dragon", 20), resources: [breath] };
+  const started = nextTurn(encounter([dragon, row("orc", 5)]), () => d(6, 6));
+  expect(started.combatants[0]!.resources![0]).toMatchObject({ used: 0, lastRoll: 6 });
+  const failed = nextTurn(encounter([dragon, row("orc", 5)]), () => d(2, 6));
+  expect(failed.combatants[0]!.resources![0]).toMatchObject({ used: 1, lastRoll: 2 });
+  // Only the creature whose turn starts rolls.
+  const orcTurn = nextTurn({ ...started, combatants: [{ ...dragon }, row("orc", 5)] }, () => d(6, 6));
+  expect(orcTurn.activeId).toBe("orc");
+  expect(orcTurn.combatants[0]!.resources![0]).toMatchObject({ used: 1 });
+});
+
+it("keeps waiting reinforcements out of the order until they enter with fresh initiative", () => {
+  const ogre: Combatant = { ...row("ogre", 0), waiting: true, dexMod: -1 };
+  const fight = nextTurn(encounter([row("a", 15), row("b", 10), row("c", 5), ogre]));
+  expect(initiativeOrder(fight.combatants).map(entry => entry.id)).toEqual(["a", "b", "c"]);
+  const turnB = nextTurn(fight);
+  expect(turnB.activeId).toBe("b");
+  // Enters mid-round with 19 (already passed): waits for next round instead of jumping in.
+  const entered = enterCombat(turnB, ["ogre"], () => d(20, 20));
+  expect(entered.combatants.find(entry => entry.id === "ogre")).toMatchObject({ initiative: 19 });
+  expect(entered.combatants.find(entry => entry.id === "ogre")?.waiting).toBeUndefined();
+  expect(entered.acted).toEqual(["a", "ogre"]);
+  expect(nextTurn(entered).activeId).toBe("c");
+  expect(nextTurn(nextTurn(entered))).toMatchObject({ round: 2, activeId: "ogre" });
+  // Enters with a later score: acts this round.
+  const late = enterCombat(turnB, ["ogre"], () => d(4, 20));
+  expect(late.acted).toEqual(["a"]);
+  expect(nextTurn(nextTurn(late)).activeId).toBe("ogre");
+  // Holding back removes it from the order and from acted; the active creature cannot be held back.
+  expect(holdBack(turnB, "b")).toBe(turnB);
+  expect(initiativeOrder(holdBack(turnB, "a").combatants).map(entry => entry.id)).toEqual(["b", "c"]);
+  expect(addCombatant({ ...encounter([]), round: 1 }, ogre).activeId).toBeNull();
+});
+
+it("counts only enemies toward difficulty and never awards XP for allies", () => {
+  const rows: Combatant[] = [
+    { ...row("orc", 1), kind: "monster", xp: 100, hp: 0, defeated: true },
+    { ...row("guard", 1), kind: "monster", xp: 25, hp: 0, defeated: true, side: "ally" },
+    { ...row("deer", 1), kind: "monster", xp: 10, hp: 0, defeated: true, side: "neutral" },
+    { ...row("reserve", 1), kind: "monster", xp: 450, hp: 0, waiting: true },
+    { ...row("nara", 1), kind: "pc" },
+  ];
+  expect(combatSummary(encounter(rows), 2)).toMatchObject({ xp: 110, perPc: 55 });
+  expect(enemyXp(encounter(rows))).toEqual([100, 450]);
+  // Switching sides mid-combat changes the count.
+  expect(enemyXp(encounter(rows.map(entry => entry.id === "guard" ? { ...entry, side: "enemy" as const } : entry))))
+    .toEqual([100, 25, 450]);
+});
+
+it("rolls one initiative for a group that acts consecutively and moves together", () => {
+  let next = 0;
+  const template = creatureTemplate("Wolf", { dex: 14 });
+  const wolves = creatureCombatants(template, [], 3, { newId: () => "id" + next++, roll: rolls(d(10, 20), d(2, 20)),
+    groupInitiative: true });
+  expect(new Set(wolves.map(entry => entry.initiative))).toEqual(new Set([12]));
+  expect(new Set(wolves.map(entry => entry.group))).toEqual(new Set(["id0"]));
+  const fight = addCombatants(encounter([{ ...row("pc", 12), kind: "pc" }, row("orc", 13)]), wolves);
+  expect(initiativeOrder(fight.combatants).map(entry => entry.name)).toEqual(["orc", "pc", "Wolf 1", "Wolf 2", "Wolf 3"]);
+  const moved = setInitiative(fight, wolves[1]!.id, 20);
+  expect(initiativeOrder(moved.combatants).map(entry => entry.name)).toEqual(["Wolf 1", "Wolf 2", "Wolf 3", "orc", "pc"]);
+  const rerolled = rollMonsterInitiative(fight, rolls(d(3, 20), d(18, 20), d(1, 20)));
+  expect(rerolled.combatants.map(entry => entry.initiative)).toEqual([12, 3, 20, 20, 20]);
+  const single = creatureCombatants(template, [], 1, { newId: () => "solo", groupInitiative: true, waiting: true });
+  expect(single[0]).toMatchObject({ waiting: true });
+  expect(single[0]!.group).toBeUndefined();
+});
+
+it("re-sorts the order when a score is edited, keeping the turn bookkeeping", () => {
+  const started = nextTurn(encounter([row("a", 15), row("b", 10), row("c", 5)]));
+  const edited = setInitiative(started, "c", 12);
+  expect(initiativeOrder(edited.combatants).map(entry => entry.id)).toEqual(["a", "c", "b"]);
+  expect(nextTurn(edited).activeId).toBe("c");
+  const tie = setInitiative(started, "c", 15);
+  expect(initiativeOrder(tie.combatants).map(entry => entry.id)).toEqual(["a", "c", "b"]);
 });

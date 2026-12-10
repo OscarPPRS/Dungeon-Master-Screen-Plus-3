@@ -107,9 +107,13 @@ export function encounterTargetCr(danger: keyof typeof dangerBand, count: number
 }
 
 export function encounterDifficulty(groups: readonly { cr: number; count: number }[], levels: readonly number[]) {
-  const count = groups.reduce((total, group) => total + group.count, 0);
-  const xp = groups.reduce((total, group) => total + (xpByCr[group.cr] ?? 0) * group.count, 0);
-  const adjustedXp = xp * multiplier(count, levels.length);
+  return xpDifficulty(groups.flatMap(group => Array<number>(group.count).fill(xpByCr[group.cr] ?? 0)), levels);
+}
+
+/** 2014 DMG difficulty from each enemy's XP (the combat tracker's roster) and the party's levels. */
+export function xpDifficulty(xps: readonly number[], levels: readonly number[]) {
+  const xp = xps.reduce((total, value) => total + value, 0);
+  const adjustedXp = xp * multiplier(xps.length, levels.length);
   const party = partyThresholds(levels);
   const rank = party.filter(value => adjustedXp >= value).length;
   return { adjustedXp, difficulty: (["trivial", "easy", "medium", "hard", "deadly"] as const)[rank]! };
