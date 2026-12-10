@@ -32,7 +32,9 @@
 .session-live > .world-heading h1 { margin: 0; font: var(--font-title) / 1.1 var(--font-display); }
 .session-log time, .session-discoveries time { color: var(--text-muted); margin-inline-end: var(--gap-sm); }
 .session-entity-sheet { margin: 0 0 0 auto; inset: 0 0 0 auto; max-height: 100dvh; height: 100dvh;
-  width: min(31rem, 92vw); max-width: none; overflow-y: auto; }
+  width: var(--sheet-width, 31rem); min-width: min(20rem, 90vw); max-width: 90vw;
+  padding: 0 0 0 var(--hit); overflow: hidden; }
+.session-entity-scroll { height: 100%; padding: var(--space); overflow: auto; }
 @media (max-width: 740px) {
   .session-live-columns { grid-template-columns: minmax(0, 1fr); }
 }

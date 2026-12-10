@@ -110,10 +110,13 @@ function ReferencePage({ table }: { table: boolean }) {
   }, [record]);
 
   useLayoutEffect(() => {
-    if (navigationType === "POP" && lastTrigger.current?.isConnected && !ref) {
+    if (ref) recordHeading.current?.focus();
+  }, [ref, heading]);
+
+  useLayoutEffect(() => {
+    if (ref) return;
+    if (navigationType === "POP" && lastTrigger.current?.isConnected) {
       lastTrigger.current.focus();
-    } else if (ref) {
-      recordHeading.current?.focus();
     } else if (navigationType !== "POP" && document.activeElement === document.body) {
       searchInput.current?.focus();
     }
