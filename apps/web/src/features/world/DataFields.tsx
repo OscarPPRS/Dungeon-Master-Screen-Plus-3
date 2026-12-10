@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { Button, Chip, DragHandle, IconButton, Sortable, arrayMove } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { EntityPicker } from "./EntityPicker.js";
+import { refLabel } from "./BookLink.js";
 import { Field, RequestStatus, fieldLabel, optionLabel } from "./controls.js";
 import { coinUnits, priceParts, toForm, type Fields, type FormData } from "./entityForm.js";
 
@@ -90,6 +91,9 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
             campaignId={campaignId} cultures={cultures} onChange={set} />
         </fieldset>;
         break;
+      case "bookRefs":
+        control = <BookRefsField name={name} kinds={spec.kinds} value={(value ?? []) as string[]} onChange={set} />;
+        break;
       case "dates":
         control = <DatesField campaignId={campaignId} value={(value ?? []) as DatedEvent[]} onChange={set} />;
         break;
@@ -147,7 +151,7 @@ export function DataFields({ campaignId, cultures, fields, form, onChange, effec
           </datalist>}
         </Field>;
     }
-    return <FieldSlot key={name} full={["group", "overrides", "rows", "json", "dates"].includes(spec.kind)}>{control}</FieldSlot>;
+    return <FieldSlot key={name} full={["group", "overrides", "rows", "json", "dates", "bookRefs"].includes(spec.kind)}>{control}</FieldSlot>;
   })}</div>;
 }
 
@@ -270,4 +274,32 @@ function BookPicker({ name, value, onChange, compact, label = fieldLabel(name) }
       </label>
     </div>}
   </div>;
+}
+
+/** Ordered list of book refs (an NPC's spells) picked through the book search, shown as removable chips. */
+function BookRefsField({ name, kinds, value, onChange }: {
+  name: string; kinds: string; value: string[]; onChange: (value: string[]) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const results = useRequest<{ items: Pick<BookRecord, "ref" | "name" | "source">[] }>(query.trim()
+    ? ROUTES.book + "/search?" + new URLSearchParams({ q: query.trim(), kind: kinds, limit: "8", group: "name" }) : null, 0, false, 150);
+  const label = (ref: string) => labels[ref] ?? refLabel(ref);
+  return <fieldset className="world-full world-book-refs">
+    <legend>{fieldLabel(name)}</legend>
+    {value.length > 0 && <div className="world-row">{value.map(ref => <Chip key={ref} icon="book"
+      removeLabel={label(ref)}
+      onRemove={() => onChange(value.filter(other => other !== ref))}>{label(ref)}</Chip>)}</div>}
+    <label className="world-field">{t("world.addSpell")}
+      <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+    </label>
+    {query.trim() && <div className="world-row">
+      <RequestStatus result={results} empty={!results?.data?.items.length} />
+      {results?.data?.items.filter(book => !value.includes(book.ref)).map(book => <Button key={book.ref} onClick={() => {
+        setLabels(previous => ({ ...previous, [book.ref]: book.name }));
+        onChange([...value, book.ref]);
+        setQuery("");
+      }}>{book.name} <small>{book.source}</small></Button>)}
+    </div>}
+  </fieldset>;
 }

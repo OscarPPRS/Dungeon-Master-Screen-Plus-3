@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import { describe, expect, it } from "vitest";
-import { insertMention, mentionQuery, remarkMentions } from "./mentions.js";
+import { insertBookMention, insertMention, mentionQuery, remarkMentions } from "./mentions.js";
 
 const entity = { id: "c0624497-412b-4b9e-88d5-977caf690a13", name: "Silver Coast" };
 
@@ -13,6 +13,15 @@ describe("mention autocomplete", () => {
     const result = insertMention(body, range!, entity);
     expect(result.body).toBe(`Explore @[Silver Coast](entity:${entity.id}). Bring a map.`);
     expect(result.body[result.caret]).toBe(".");
+  });
+
+  it("inserts a book mention for a book search result", () => {
+    const body = "Cast @fire now";
+    const range = mentionQuery(body, "Cast @fire".length);
+    expect(range?.query).toBe("fire");
+    const result = insertBookMention(body, range!, { ref: "spell/fire-bolt|phb", name: "Fire Bolt" });
+    expect(result.body).toBe("Cast @[Fire Bolt](5e:spell/fire-bolt|phb) now");
+    expect(result.body.slice(result.caret)).toBe(" now");
   });
 
   it("ignores email addresses, completed mentions, and selections", () => {
@@ -65,5 +74,16 @@ describe("roll-table embeds", () => {
     expect(html).not.toContain("@<a");
     expect(html).toContain(`href="/manage/world/${entity.id}?campaign=campaign" class="world-chip"`);
     expect(html.match(/world-roll/g)).toHaveLength(1);
+  });
+});
+
+describe("combat links", () => {
+  it("turns prepared combat links into links to the tracker", () => {
+    const combatId = "0b7cfe0e-7d3c-4c39-9e9f-2b1f3c1d2e4f";
+    const body = `Then @[Ambush at the ford](combat:${combatId}) and @[Shop](entity:${entity.id}).`;
+    const html = renderToStaticMarkup(<Markdown remarkPlugins={[[remarkMentions, "campaign", true]]}>{body}</Markdown>);
+    expect(html).toContain(`<a href="/table/combat?campaign=campaign&amp;encounter=${combatId}" class="world-chip world-combat">Ambush at the ford</a>`);
+    expect(html).not.toContain("@<a");
+    expect(html).toContain(`href="/table/world/${entity.id}?campaign=campaign" class="world-chip"`);
   });
 });

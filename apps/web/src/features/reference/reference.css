@@ -178,3 +178,8 @@
 .reference-record-tools { flex-wrap: nowrap; }
 .reference-record-tools:has(select) { flex-wrap: wrap; }
 .reference-record-tools select { padding: var(--gap-xs) var(--gap-sm); font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--radius); }
+/* Book entry opened from notes and sheets (BookSheet): a side sheet over the current page. */
+.book-sheet { margin: 0 0 0 auto; inset: 0 0 0 auto; max-height: 100dvh; height: 100dvh;
+  width: min(34rem, 94vw); max-width: none; overflow-y: auto; }
+.book-sheet .world-row { display: flex; flex-wrap: wrap; gap: var(--gap-sm); align-items: center; }
+.book-sheet .world-row > :is(a, button) { min-height: var(--hit); display: inline-flex; align-items: center; }

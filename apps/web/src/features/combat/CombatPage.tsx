@@ -11,7 +11,7 @@ import { campaignKey, entitiesPath, useRequest } from "../world/requests.js";
 import { CombatantCard, CombatHp, CombatInitiative, CombatPortrait, HpStateBadge } from "./CombatantCard.js";
 import { QuickAdd } from "./QuickAdd.js";
 import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, enemyXp, enterCombat, holdBack, hpState, initiativeOrder, isDefeated, nextTurn,
-  numberedNames, pcCombatant, removeCombatant, rollMissingPcInitiative, rollMonsterInitiative, setInitiative, sideOf, tracksHp,
+  numberedNames, pcCombatant, removeCombatant, rollMissingPcInitiative, rollMonsterInitiative, setInitiative, sideOf, startPrepared, tracksHp,
   type Combatant, type Encounter } from "./model.js";
 import { CombatActions, CombatSheet, PartyInitiative, conditionIcon, conditionLabel } from "./CombatActions.js";
 import { CombatSummary, formatLogTime } from "./CombatSummary.js";
@@ -45,6 +45,16 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
   const encounters = Object.values(live.records).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const encounterId = query.get("encounter");
   const current = encounterId ? live.records[encounterId] : encounters[0];
+  // `?start=1` (Start from the session at the table): wait until the local copy is at least the server's version.
+  const onlineRow = result?.data?.find(row => row.id === current?.id);
+  const startReady = query.get("start") === "1" && current && (result?.error || (result?.data && (!onlineRow || current.version >= onlineRow.version)));
+  function clearStart() {
+    setQuery(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete("start");
+      return next;
+    }, { replace: true });
+  }
 
   function select(id: string) {
     setQuery(previous => {
@@ -76,7 +86,8 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
     {!current && result?.error && live.status !== "error" && <p role="status">{t("combat.failed")}</p>}
     {!current && !result && <p role="status">{t("combat.loading")}</p>}
     {current && <EncounterPanel key={current.id} encounter={current} setup={setup} status={status}
-      latest={() => live.current.current[current.id] ?? current} persist={live.update} />}
+      latest={() => live.current.current[current.id] ?? current} persist={live.update}
+      autoStart={startReady ? clearStart : undefined} />}
   </>;
 }
 
@@ -106,12 +117,14 @@ function EncounterSetup({ encounters, current, select, create, reload }: {
   </div>;
 }
 
-function EncounterPanel({ encounter, latest, persist, setup, status }: {
+function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }: {
   encounter: Encounter;
   latest: () => Encounter;
   persist: (next: Encounter) => Promise<void>;
   setup: ReactNode;
   status: ReactNode;
+  /** Set when opened with `?start=1`: start (or prepare to start) once, then clear the request. */
+  autoStart?: () => void;
 }) {
   const toast = useToast();
   const [confirmDialog, confirm] = useConfirm();
@@ -156,6 +169,16 @@ function EncounterPanel({ encounter, latest, persist, setup, status }: {
   useEffect(() => {
     roster.current?.querySelector('[aria-current="step"]')?.scrollIntoView?.({ block: "nearest" });
   }, [encounter.activeId]);
+
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStarted.current) return;
+    autoStarted.current = true;
+    const { needsParty } = startPrepared(latest());
+    void apply(before => startPrepared(before).encounter, needsParty ? t("combat.partyFirst") : t("combat.round") + " 1");
+    if (needsParty) setSheet("party");
+    autoStart();
+  }, [autoStart]);
 
   function restore() {
     const snapshot = undo.current.pop();

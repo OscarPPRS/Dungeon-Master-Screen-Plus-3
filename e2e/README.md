@@ -25,6 +25,8 @@ El harness levanta Fastify y sirve la compilación real de Vite en dos puertos e
 - Creación y edición de una sesión, apertura en Mesa, preparación de la aplicación y las notas, y recarga sin conexión con las notas visibles.
 - Panel de Grupo en Gestión y Mesa (PJ activos, pasivas, salvaciones, orden por Percepción pasiva). En las notas de Mesa: PNJ improvisado con deshacer, botín con procedencia y receptor, ambos también sin conexión y sincronizados al volver; búsqueda en el diario de campaña con resaltado y registro de botín con filtros.
 - Viaje en Mesa con clima diario y tiradas por guardia (aceptar un encuentro como combate preparado, ignorar otro), aviso único de fechas alcanzadas en notificación y diario, tirada de una tabla incrustada en las notas añadida al diario y edad del PNJ en Gestión.
+- Reparto de la sesión («Probablemente aparezcan») marcado en Gestión con «Añadir todos los mencionados» y el selector; en Mesa, toda la sesión en una pantalla, la tarjeta abre la ficha y el combate preparado vinculado se inicia con un toque (iniciativa de monstruos tirada), también sin conexión y sincronizado al volver.
+- `@fire` en las notas inserta la mención del conjuro Fire Bolt, que en Mesa se abre en una hoja lateral sin salir de la página; conjuros de PNJ elegidos del libro y bloque de estadísticas vinculado en la ficha de Gestión y en la de Mesa.
 - Inicio de campaña con fecha del mundo, número de fichas, «Editado recientemente» y alta rápida de PNJ; «Mover a…» táctil hasta el nivel superior del árbol; salida de Mesa desde el menú de la cabecera con confirmación.
 
 La emulación comprueba interacción táctil y viewport. El dispositivo físico, los presupuestos de rendimiento y la instalación como PWA quedan fuera de esta ejecución.

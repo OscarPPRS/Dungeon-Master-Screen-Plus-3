@@ -141,7 +141,7 @@ export function generateWorldDraft(
       data: { race: "", profession, factionId: profile.dominantFactionId, homeLocationId: parentId,
         motivation: pick(pool.motivations),
         quirk: pick(pool.quirks),
-        voice: "", statsRef: null, alive: true, dates: [] } },
+        voice: "", statsRef: null, spells: [], alive: true, dates: [] } },
     profile, cultureName: culture && culturalName ? { cultureId: culture.id, name: culturalName } : null,
   };
 }

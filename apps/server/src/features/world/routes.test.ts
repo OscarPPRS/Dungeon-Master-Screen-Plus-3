@@ -218,3 +218,17 @@ it("records and undoes finite and unlimited stock sales without changing listed 
     .toMatchObject({ version: 3, data: { inventory: [{ quantity: 3 }, { quantity: null }] } });
   expect((await undo(3)).json()).toMatchObject({ version: 4, data: { inventory: [{ quantity: 3 }, { quantity: null }] } });
 });
+
+it("stores NPC and monster spell links and fills them in for older records", async () => {
+  const npc = await app.inject({ method: "POST", url: entities, payload: {
+    type: "npc", name: "Court mage", data: { statsRef: "creature/goblin|mm", spells: ["spell/fire-bolt|phb"] },
+  } });
+  expect(npc.statusCode, npc.body).toBe(201);
+  expect(npc.json()).toMatchObject({ data: { statsRef: "creature/goblin|mm", spells: ["spell/fire-bolt|phb"] } });
+  const url = `${entities}/${npc.json<Entity>().id}`;
+  expect((await app.inject(url)).json()).toMatchObject({ data: { spells: ["spell/fire-bolt|phb"] } });
+  const monster = await app.inject({ method: "POST", url: entities, payload: { type: "monster", name: "Hag", data: { spells: ["spell/fire-bolt|phb"] } } });
+  expect(monster.json()).toMatchObject({ data: { spells: ["spell/fire-bolt|phb"] } });
+  const plain = await app.inject({ method: "POST", url: entities, payload: { type: "npc", name: "Farmer", data: {} } });
+  expect(plain.json()).toMatchObject({ data: { spells: [] } });
+});

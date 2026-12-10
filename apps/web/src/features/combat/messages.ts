@@ -84,6 +84,7 @@ export const combatMessages = {
   "combat.saves": "Saves",
   "combat.rollMissing": "Roll for the rest",
   "combat.rolledMissing": "Rolled initiative for PCs without a score",
+  "combat.partyFirst": "Monster initiative rolled. Enter the party's initiative, then start combat.",
   "combat.bloodied": "Bloodied",
   "combat.down": "Down",
   "combat.side": "Side",

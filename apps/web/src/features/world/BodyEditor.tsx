@@ -1,14 +1,24 @@
 import { lazy, Suspense, useId, useRef, useState, useSyncExternalStore } from "react";
-import type { Entity, Page } from "@dmsp/shared";
+import { ROUTES, formatCombatLink, type BookRecord, type Entity, type Page } from "@dmsp/shared";
+import type { Encounter } from "../combat/model.js";
+import { useBookRequest } from "../reference/useBookRequest.js";
 import { Icon, IconButton, entityIcon } from "../../core/ui/index.js";
 import { EntityPicker } from "./EntityPicker.js";
 import { TableEmbedPicker } from "./TableEmbedPicker.js";
 import { t } from "../../core/i18n.js";
 import { RequestStatus, typeLabel } from "./controls.js";
-import { insertMention, mentionQuery } from "./mentions.js";
+import { insertBookMention, insertLink, insertMention, mentionQuery } from "./mentions.js";
 import { sortedByName, entitiesPath, useRequest } from "./requests.js";
 
 const MarkdownPreview = lazy(() => import("./MarkdownPreview.js"));
+
+/** Book kinds offered by the @ picker: what a DM links from prep notes. */
+export const MENTION_BOOK_KINDS = "spell,creature,item,condition,rule";
+type BookResult = Pick<BookRecord, "ref" | "name" | "kind" | "source">;
+type Option =
+  | { group: "entity"; key: string; entity: Entity }
+  | { group: "book"; key: string; book: BookResult }
+  | { group: "combat"; key: string; combat: Pick<Encounter, "id" | "name"> };
 
 export function BodyEditor({ campaignId, body, onChange, label = t("world.body") }: { campaignId: string; body: string; onChange: (body: string) => void; label?: string }) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -21,16 +31,38 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
   const params = new URLSearchParams({ q: range?.query ?? "", limit: "8" });
   const matches = useRequest<Page<Entity>>(range ? entitiesPath(campaignId) + "?" + params : null, 0, false, 120);
   const places = useRequest<Entity[]>(range ? entitiesPath(campaignId) + "?type=location" : null, 0, true);
-  const options = sortedByName(matches?.data?.items ?? []);
+  const query = range?.query.trim() ?? "";
+  const books = useBookRequest<{ items: BookResult[] }>(range && query.length >= 2 ? ROUTES.book + "/search?" +
+    new URLSearchParams({ q: query, kind: MENTION_BOOK_KINDS, limit: "6", group: "name" }) : null, 150);
+  const combats = useRequest<Encounter[]>(range ? ROUTES.combats.replace(":campaignId", encodeURIComponent(campaignId)) : null, 0, true);
+  const lower = query.toLocaleLowerCase();
+  const options: Option[] = [
+    ...sortedByName(matches?.data?.items ?? []).map(entity => ({ group: "entity" as const, key: entity.id, entity })),
+    ...(books?.data?.items ?? []).map(book => ({ group: "book" as const, key: book.ref, book })),
+    ...sortedByName((combats?.data ?? []).filter(row => !row.finished && row.deletedAt === null &&
+      (!lower || row.name.toLocaleLowerCase().includes(lower)))).slice(0, 4)
+      .map(combat => ({ group: "combat" as const, key: combat.id, combat })),
+  ];
 
   function updateRange(textarea: HTMLTextAreaElement) {
     setRange(mentionQuery(textarea.value, textarea.selectionStart, textarea.selectionEnd));
     setActive(0);
   }
 
+  function chooseOption(option: Option) {
+    if (!range) return;
+    const updated = option.group === "entity" ? insertMention(body, range, option.entity)
+      : option.group === "book" ? insertBookMention(body, range, option.book)
+      : insertLink(body, range, formatCombatLink(option.combat.name, option.combat.id));
+    apply(updated);
+  }
+
   function choose(entity: Pick<Entity, "id" | "name">, selection = range) {
     if (!selection) return;
-    const updated = insertMention(body, selection, entity);
+    apply(insertMention(body, selection, entity));
+  }
+
+  function apply(updated: { body: string; caret: number }) {
     onChange(updated.body);
     setRange(null);
     requestAnimationFrame(() => {
@@ -85,7 +117,7 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
             }
             if (event.key === "Enter" && options[active]) {
               event.preventDefault();
-              choose(options[active]);
+              chooseOption(options[active]);
             }
           }}
           onKeyUp={event => {
@@ -94,12 +126,24 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
         {range && <div id={id + "-results"} className="world-picker-results"
           onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setRange(null); }}>
           <RequestStatus result={matches} empty={!options.length} />
-          <ul className="world-links">{options.map((entity, index) => <li key={entity.id}>
-            <button type="button" className={index === active ? "world-highlight" : ""}
-              onMouseDown={event => event.preventDefault()} onClick={() => choose(entity)}>
-              <Icon name={entityIcon(entity.type)} /> {entity.name} <small>{typeLabel(entity.type)} {places?.data?.find(place => place.id === entity.parentId)?.name}</small>
-            </button>
-          </li>)}</ul>
+          {(["entity", "book", "combat"] as const).map(group => {
+            const rows = options.map((option, index) => ({ option, index })).filter(row => row.option.group === group);
+            return rows.length ? <section key={group} className="world-picker-group" aria-label={t(`world.mentionGroup.${group}`)}>
+              {group !== "entity" && <h4>{t(`world.mentionGroup.${group}`)}</h4>}
+              <ul className="world-links">{rows.map(({ option, index }) => <li key={option.key}>
+                <button type="button" className={index === active ? "world-highlight" : ""}
+                  onMouseDown={event => event.preventDefault()} onClick={() => chooseOption(option)}>
+                  {option.group === "entity" ? <>
+                    <Icon name={entityIcon(option.entity.type)} /> {option.entity.name} <small>{typeLabel(option.entity.type)} {places?.data?.find(place => place.id === option.entity.parentId)?.name}</small>
+                  </> : option.group === "book" ? <>
+                    <Icon name="book" /> {option.book.name} <small>{t(`world.bookKind.${option.book.kind as "spell"}`)} · {option.book.source}</small>
+                  </> : <>
+                    <Icon name="combat" /> {option.combat.name} <small>{t("world.mentionGroup.combat")}</small>
+                  </>}
+                </button>
+              </li>)}</ul>
+            </section> : null;
+          })}
         </div>}
         </div>
         <LivePreview campaignId={campaignId} body={body} />

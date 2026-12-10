@@ -6,6 +6,7 @@ import { ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 import { Badge, Button, IconButton } from "../../core/ui/index.js";
 import { tablesPath } from "../tables/requests.js";
+import { BookLink, referenceFromHref } from "./BookLink.js";
 import { remarkMentions } from "./mentions.js";
 import { errorText, save } from "./requests.js";
 
@@ -15,14 +16,22 @@ export default function MarkdownPreview({ campaignId, body, table = false, onApp
 }) {
   return <div className="world-markdown">
     <Markdown skipHtml remarkPlugins={[[remarkMentions, campaignId, table]]}
-      components={{ a: ({ node: _, className, href, children }) => className === "world-chip" && href
-        ? <Link className={className} to={href}>{children}</Link>
+      components={{ a: ({ node: _, className, href, children }) => {
+        const chip = className?.split(" ").includes("world-chip") && href;
+        const reference = chip ? referenceFromHref(href) : undefined;
+        return reference ? <BookLink reference={reference} label={textOf(children)} table={table}>{children}</BookLink>
+        : chip ? <Link className={className} to={chip}>{children}</Link>
         : className === "world-roll" && href?.startsWith("#roll-table-")
         ? <TableRollButton campaignId={campaignId} tableId={href.slice("#roll-table-".length)} onAppend={onAppend}>{children}</TableRollButton>
-        : <a href={href}>{children}</a> }}>
+        : <a href={href}>{children}</a>;
+      } }}>
       {body}
     </Markdown>
   </div>;
+}
+
+function textOf(children: ReactNode): string {
+  return typeof children === "string" ? children : Array.isArray(children) ? children.map(textOf).join("") : "";
 }
 
 async function rollTable(campaignId: string, tableId: string) {

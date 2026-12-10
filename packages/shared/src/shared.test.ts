@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  Entity, bookRef, extractMentions, formatMention, isAllowedSource, newSyncFields, parseBookRef,
+  Entity, bookRef, extractCombatLinks, extractMentions, formatCombatLink, formatMention, mentionedEntityIds, isAllowedSource, newSyncFields, parseBookRef,
   resolveZoneProfile,
 } from "./index.js";
 
@@ -27,6 +27,22 @@ describe("mentions", () => {
   });
 });
 
+describe("combat links", () => {
+  it("round-trips combat links that are not mentions", () => {
+    const id = crypto.randomUUID();
+    const body = `Then ${formatCombatLink("Ambush [at] the ford", id)}.`;
+    expect(body).toContain(`@[Ambush at the ford](combat:${id})`);
+    expect(extractCombatLinks(body)).toEqual([{ label: "Ambush at the ford", combatId: id, index: 5 }]);
+    expect(extractMentions(body)).toEqual([]);
+  });
+  it("lists mentioned entities once, in order", () => {
+    const a = crypto.randomUUID(), b = crypto.randomUUID();
+    const body = `${formatMention("A", { kind: "entity", id: a })} ${formatMention("Fire", { kind: "book", ref: "spell/fire-bolt|phb" })} ` +
+      `${formatMention("B", { kind: "entity", id: b })} ${formatMention("A again", { kind: "entity", id: a })}`;
+    expect(mentionedEntityIds(body)).toEqual([a, b]);
+  });
+});
+
 describe("book refs and edition filter", () => {
   it("builds and parses refs", () => {
     expect(bookRef("creature", "Goblin Boss", "MM")).toBe("creature/goblin-boss|mm");
@@ -46,5 +62,14 @@ describe("entity schema", () => {
       data: { kind: "settlement" },
     });
     expect(e.type === "location" && e.data.zone).toEqual({});
+  });
+  it("keeps NPC and monster spells and defaults them for older records", () => {
+    const base = { ...newSyncFields(), campaignId: crypto.randomUUID(), name: "Mage" };
+    const npc = Entity.parse({ ...base, type: "npc", data: { spells: ["spell/fire-bolt|phb"] } });
+    expect(npc.type === "npc" && npc.data.spells).toEqual(["spell/fire-bolt|phb"]);
+    const old = Entity.parse({ ...base, type: "npc", data: {} });
+    expect(old.type === "npc" && old.data.spells).toEqual([]);
+    const monster = Entity.parse({ ...base, type: "monster", data: { spells: ["spell/fire-bolt|phb"] } });
+    expect(monster.type === "monster" && monster.data.spells).toEqual(["spell/fire-bolt|phb"]);
   });
 });

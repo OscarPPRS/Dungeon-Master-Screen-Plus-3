@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { addCombatant, addCombatants, combatantTemplate, creatureCombatants, creatureTemplate, numberedNames, pcCombatant,
   rollDice, rollMissingPcInitiative, isDefeated, hpState, referenceResources, rollRecharge, enterCombat, holdBack, setInitiative,
-  rollMonsterInitiative, initiativeOrder, enemyXp, type Resource, addCondition, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, referenceStats, removeCombatant, rollInitiative, setHp, type Combatant, type Encounter } from "./model.js";
+  rollMonsterInitiative, initiativeOrder, enemyXp, rosterSummary, startPrepared, type Resource, addCondition, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, referenceStats, removeCombatant, rollInitiative, setHp, type Combatant, type Encounter } from "./model.js";
 
 function row(id: string, initiative: number): Combatant {
   return { id, name: id, initiative, hp: 3, maxHp: 5, conditions: [] };
@@ -362,4 +362,33 @@ it("re-sorts the order when a score is edited, keeping the turn bookkeeping", ()
   expect(nextTurn(edited).activeId).toBe("c");
   const tie = setInitiative(started, "c", 15);
   expect(initiativeOrder(tie.combatants).map(entry => entry.id)).toEqual(["a", "c", "b"]);
+});
+
+it("starts a prepared combat in one tap: rolls monsters, waits for missing PC initiative, leaves running fights alone", () => {
+  const goblin = { ...row("goblin", 0), dexMod: 2 };
+  const roll = () => 0.5; // d20 → 11
+  const started = startPrepared(encounter([goblin, row("ogre", 0)]), roll);
+  expect(started.needsParty).toBe(false);
+  expect(started.encounter.round).toBe(1);
+  expect(started.encounter.combatants.map(item => item.initiative)).toEqual([13, 11]);
+  expect(started.encounter.activeId).toBe("goblin");
+
+  const pc = { ...row("hero", 0), kind: "pc" as const };
+  const waiting = startPrepared(encounter([goblin, pc]), roll);
+  expect(waiting).toMatchObject({ needsParty: true, encounter: { round: 0 } });
+  expect(waiting.encounter.combatants[0]!.initiative).toBe(13);
+
+  // Monster initiative the DM already set is kept; with every PC rolled the fight starts.
+  const ready = startPrepared(encounter([row("wolf", 7), { ...pc, initiative: 15 }]), roll);
+  expect(ready.encounter.combatants.map(item => item.initiative)).toEqual([7, 15]);
+  expect(ready.encounter).toMatchObject({ round: 1, activeId: "hero" });
+  const running = { ...ready.encounter };
+  expect(startPrepared(running, roll).encounter).toBe(running);
+  const finished = { ...encounter([goblin]), finished: true };
+  expect(startPrepared(finished, roll).encounter).toBe(finished);
+});
+
+it("summarises a roster by creature name without PCs or lair", () => {
+  expect(rosterSummary([row("Goblin 1", 0), row("Goblin 2", 0), row("Bugbear", 0), { ...row("Hero", 0), kind: "pc" },
+    { ...row("Lair", 20), kind: "lair" }])).toBe("Goblin ×2 · Bugbear");
 });

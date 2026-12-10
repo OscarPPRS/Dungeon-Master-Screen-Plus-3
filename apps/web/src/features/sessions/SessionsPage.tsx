@@ -1,6 +1,6 @@
 import { PartyActions } from "../world-clock/PartyActions.js";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign, type SyncFields } from "@dmsp/shared";
 import { api } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
@@ -14,6 +14,7 @@ import { SessionDiscoveries, SessionLog, TableSession } from "./TableSession.js"
 import { Button, Chip, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
 import { steps, type Step } from "./steps.js";
 import { LootForm, LootList } from "./LootForm.js";
+import { CastEditor, CombatLinksEditor } from "./SessionCast.js";
 import "../world/world.css";
 import "./sessions.css";
 
@@ -181,6 +182,12 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
   const [confirmDialog, confirm] = useConfirm();
   const mutation = useMutation();
   const tooLong = steps.some(key => draft.prep[key].length > 20000);
+  const navigate = useNavigate();
+  // "New combat": open the tracker once the session (with the new link) is saved.
+  const [openAfterSave, setOpenAfterSave] = useState<string>();
+  useEffect(() => {
+    if (openAfterSave && !dirty && !mutation.busy && !mutation.error) navigate(openAfterSave);
+  }, [openAfterSave, dirty, mutation.busy, mutation.error]);
 
   function edit(changes: Partial<Session>) {
     setDraft(current => ({ ...current, ...changes }));
@@ -270,6 +277,12 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
           <BodyEditor key={step} campaignId={draft.campaignId} body={draft.prep[step]} label={t(`sessions.${step}`)}
             onChange={body => edit({ prep: { ...draft.prep, [step]: body } })} />
         </div>}
+        <div className="session-links">
+          <CastEditor campaignId={draft.campaignId} cast={draft.cast ?? []} prep={draft.prep}
+            onChange={cast => edit({ cast })} />
+          <CombatLinksEditor campaignId={draft.campaignId} combats={draft.combats ?? []}
+            onChange={combats => edit({ combats })} onPrepare={setOpenAfterSave} />
+        </div>
         {tooLong && <p role="alert">{t("sessions.tooLong")}</p>}
         <div className="world-row">
           <Button type="submit" variant="primary" disabled={tooLong}>{t("sessions.save")}</Button>

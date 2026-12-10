@@ -6,7 +6,7 @@ Open the production app in Chrome on the tablet using a trusted HTTPS address. U
 
 Plain HTTP on the LAN supports connected use. It requires a trusted HTTPS deployment before the tablet can prepare or install the offline app. Loopback HTTP is suitable for testing the production build on the host computer.
 
-The worker caches production HTML, icons, manifest and generated static assets by build. It serves the cached entry point for Table navigations, including deep links. Campaign media and API writes are outside the shell cache. Campaign preparation separately saves up to 12 MiB of resolved roster and linked prep creatures, conditions, and quick rules. The 50 most recently opened book records have a separate 4 MiB budget. The Reference view reports saved records and any requested references the preparation could not save.
+The worker caches production HTML, icons, manifest and generated static assets by build. It serves the cached entry point for Table navigations, including deep links. Campaign media and API writes are outside the shell cache. Campaign preparation separately saves up to 12 MiB of resolved roster and linked prep creatures, conditions, quick rules, and book entries linked with `5e:` mentions or as NPC stat blocks and spells. The 50 most recently opened book records have a separate 4 MiB budget. The Reference view reports saved records and any requested references the preparation could not save.
 
 ## Campaign data provider
 
