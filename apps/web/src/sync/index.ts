@@ -3,7 +3,7 @@ import { api, ApiRequestError } from "../core/api";
 import { openSyncStore, storeCampaign } from "./store";
 import type { CampaignSyncState, PendingSession, SessionMutation, StoredCampaign, SyncItem, SyncPage } from "./types";
 
-export type { CampaignSyncState, PendingSession, SessionData, SessionMutation, SessionPrep, SyncItem, SyncTable } from "./types";
+export type { CampaignSyncState, ImprovisedNpc, LootEntry, PendingSession, SessionData, SessionMutation, SessionPrep, SyncItem, SyncTable } from "./types";
 
 const key = (table: SyncItem["table"], id: string) => `${table}/${id}`;
 

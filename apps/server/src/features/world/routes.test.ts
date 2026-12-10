@@ -208,11 +208,12 @@ it("records and undoes finite and unlimited stock sales without changing listed 
   expect((await send(sale)).statusCode).toBe(409);
   expect((await app.inject(sessions + "/" + sessionId)).json()).toMatchObject({
     log: [{ text: "Iria compra 2 × Rope a 1 po 5 pp" }],
+    loot: [{ item: "Rope", quantity: 2, valueCp: 300, source: "shop", sourceId: shop.id, sourceLabel: "Bridge supplies", recipient: "Iria" }],
   });
   const undo = (version: number) => send({ version }, path + "/undo");
   expect((await undo(1)).json()).toMatchObject({ version: 2, data: { inventory: [{ quantity: 3 }, { quantity: null }] } });
   expect((await undo(1)).statusCode).toBe(409);
-  expect((await app.inject(sessions + "/" + sessionId)).json()).toMatchObject({ log: [] });
+  expect((await app.inject(sessions + "/" + sessionId)).json()).toMatchObject({ log: [], loot: [] });
   expect((await send({ ...sale, sessionId: undefined, version: 2, index: 1, quantity: 99 })).json())
     .toMatchObject({ version: 3, data: { inventory: [{ quantity: 3 }, { quantity: null }] } });
   expect((await undo(3)).json()).toMatchObject({ version: 4, data: { inventory: [{ quantity: 3 }, { quantity: null }] } });

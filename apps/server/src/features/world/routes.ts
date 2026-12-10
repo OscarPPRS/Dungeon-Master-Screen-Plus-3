@@ -237,7 +237,12 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
         const customer = buyer || (spanish ? "El grupo" : "The party");
         const text = spanish ? `${customer} compra ${quantity} × ${line.name} a ${price}`
           : `${customer} buys ${quantity} × ${line.name} at ${price}`;
-        session.write([...session.log, { id, at, text }]);
+        // The same id ties the journal line and the loot ledger entry, so undo removes both.
+        const valueCp = unitPriceCp * quantity;
+        session.write([...session.log, { id, at, text }], [...session.loot, {
+          id, at, item: line.name, quantity, valueCp: Number.isSafeInteger(valueCp) ? valueCp : null,
+          source: "shop", sourceId: current.id, sourceLabel: current.name.slice(0, 200), recipient: buyer ?? "",
+        }]);
         journal = { sessionId, entryId: id };
       }
       const fields = nextVersion(current);
@@ -262,7 +267,7 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
       if (lastSale.journal) {
         const { sessionId, entryId } = lastSale.journal;
         const session = sessionJournal(db, current.campaignId, sessionId);
-        session.write(session.log.filter(entry => entry.id !== entryId));
+        session.write(session.log.filter(entry => entry.id !== entryId), session.loot.filter(entry => entry.id !== entryId));
       }
       return repo.entities.save({ ...current, ...nextVersion(current), data: { ...data, inventory } }, false);
     });

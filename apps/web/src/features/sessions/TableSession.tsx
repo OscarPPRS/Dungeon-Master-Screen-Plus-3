@@ -11,6 +11,10 @@ import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.j
 import { entitiesPath, useRequest, worldUrl } from "../world/requests.js";
 import { insertMention, mentionQuery } from "../world/mentions.js";
 import { sessionQuery, type Session } from "./SessionsPage.js";
+import { LootForm, LootList } from "./LootForm.js";
+import type { ImprovisedNpc, LootEntry } from "../../sync/index.js";
+
+const ImprovisedNpcForm = lazy(() => import("./ImprovisedNpc.js"));
 import { steps, type Step } from "./steps.js";
 
 const MarkdownPreview = lazy(() => import("../world/MarkdownPreview.js"));
@@ -41,6 +45,7 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
   const matches = range ? (names?.data ?? cachedEntities)
     .filter(entity => entity.name.toLocaleLowerCase().includes(range.query.toLocaleLowerCase())).slice(0, 6) : [];
   const toast = useToast();
+  const [panel, setPanel] = useState<"npc" | "loot">();
 
   const notified = useRef(false);
   useEffect(() => {
@@ -81,6 +86,31 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
     }).catch(() => {});
   }
 
+  function addNpc(npc: ImprovisedNpc, text: string) {
+    const entryId = newSessionId();
+    setPanel(undefined);
+    void update(latest => ({
+      ...latest, improvised: [...latest.improvised ?? [], npc],
+      log: [...latest.log ?? [], { id: entryId, at: npc.at, text }],
+    })).then(() => toast.success(t("npc.saved").replace("{name}", npc.name), { action: { label: t("journal.undo"), onClick: () => {
+      void update(latest => ({
+        ...latest, improvised: (latest.improvised ?? []).filter(entry => entry.id !== npc.id),
+        log: (latest.log ?? []).filter(entry => entry.id !== entryId),
+      })).catch(() => {});
+    } } }), () => {});
+  }
+
+  function addLoot(entry: LootEntry) {
+    void update(latest => ({ ...latest, loot: [...latest.loot ?? [], entry] }))
+      .then(() => toast.success(t("loot.saved").replace("{item}", entry.item), { action: { label: t("journal.undo"), onClick: () => removeLoot(entry.id) } }),
+        () => {});
+  }
+
+  function removeLoot(id: string) {
+    void update(latest => ({ ...latest, loot: (latest.loot ?? []).filter(entry => entry.id !== id) })).catch(() => {});
+  }
+
+  const open = current.status !== "played";
   return <article className="world-stack session-live" onClickCapture={showEntity}>
     <header className="world-heading">
       <h1>{current.name}</h1>
@@ -89,7 +119,18 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
         {t(pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(pending))}</Badge>}
       {live.status === "error" && <Badge tone="danger" icon="error">{t("sync.localError")}</Badge>}
     </header>
-    {current.status !== "played" && <PartyActions campaignId={campaignId} sessionId={current.id}
+    {open && <div className="world-row session-quick">
+      <Button icon="user" aria-expanded={panel === "npc"} onClick={() => setPanel(panel === "npc" ? undefined : "npc")}>{t("npc.improvised")}</Button>
+      <Button icon="gem" aria-expanded={panel === "loot"} onClick={() => setPanel(panel === "loot" ? undefined : "loot")}>{t("loot.record")}</Button>
+      <Link className="ui-button ui-secondary" to={"/table/journal?" + new URLSearchParams({ campaign: campaignId })}>{t("journal.title")}</Link>
+    </div>}
+    {open && panel === "npc" && <Card><Suspense fallback={<p role="status">{t("world.loading")}</p>}>
+      <ImprovisedNpcForm campaignId={campaignId} onSave={addNpc} onCancel={() => setPanel(undefined)} />
+    </Suspense></Card>}
+    {open && panel === "loot" && <Card title={t("loot.record")}>
+      <LootForm campaignId={campaignId} table onAdd={addLoot} onCancel={() => setPanel(undefined)} />
+    </Card>}
+    {open && <PartyActions campaignId={campaignId} sessionId={current.id}
       disabled={live.pending > 0 || live.status !== "idle"} changed={reload} />}
     <div className="session-live-columns">
       <Card>
@@ -133,6 +174,9 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
         <SessionLog session={current} table />
       </Card>
     </div>
+    {(current.loot?.length ?? 0) > 0 && <Card title={t("loot.title")}>
+      <LootList entries={current.loot ?? []} campaignId={campaignId} table onRemove={open ? removeLoot : undefined} />
+    </Card>}
     <Link to={"/manage/sessions?" + sessionQuery(campaignId, session.id)}>{t("sessions.openManage")}</Link>
     {entityId && <EntitySheet key={entityId} campaignId={campaignId} id={entityId}
       cached={activeRecord(cached, "entities", entityId) as Entity | undefined} close={() => setEntityId(undefined)} />}

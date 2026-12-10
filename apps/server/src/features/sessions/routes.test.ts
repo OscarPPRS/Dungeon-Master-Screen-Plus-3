@@ -124,3 +124,44 @@ it("closes and reopens a session while carrying only unrevealed clues once", asy
   expect((await close(reopened.json().version)).statusCode).toBe(200);
   expect((await app.inject(path + "/" + draftId)).json()).toMatchObject({ version: 1 });
 });
+
+it("keeps loot provenance, creates improvised NPCs once and serves the full journal", async () => {
+  const path = await campaignPath();
+  const campaignId = path.split("/").at(-2)!;
+  const entities = API_BASE + ROUTES.entities.replace(":campaignId", campaignId);
+  const gate = (await app.inject({ method: "POST", url: entities,
+    payload: { name: "Gate", type: "location", data: { kind: "landmark" } } })).json();
+  const id = randomUUID();
+  const draft = (await app.inject({ method: "POST", url: path, payload: { id, name: "Bridge" } })).json();
+  const at = new Date().toISOString();
+  const npc = { id: randomUUID(), at, name: "Mara", line: "Ferry keeper who owes the guild", locationId: gate.id };
+  const loot = { id: randomUUID(), at, item: "Silver ring", valueCp: 2500, source: "location", sourceId: gate.id,
+    sourceLabel: "Gate", recipient: "Iria" };
+  const saved = await app.inject({ method: "PUT", url: path + "/" + id, payload: { ...draft, status: "ready",
+    improvised: [npc], loot: [loot], log: [{ id: randomUUID(), at, text: `@[Mara](entity:${npc.id}) · ferry keeper` }] } });
+  expect(saved.statusCode, saved.body).toBe(200);
+  expect(saved.json()).toMatchObject({ loot: [{ ...loot, quantity: 1 }], improvised: [npc] });
+  const created = (await app.inject(entities + "/" + npc.id)).json();
+  expect(created).toMatchObject({ type: "npc", name: "Mara", summary: npc.line, version: 0, data: { homeLocationId: gate.id } });
+
+  // A deleted improvised NPC stays deleted when the session is saved again.
+  expect((await app.inject({ method: "DELETE", url: entities + "/" + npc.id + "?version=0", payload: {} })).statusCode).toBe(200);
+  const again = await app.inject({ method: "PUT", url: path + "/" + id, payload: { ...saved.json<object>(), name: "Bridge, again" } });
+  expect(again.statusCode, again.body).toBe(200);
+  expect((await app.inject(entities + "/" + npc.id)).statusCode).toBe(404);
+
+  // Undo: dropping an untouched improvised NPC from the session removes its entry.
+  const other = { ...npc, id: randomUUID(), name: "Tomas", locationId: null };
+  const withOther = (await app.inject({ method: "PUT", url: path + "/" + id, payload: { ...again.json<object>(), improvised: [npc, other] } })).json<object>();
+  expect((await app.inject(entities + "/" + other.id)).json()).toMatchObject({ data: { homeLocationId: null } });
+  const undone = await app.inject({ method: "PUT", url: path + "/" + id, payload: { ...withOther, improvised: [npc] } });
+  expect(undone.statusCode, undone.body).toBe(200);
+  expect((await app.inject(entities + "/" + other.id)).statusCode).toBe(404);
+
+  const bad = await app.inject({ method: "PUT", url: path + "/" + id, payload: { ...undone.json<object>(), loot: [{ ...loot, item: "" }] } });
+  expect(bad.statusCode).toBe(400);
+  const journal = await app.inject(path + "/journal");
+  expect(journal.statusCode).toBe(200);
+  expect(journal.json()).toMatchObject([{ id, name: "Bridge, again", loot: [{ item: "Silver ring" }], prep: { opening: "" } }]);
+  expect((await app.inject(API_BASE + ROUTES.sessions.replace(":campaignId", randomUUID()) + "/journal")).statusCode).toBe(404);
+});

@@ -13,12 +13,12 @@ const CommonSearch = lazy(() => import("./CommonSearch.js"));
 const navigation: Record<ShellMode, Array<[string, MessageKey, IconName]>> = {
   manage: [
     ["", "nav.home", "home"], ["campaigns", "nav.campaigns", "campaigns"], ["world", "nav.world", "world"],
-    ["map", "nav.map", "map"], ["sessions", "nav.sessions", "sessions"], ["generators", "nav.generators", "generators"],
+    ["map", "nav.map", "map"], ["sessions", "nav.sessions", "sessions"], ["party", "nav.party", "users"], ["generators", "nav.generators", "generators"],
     ["reference", "nav.reference", "reference"], ["ai", "nav.ai", "ai"],
   ],
   table: [
     ["home", "nav.home", "home"], ["map", "nav.map", "map"], ["combat", "nav.combat", "combat"],
-    ["notes", "nav.notes", "notes"], ["world", "nav.world", "world"], ["reference", "nav.reference", "reference"],
+    ["notes", "nav.notes", "notes"], ["party", "nav.party", "users"], ["world", "nav.world", "world"], ["reference", "nav.reference", "reference"],
     ["generators", "nav.generators", "generators"],
   ],
 };
