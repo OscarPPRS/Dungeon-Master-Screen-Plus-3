@@ -12,6 +12,7 @@ import { worldClockMessages } from "../features/world-clock/messages.js";
 
 import { tableOfflineMessages } from "../table-mode/messages.js";
 import { promptMessages } from "../features/ai/messages.js";
+import { treeMessages } from "../features/world/tree/messages.js";
 
 const en = {
   "world.reader.directory": "World directory",
@@ -77,6 +78,7 @@ const en = {
   "style.sortableHint": "Drag the handle with mouse or finger, or focus it and use the arrow keys.",
   "style.skeleton": "Loading placeholders",
   ...promptMessages,
+  ...treeMessages,
   ...tableOfflineMessages,
   ...encounterMessages,
   ...worldGeneratorMessages,

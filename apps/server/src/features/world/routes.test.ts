@@ -137,6 +137,35 @@ describe("world API", () => {
     expect((await app.inject(entities + "/" + npc.id + "/backlinks")).json()).toEqual([]);
   });
 
+  it("re-homes NPCs and re-holds items only onto valid holders", async () => {
+    const town = await createEntity({ type: "location", data: { kind: "settlement" } });
+    const inn = await createEntity({ type: "location", parentId: town.id, data: { kind: "building" } });
+    const npc = await createEntity({ type: "npc", parentId: inn.id, data: { homeLocationId: inn.id } });
+    const item = await createEntity({ type: "item", data: { holderId: inn.id } });
+    const faction = await createEntity({ type: "faction", data: {} });
+    const put = (entity: Entity, payload: object) =>
+      app.inject({ method: "PUT", url: `${entities}/${entity.id}`, payload: { ...entity, ...payload } });
+
+    const moved = await put(npc, { parentId: town.id, data: { ...npc.data, homeLocationId: town.id } });
+    expect(moved.json()).toMatchObject({ parentId: town.id, data: { homeLocationId: town.id }, version: 1 });
+    const held = await put(item, { data: { ...item.data, holderId: npc.id } });
+    expect(held.json()).toMatchObject({ data: { holderId: npc.id } });
+
+    const wrongHome = await put(moved.json<Entity>(), { data: { ...npc.data, homeLocationId: faction.id } });
+    expect(wrongHome.statusCode).toBe(400);
+    expect(wrongHome.json().error.message).toMatch(/homeLocationId/);
+    const wrongHolder = await put(held.json<Entity>(), { data: { ...item.data, holderId: faction.id } });
+    expect(wrongHolder.statusCode).toBe(400);
+    const selfHolder = await put(held.json<Entity>(), { data: { ...item.data, holderId: item.id } });
+    expect(selfHolder.statusCode).toBe(400);
+    const removed = await createEntity({ type: "location", data: { kind: "room" } });
+    await app.inject({ method: "DELETE", url: entities + "/" + removed.id });
+    expect((await put(held.json<Entity>(), { data: { ...item.data, holderId: removed.id } })).statusCode).toBe(400);
+    // Clearing a reference is always allowed.
+    expect((await put(held.json<Entity>(), { data: { ...item.data, holderId: null } })).json())
+      .toMatchObject({ data: { holderId: null } });
+  });
+
   it("records only the chosen available name and rejects a repeated claim", async () => {
     const culture = (await app.inject({
       method: "POST", url: cultures, payload: { name: "Hillfolk", lists: { scouts: ["Ari", "Rin", "Fen"] } },
