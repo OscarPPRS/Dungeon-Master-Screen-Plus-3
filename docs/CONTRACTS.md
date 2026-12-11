@@ -39,6 +39,7 @@ the party's initiative) through `startPrepared` in `features/combat/model.ts`.
 | Statblock and rules renderer | `packages/render-5e` |
 | Rules reference | `apps/*/src/features/reference` |
 | World (entities, shops, PCs) | `apps/*/src/features/world` |
+| Campaign tree (drag to re-parent) | `apps/web/src/features/world/tree` |
 | Map | `apps/*/src/features/map` |
 | Generators and custom tables | `packages/generators`, `apps/*/src/features/{tables,encounters,generate}` |
 | Combat tracker | `apps/*/src/features/combat` |
