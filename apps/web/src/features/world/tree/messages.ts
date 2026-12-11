@@ -1,0 +1,21 @@
+/** Campaign tree catalogue (English). Castellano lives in core/i18n.es.ts. */
+export const treeMessages = {
+  "nav.tree": "Tree",
+  "tree.title": "Campaign tree",
+  "tree.hint": "The whole campaign at a glance. Drag an entry onto a place to move it (long press on touch).",
+  "tree.unplaced": "Unplaced",
+  "tree.search": "Filter the tree",
+  "tree.types": "Show types",
+  "tree.expandAll": "Expand all",
+  "tree.collapseAll": "Collapse all",
+  "tree.zoomIn": "Larger",
+  "tree.zoomOut": "Smaller",
+  "tree.count": "{count} directly inside, {total} in total",
+  "tree.matches": "{count} matches",
+  "tree.noMatches": "Nothing matches the filter.",
+  "tree.keys": "Arrow keys move, Enter opens, M moves the entry.",
+  "tree.dropInto": "Drop into {place}",
+  "tree.cannotDrop": "It can't go there",
+  "tree.alreadyHere": "It's already here",
+  "tree.choose": "Search places",
+} as const;

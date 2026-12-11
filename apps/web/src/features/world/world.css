@@ -228,3 +228,9 @@
 .world-spells a.world-chip { min-height: var(--hit); display: inline-flex; align-items: center; }
 .world-picker-group h4 { margin: var(--gap-xs) 0 0; font-size: var(--font-small); color: var(--text-muted);
   letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+/* Entity side sheet (session notes, campaign tree) */
+.world-entity-sheet { margin: 0 0 0 auto; inset: 0 0 0 auto; max-height: 100dvh; height: 100dvh;
+  width: var(--sheet-width, 31rem); min-width: min(20rem, 90vw); max-width: 90vw;
+  padding: 0 0 0 var(--hit); overflow: hidden; }
+.world-entity-scroll { height: 100%; padding: var(--space); overflow: auto; }
+.world-entity-sheet a.world-chip { min-height: var(--hit); display: inline-flex; align-items: center; }

@@ -10,7 +10,7 @@ const icons = {
   // Navigation and areas
   home: "house", campaigns: "library-big", world: "globe", map: "map", sessions: "calendar-days",
   generators: "wand-sparkles", reference: "book-open", ai: "sparkles", combat: "swords", notes: "notebook-pen",
-  prepare: "feather", run: "dices",
+  prepare: "feather", run: "dices", outline: "list-tree",
   // Actions
   search: "search", plus: "plus", edit: "pencil", delete: "trash", save: "save", close: "x", back: "arrow-left",
   forward: "arrow-right", "drag-handle": "grip-vertical", grid: "layout-grid", list: "list", cards: "square-stack",

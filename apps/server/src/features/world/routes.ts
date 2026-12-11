@@ -77,8 +77,25 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
     return campaignId;
   }
 
+  /** NPC homes and item holders are tree edges too (see the campaign tree): they must point at a valid holder. */
+  function checkReference(entity: Entity, field: string, id: string | null, previous: string | null | undefined, types: string[]) {
+    if (id === null || id === previous) return;
+    const target = repo.entities.get(id);
+    if (!target || target.deletedAt !== null || target.campaignId !== entity.campaignId || target.id === entity.id ||
+        !types.includes(target.type)) invalid(`${field} must reference an active ${types.join(", ")} in the same campaign`);
+  }
+
   function saveEntity(entity: Entity, creating: boolean) {
-    if (creating || repo.entities.get(entity.id)?.parentId !== entity.parentId) ancestry(entity, repo.entities.get, true);
+    const current = creating ? undefined : repo.entities.get(entity.id);
+    if (creating || current?.parentId !== entity.parentId) ancestry(entity, repo.entities.get, true);
+    if (entity.type === "npc") {
+      checkReference(entity, "data.homeLocationId", entity.data.homeLocationId,
+        current?.type === "npc" ? current.data.homeLocationId : undefined, ["location"]);
+    }
+    if (entity.type === "item") {
+      checkReference(entity, "data.holderId", entity.data.holderId,
+        current?.type === "item" ? current.data.holderId : undefined, ["npc", "pc", "location"]);
+    }
     const saved = repo.entities.save(entity, creating);
     repo.rewriteMentions(saved);
     return saved;

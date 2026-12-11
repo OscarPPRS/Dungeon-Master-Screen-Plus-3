@@ -4,12 +4,11 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent }
 import { Link } from "react-router-dom";
 import { type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
-import { SheetResize } from "../../core/ui/SheetResize.js";
-import { Badge, Button, Card, Chip, IconButton, useToast } from "../../core/ui/index.js";
+import { Badge, Button, Card, Chip, useToast } from "../../core/ui/index.js";
 import { newSessionId } from "../../sync/index.js";
 import { useLiveRecords, useSettledPending } from "../../sync/use-live.js";
 import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
-import { entitiesPath, useRequest, worldUrl } from "../world/requests.js";
+import { entitiesPath, useRequest } from "../world/requests.js";
 import { insertMention, mentionQuery } from "../world/mentions.js";
 import { sessionQuery, type Session } from "./SessionsPage.js";
 import { LootForm, LootList } from "./LootForm.js";
@@ -18,7 +17,7 @@ import type { ImprovisedNpc, LootEntry } from "../../sync/index.js";
 const ImprovisedNpcForm = lazy(() => import("./ImprovisedNpc.js"));
 import { steps } from "./steps.js";
 import { TableCast, TableCombats } from "./SessionCast.js";
-import { EntryDetails } from "../world/WorldEntryDetails.js";
+import { EntitySheet } from "../world/EntitySheet.js";
 
 const MarkdownPreview = lazy(() => import("../world/MarkdownPreview.js"));
 
@@ -195,31 +194,6 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
     {entityId && <EntitySheet key={entityId} campaignId={campaignId} id={entityId} onAppend={appendLog}
       cached={activeRecord(cached, "entities", entityId) as Entity | undefined} close={() => setEntityId(undefined)} />}
   </article>;
-}
-
-function EntitySheet({ campaignId, id, cached, close, onAppend }: {
-  campaignId: string; id: string; cached?: Entity; close: () => void; onAppend?: (text: string) => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const result = useRequest<Entity>(entitiesPath(campaignId) + "/" + id);
-  const entity = result?.data ?? cached;
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} className="ui-dialog anim-dialog session-entity-sheet world-reader" aria-label={entity?.name ?? t("session.entity")}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <div className="session-entity-scroll">
-      <header className="world-heading">
-        <h2>{entity?.name ?? t("session.entity")}</h2>
-        <IconButton icon="close" label={t("combat.close")} onClick={close} />
-      </header>
-      {entity?.summary && <p className="world-entry-summary">{entity.summary}</p>}
-      {entity && <EntryDetails entity={entity} context={{ campaignId, table: true }} />}
-      {entity?.body.trim() && <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
-        <MarkdownPreview body={entity.body} campaignId={campaignId} table onAppend={onAppend} />
-      </Suspense>}
-      <Link to={worldUrl(campaignId, id, true)}>{t("session.openEntity")}</Link>
-    </div>
-    <SheetResize sheet={dialog} mode="table" name="session" />
-  </dialog>;
 }
 
 export function SessionDiscoveries({ session, table, onReveal }: {

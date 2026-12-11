@@ -28,6 +28,7 @@ El harness levanta Fastify y sirve la compilación real de Vite en dos puertos e
 - Reparto de la sesión («Probablemente aparezcan») marcado en Gestión con «Añadir todos los mencionados» y el selector; en Mesa, toda la sesión en una pantalla, la tarjeta abre la ficha y el combate preparado vinculado se inicia con un toque (iniciativa de monstruos tirada), también sin conexión y sincronizado al volver.
 - `@fire` en las notas inserta la mención del conjuro Fire Bolt, que en Mesa se abre en una hoja lateral sin salir de la página; conjuros de PNJ elegidos del libro y bloque de estadísticas vinculado en la ficha de Gestión y en la de Mesa.
 - Inicio de campaña con fecha del mundo, número de fichas, «Editado recientemente» y alta rápida de PNJ; «Mover a…» táctil hasta el nivel superior del árbol; salida de Mesa desde el menú de la cabecera con confirmación.
+- Árbol de la campaña: estado abierto recordado por campaña, «Expandir/Contraer todo», búsqueda que mantiene visibles los antepasados y resalta la coincidencia, arrastre inválido de un lugar a su propio descendiente, arrastre de un PNJ a otro lugar (cambia su residencia y su ubicación actual) con «Deshacer», e Intro → ficha lateral → «Mover a…» como alternativa sin arrastre.
 
 La emulación comprueba interacción táctil y viewport. El dispositivo físico, los presupuestos de rendimiento y la instalación como PWA quedan fuera de esta ejecución.
 

@@ -1,0 +1,125 @@
+/* Campaign tree: an indented outline with guide lines, one row per node. */
+.tree-page { max-width: var(--page-max); margin-inline: auto; }
+.tree-layout { display: grid; gap: var(--gap-sm); }
+.tree-toolbar {
+  position: sticky; top: calc(-1 * var(--page-inset)); z-index: 2;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm);
+}
+.tree-search { flex: 1 1 16rem; display: flex; align-items: center; gap: var(--gap-xs); }
+.tree-search input { flex: 1; min-height: var(--hit); }
+.tree-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
+.tree-types { flex: 1 1 100%; }
+.tree-chip-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tree-status { min-height: 1.5em; margin: 0; color: var(--text-muted); font-size: var(--font-small); }
+.tree-keys { margin: 0; color: var(--text-faint); font-size: var(--font-tiny); }
+
+.tree {
+  --indent: calc(1.6rem * var(--tree-zoom, 1));
+  --row: max(var(--hit), calc(2.25rem * var(--tree-zoom, 1)));
+  font-size: calc(var(--font-size) * var(--tree-zoom, 1));
+  padding-block: var(--gap-xs);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--texture-surface), var(--surface);
+}
+.tree-row {
+  position: relative;
+  display: flex; align-items: center; gap: var(--gap-xs);
+  min-height: var(--row);
+  padding-inline-end: var(--gap-xs);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  outline-offset: -2px;
+}
+.tree-row:hover { background: var(--surface-2); }
+.tree-row:focus-visible { outline: 2px solid var(--focus); }
+.tree-row[aria-selected="true"] { background: var(--accent-soft); }
+
+/* Guide lines: one vertical rule per ancestor level, and an elbow into the row. */
+.tree-indent {
+  flex: none; align-self: stretch;
+  width: calc(var(--depth) * var(--indent));
+  background: repeating-linear-gradient(to right, transparent 0 calc(var(--indent) / 2 + 2px),
+    var(--border-strong) calc(var(--indent) / 2 + 2px) calc(var(--indent) / 2 + 3px), transparent calc(var(--indent) / 2 + 3px) var(--indent));
+}
+.tree-row:not([aria-level="1"]) .tree-indent { position: relative; }
+.tree-row:not([aria-level="1"]) .tree-indent::after {
+  content: ""; position: absolute; inset-inline-end: calc(var(--indent) / 2 - 3px); top: 50%;
+  width: calc(var(--indent) / 2 - 2px); border-top: 1px solid var(--border-strong);
+}
+
+.tree-toggle {
+  flex: none; display: grid; place-items: center;
+  width: calc(var(--hit) * .75); min-height: var(--row);
+  padding: 0; border: 0; background: none; color: var(--text-muted); cursor: pointer;
+}
+.tree-toggle .ui-icon { transition: transform var(--dur-fast) var(--ease-out); }
+.tree-row[aria-expanded="true"] .tree-toggle .ui-icon { transform: rotate(90deg); }
+.tree-type {
+  --chip-tone: var(--text-muted);
+  flex: none; display: grid; place-items: center;
+  width: 1.75em; height: 1.75em; border-radius: var(--radius-sm);
+  color: var(--chip-tone);
+  background: color-mix(in srgb, var(--chip-tone) var(--entity-tint), transparent);
+  border: 1px solid color-mix(in srgb, var(--chip-tone) 45%, transparent);
+}
+.tree-type .ui-icon { width: 1.05em; height: 1.05em; }
+.tree-row.is-location .tree-type { --chip-tone: var(--entity-location); }
+.tree-row.is-npc .tree-type { --chip-tone: var(--entity-npc); }
+.tree-row.is-faction .tree-type { --chip-tone: var(--entity-faction); }
+.tree-row.is-shop .tree-type { --chip-tone: var(--entity-shop); }
+.tree-row.is-item .tree-type { --chip-tone: var(--entity-item); }
+.tree-row.is-monster .tree-type { --chip-tone: var(--entity-monster); }
+.tree-row.is-threat .tree-type { --chip-tone: var(--entity-threat); }
+.tree-row.is-pc .tree-type { --chip-tone: var(--entity-pc); }
+.tree-row.is-document .tree-type { --chip-tone: var(--entity-document); }
+.tree-row.is-group .tree-type { --chip-tone: var(--accent); }
+
+.tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row.is-location .tree-name, .tree-row.is-group .tree-name { font-weight: 650; }
+.tree-row.is-group .tree-name { font-family: var(--font-display); font-size: 1.1em; }
+.tree-name mark { color: inherit; background: color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 2px; }
+.tree-kind { flex: none; color: var(--text-faint); font-size: var(--font-tiny); }
+.tree-count {
+  flex: none; margin-inline-start: auto;
+  min-width: 1.8em; padding: 0 .45em; border-radius: var(--radius-pill);
+  text-align: center; font-size: var(--font-tiny); font-variant-numeric: tabular-nums;
+  color: var(--text-muted); background: var(--surface-3);
+}
+.tree-move { flex: none; opacity: 0; }
+.tree-row.is-group::after { content: ""; flex: none; width: var(--hit); }
+.tree-count + .tree-move { margin-inline-start: 0; }
+.tree-name + .tree-kind + .tree-move { margin-inline-start: auto; }
+.tree-row:hover .tree-move, .tree-row:focus-within .tree-move, .tree-row:focus .tree-move,
+.tree-page.is-table .tree-move { opacity: 1; }
+@media (hover: none) { .tree-move { opacity: 1; } }
+.tree-row.is-context { color: var(--text-muted); }
+.tree-row.is-match .tree-name { color: var(--text); }
+
+/* Drag and drop */
+body.tree-dragging, body.tree-dragging * { cursor: grabbing !important; }
+.tree.is-dragging .tree-row:hover { background: none; }
+.tree.is-dragging .tree-row:not(.can-drop):not(.is-dragged) { opacity: .6; }
+.tree-row.can-drop { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.tree-row.is-drop-ok { opacity: 1; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.tree-row.is-drop-same { opacity: 1; box-shadow: inset 0 0 0 2px var(--border-strong); }
+.tree-row.is-drop-bad { background: var(--danger-bg); box-shadow: inset 0 0 0 2px var(--danger); }
+body.tree-dragging .tree-row.is-drop-same { opacity: 1; box-shadow: inset 0 0 0 2px var(--border-strong); }
+.tree-row.is-drop-bad { cursor: not-allowed !important; }
+.tree-row.is-dragged { opacity: .45; }
+.tree-ghost {
+  position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none;
+  max-width: 18rem; padding: var(--gap-xs) var(--gap-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border: 1px solid var(--accent); border-radius: var(--radius-pill);
+  color: var(--text); background: var(--surface-3); box-shadow: var(--shadow-md);
+}
+.tree-ghost.is-invalid { border-color: var(--danger); }
+
+/* "Move to…" */
+.tree-move-dialog { width: min(34rem, calc(100% - var(--space))); display: grid; gap: var(--gap-sm); }
+.tree-move-dialog[open] { display: grid; }
+.tree-move-dialog input { min-height: var(--hit); }
+.tree-move-options { list-style: none; margin: 0; padding: 0; max-height: min(60vh, 32rem); overflow: auto; }
+.tree-move-options button { width: 100%; justify-content: flex-start; text-align: start; min-height: var(--hit); }
+.tree-move-options button > span { display: grid; }
+.tree-move-options small { color: var(--text-muted); font-size: var(--font-tiny); }

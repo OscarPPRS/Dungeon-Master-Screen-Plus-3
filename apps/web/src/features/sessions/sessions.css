@@ -23,7 +23,7 @@
 .session-live-tabs { display: flex; flex-wrap: wrap; gap: var(--gap-xs); position: sticky; top: 0;
   background: var(--texture-surface), var(--surface); z-index: 1; }
 .sessions:has(.session-prep-all) { max-width: none; }
-.session-live a.world-chip, .session-live .ui-chip-main, .session-entity-sheet a.world-chip {
+.session-live a.world-chip, .session-live .ui-chip-main {
   min-height: var(--hit); display: inline-flex; align-items: center;
 }
 .session-log, .session-discoveries { padding: 0; list-style: none; }
@@ -40,10 +40,6 @@
 .sessions.is-table > .world-field { grid-template-columns: auto minmax(0, 24rem); justify-content: start; align-items: center; gap: var(--gap-sm); }
 .session-live > .world-heading h1 { margin: 0; font: var(--font-title) / 1.1 var(--font-display); }
 .session-log time, .session-discoveries time { color: var(--text-muted); margin-inline-end: var(--gap-sm); }
-.session-entity-sheet { margin: 0 0 0 auto; inset: 0 0 0 auto; max-height: 100dvh; height: 100dvh;
-  width: var(--sheet-width, 31rem); min-width: min(20rem, 90vw); max-width: 90vw;
-  padding: 0 0 0 var(--hit); overflow: hidden; }
-.session-entity-scroll { height: 100%; padding: var(--space); overflow: auto; }
 @media (max-width: 740px) {
   .session-live-columns { grid-template-columns: minmax(0, 1fr); }
 }

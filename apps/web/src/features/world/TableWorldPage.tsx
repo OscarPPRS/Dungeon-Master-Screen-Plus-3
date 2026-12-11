@@ -1,6 +1,6 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ROUTES, type Campaign } from "@dmsp/shared";
-import { PageHeader } from "../../core/ui/index.js";
+import { Icon, PageHeader } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { RecentEntries } from "./RecentEntries.js";
 import { WorldDirectory } from "./WorldDirectory.js";
@@ -20,7 +20,12 @@ export default function TableWorldPage() {
 
   return <section className="world-feature world-stack world-table">
     <PageHeader title={t("nav.world")} icon="world" className="world-table-header"
-      actions={campaignId && <CalendarPanel key={campaignId} campaignId={campaignId} compact table />}
+      actions={campaignId && <>
+        <Link className="ui-button ui-secondary" to={"/table/tree?campaign=" + encodeURIComponent(campaignId)}>
+          <Icon name="outline" />{t("nav.tree")}
+        </Link>
+        <CalendarPanel key={campaignId} campaignId={campaignId} compact table />
+      </>}
       back={campaignId && <Link className="ui-button ui-ghost" to={"/table/map?campaign=" + encodeURIComponent(campaignId)}>{t("nav.map")}</Link>} />
     <RequestStatus result={request} empty={!campaigns.length} />
     {campaignId && <div className="world-columns">
