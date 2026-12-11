@@ -48,6 +48,7 @@ the party's initiative) through `startPrepared` in `features/combat/model.ts`.
 | AI prompts | `apps/web/src/features/ai` |
 | Sync and Table mode (offline) | `apps/web/src/sync`, `apps/web/src/table-mode` |
 | Notion import | `tools/import-notion` |
+| Demo campaign seed | `tools/seed-demo` |
 | End-to-end tests | `e2e/` |
 
 A feature registers server routes as a Fastify plugin under its `ROUTES` prefix, and web routes by replacing
