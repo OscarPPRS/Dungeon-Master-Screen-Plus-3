@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+  <!-- Demo portrait (PNJ Villano): a simple hooded silhouette. Render with render.mjs. -->
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="40%" r="60%">
+      <stop offset="0" stop-color="#e67e22"/>
+      <stop offset="1" stop-color="#5b1a10"/>
+    </radialGradient>
+  </defs>
+  <rect width="320" height="320" fill="url(#glow)"/>
+  <path d="M60 320 C60 230 90 190 120 175 C95 150 95 80 160 55 C225 80 225 150 200 175 C230 190 260 230 260 320 Z" fill="#1b1410"/>
+  <ellipse cx="160" cy="135" rx="38" ry="46" fill="#0b0806"/>
+  <g fill="#f39c12"><circle cx="146" cy="132" r="5"/><circle cx="174" cy="132" r="5"/></g>
+  <path d="M160 220 c-14 18 -10 34 0 46 c10 -12 14 -28 0 -46 Z" fill="#e67e22"/>
+</svg>
