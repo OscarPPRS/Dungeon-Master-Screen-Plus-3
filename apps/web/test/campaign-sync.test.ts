@@ -1,10 +1,9 @@
 ﻿import { randomUUID } from "node:crypto";
-import { API_BASE } from "@dmsp/shared";
 import { IDBFactory } from "fake-indexeddb";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildApp } from "../../server/src/core/app";
 import { openDb } from "../../server/src/db/db";
-import { ApiRequestError } from "../src/core/api";
+import { api } from "../src/core/api";
 import { newSessionId, openCampaignSync, type SessionData } from "../src/sync";
 import type { SyncPage } from "../src/sync/types";
 
@@ -14,9 +13,25 @@ let app: ReturnType<typeof buildApp>;
 beforeEach(() => {
   db = openDb(":memory:");
   app = buildApp({ db, config: { port: 0, host: "localhost", appDataDir: ".", fivetoolsDataDir: null } });
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers).forEach((value, key) => { headers[key] = value; });
+    const reply = await app.inject({
+      method: (init?.method ?? "GET") as "GET" | "POST" | "PUT" | "DELETE",
+      url: typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
+      headers,
+      ...(typeof init?.body === "string" && { payload: init.body }),
+    });
+    return new Response(reply.body, {
+      status: reply.statusCode,
+      statusText: reply.statusMessage,
+      headers: reply.headers as Record<string, string>,
+    });
+  });
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await app.close();
   db.close();
 });
@@ -27,15 +42,8 @@ const session: SessionData = {
   prep: { characters: "", opening: "", scenes: "", discoveries: "", locations: "", npcs: "", opposition: "", rewards: "" },
 };
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const reply = await app.inject({
-    method: (init?.method ?? "GET") as "GET" | "POST" | "PUT" | "DELETE",
-    url: API_BASE + path,
-    ...(typeof init?.body === "string" && { headers: { "content-type": "application/json" }, payload: init.body }),
-  });
-  const result = reply.json();
-  if (reply.statusCode >= 400) throw new ApiRequestError(reply.statusCode, result.error.code, result.error.message);
-  return result as T;
+function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return api<T>(path, init);
 }
 
 async function makeCampaign() {
@@ -155,4 +163,42 @@ it("replaces an invalid checkpoint and blocks queued writes until review", async
   expect(after.records["sessions/" + id]).toBeUndefined();
   expect(after.pending).toMatchObject([{ operationId: draft, issue: { kind: "checkpoint" } }]);
   tablet.close();
+});
+
+it("only sets content-type application/json when a non-FormData body is sent, so empty-body DELETE works with Fastify 5", async () => {
+  const seenHeaders: Array<{ method: string; contentType: string | null }> = [];
+  const baseFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const contentType = new Headers(init?.headers).get("content-type");
+    seenHeaders.push({ method, contentType });
+    if (init?.body instanceof FormData) {
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return baseFetch(input, init);
+  });
+
+  const campaign = await makeCampaign();
+  const id = newSessionId();
+  await postSession(campaign.sessions, id);
+
+  const tablet = await openCampaignSync(campaign.id, { indexedDB: new IDBFactory() });
+  await tablet.sync();
+  await tablet.enqueue({ kind: "delete", id, version: 0 });
+  const afterDelete = await tablet.sync();
+  expect(afterDelete.pending).toEqual([]);
+  expect(afterDelete.records["sessions/" + id]?.record.deletedAt).toEqual(expect.any(String));
+  tablet.close();
+
+  const deleteCall = seenHeaders.find(call => call.method === "DELETE");
+  expect(deleteCall).toEqual({ method: "DELETE", contentType: null });
+  const postCall = seenHeaders.find(call => call.method === "POST");
+  expect(postCall).toEqual({ method: "POST", contentType: "application/json" });
+  const getCall = seenHeaders.find(call => call.method === "GET");
+  expect(getCall).toEqual({ method: "GET", contentType: null });
+
+  const form = new FormData();
+  form.append("name", "test");
+  await api("/upload-check", { method: "POST", body: form });
+  expect(seenHeaders.at(-1)).toEqual({ method: "POST", contentType: null });
 });

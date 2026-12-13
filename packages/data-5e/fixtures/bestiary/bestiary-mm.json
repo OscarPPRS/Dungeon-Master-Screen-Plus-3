@@ -5,6 +5,7 @@
       "source": "MM",
       "page": 166,
       "srd": true,
+      "dex": 14,
       "cr": "1/4",
       "type": {"type":"humanoid","tags":["goblinoid"]},
       "size": ["S"],

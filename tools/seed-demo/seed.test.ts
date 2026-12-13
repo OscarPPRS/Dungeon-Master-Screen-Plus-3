@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -77,9 +78,12 @@ it("seeds the demo campaign through the API and refuses or replaces on a second 
   const tables = (await get<{ items: unknown[] }>(scope + "/tables")).items;
   expect(tables).toHaveLength(3);
 
+  expect(existsSync(join(appDataDir, "assets", campaignId))).toBe(true);
   await expect(seedDemo({ url })).rejects.toThrow(SeedError);
   const replaced = await seedDemo({ url, replace: true });
   const remaining = await findDemoCampaigns(url);
   expect(remaining.map(campaign => campaign.id)).toEqual([replaced.campaignId]);
   expect(remaining[0]!.name).toBe(DEMO_CAMPAIGN_NAME);
+  expect(existsSync(join(appDataDir, "assets", campaignId))).toBe(false);
+  expect(existsSync(join(appDataDir, "assets", replaced.campaignId))).toBe(true);
 }, 60_000);

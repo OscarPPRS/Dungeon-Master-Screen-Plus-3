@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { newUuid } from "./uuid.js";
+export { isUuid, newUuid } from "./uuid.js";
 
 /**
  * Fields every synced record carries (contract for T1 Sync).
@@ -27,5 +29,5 @@ export type ChangeLogEntry = z.infer<typeof ChangeLogEntry>;
 
 export function newSyncFields(now: Date = new Date()): SyncFields {
   const iso = now.toISOString();
-  return { id: crypto.randomUUID(), createdAt: iso, updatedAt: iso, version: 0, deletedAt: null };
+  return { id: newUuid(), createdAt: iso, updatedAt: iso, version: 0, deletedAt: null };
 }

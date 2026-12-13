@@ -6,9 +6,16 @@ import {
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { ancestry, effectiveZone } from "./zones.js";
+import { removeAssetFile, removeCampaignAssets, softDeleteAssetIfUnreferenced } from "../map/assets.js";
 import { sessionJournal } from "../sessions/index.js";
-import type { Db } from "../../db/db.js";
-import { invalid, notFound, worldRepository, WorldError } from "./repository.js";
+import { recordChange, type Db } from "../../db/db.js";
+import { invalid, notFound, validateEntityReferences, worldRepository, WorldError } from "./repository.js";
+
+const CAMPAIGN_CHILD_TABLES = [
+  "entities", "name_cultures", "assets", "maps", "map_versions",
+  "map_markers", "random_tables", "combats", "sessions",
+  "world_calendars", "world_clocks", "world_events",
+] as const;
 
 const Id = SyncFields.shape.id;
 const Version = SyncFields.shape.version;
@@ -22,7 +29,7 @@ const PageQuery = z.object({
 const EntityQuery = PageQuery.extend({ type: EntityType.optional(), parentId: Id.optional(), q: z.string().optional() });
 const CreateBody = SyncFields.partial().passthrough();
 const UpdateBody = CreateBody.extend({ version: Version });
-const DeleteQuery = z.object({ version: z.string().regex(/^\d+$/).transform(Number).pipe(Version).optional() });
+const DeleteQuery = z.object({ version: z.string().regex(/^\d+$/).transform(Number).pipe(Version) });
 
 function input<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
   const result = schema.safeParse(value);
@@ -39,8 +46,8 @@ type Store<T> = {
   save(record: T, creating: boolean): T;
 };
 
-function ensureVersion(expected: number | undefined, current: number) {
-  if (expected !== undefined && expected !== current) {
+function ensureVersion(expected: number, current: number) {
+  if (expected !== current) {
     throw new WorldError(409, "version_conflict", "Record version has changed");
   }
 }
@@ -49,7 +56,7 @@ function nextVersion(record: SyncFields) {
   return { updatedAt: new Date().toISOString(), version: record.version + 1 };
 }
 
-export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
+export const worldRoutes: FastifyPluginAsync<{ db: Db; config?: { appDataDir?: string } }> = async (app, { db, config }) => {
   const repo = worldRepository(db);
   const write = <T>(action: () => T) => db.transaction(action).immediate();
   const configuredCalendar = db.prepare(`
@@ -77,32 +84,35 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
     return campaignId;
   }
 
-  /** NPC homes and item holders are tree edges too (see the campaign tree): they must point at a valid holder. */
-  function checkReference(entity: Entity, field: string, id: string | null, previous: string | null | undefined, types: string[]) {
-    if (id === null || id === previous) return;
-    const target = repo.entities.get(id);
-    if (!target || target.deletedAt !== null || target.campaignId !== entity.campaignId || target.id === entity.id ||
-        !types.includes(target.type)) invalid(`${field} must reference an active ${types.join(", ")} in the same campaign`);
-  }
-
   function saveEntity(entity: Entity, creating: boolean) {
     const current = creating ? undefined : repo.entities.get(entity.id);
+    if (!creating && current && current.type !== entity.type) {
+      invalid("Entity type cannot be changed");
+    }
     if (creating || current?.parentId !== entity.parentId) ancestry(entity, repo.entities.get, true);
-    if (entity.type === "npc") {
-      checkReference(entity, "data.homeLocationId", entity.data.homeLocationId,
-        current?.type === "npc" ? current.data.homeLocationId : undefined, ["location"]);
-    }
-    if (entity.type === "item") {
-      checkReference(entity, "data.holderId", entity.data.holderId,
-        current?.type === "item" ? current.data.holderId : undefined, ["npc", "pc", "location"]);
-    }
+    validateEntityReferences(entity, current, repo.entities.get);
     const saved = repo.entities.save(entity, creating);
     repo.rewriteMentions(saved);
     return saved;
   }
 
+  function cascadeDeleteCampaign(campaignId: string, now: string) {
+    for (const table of CAMPAIGN_CHILD_TABLES) {
+      const rows = db.prepare(`SELECT id, version FROM ${table} WHERE campaign_id = ? AND deleted_at IS NULL`)
+        .all(campaignId) as { id: string; version: number }[];
+      if (!rows.length) continue;
+      const softDelete = db.prepare(`UPDATE ${table} SET deleted_at = ?, updated_at = ?, version = ? WHERE id = ?`);
+      for (const row of rows) {
+        const next = row.version + 1;
+        softDelete.run(now, now, next, row.id);
+        recordChange(db, table, row.id, next);
+      }
+    }
+    db.prepare("DELETE FROM mentions WHERE source_id IN (SELECT id FROM entities WHERE campaign_id = ?)").run(campaignId);
+  }
+
   function crud<T extends WorldRecord>(
-    path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, store: Store<T>,
+    path: string, schema: z.ZodType<T>, store: Store<T>,
     scoped: boolean, save = store.save,
   ) {
     const scope = (params: unknown) => scoped ? campaignScope(params) : undefined;
@@ -166,37 +176,77 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
       return reply.code(201).send(created);
     });
 
-    app.put(path + "/:id", (request) => {
+    app.put(path + "/:id", async (request) => {
       const { id } = input(Params, request.params);
       const body = input(UpdateBody, request.body);
-      return write(() => {
+      const result = write(() => {
         const campaignId = scope(request.params);
         const current = active(store, id, campaignId);
         ensureVersion(body.version, current.version);
+        if ("type" in current && body.type !== current.type) {
+          invalid("Entity type cannot be changed");
+        }
         if ("currentDate" in current && configuredCalendar.get(id)) {
           if (body.currentDate !== undefined && body.currentDate !== current.currentDate) {
             invalid("Change the world date through the campaign calendar");
           }
           body.currentDate = current.currentDate;
         }
-        return save(parseRecord(body, { ...SyncFields.parse(current), ...nextVersion(current) }, campaignId), false);
+        const saved = save(parseRecord(body, { ...SyncFields.parse(current), ...nextVersion(current) }, campaignId), false);
+        let orphanAssetId: string | null = null;
+        if (path === ROUTES.entities && campaignId && "imageAssetId" in current && "imageAssetId" in saved &&
+            current.imageAssetId && saved.imageAssetId !== current.imageAssetId &&
+            softDeleteAssetIfUnreferenced(db, campaignId, current.imageAssetId, saved.updatedAt)) {
+          orphanAssetId = current.imageAssetId;
+        }
+        return { saved, campaignId, orphanAssetId };
       });
+      if (result.orphanAssetId && result.campaignId) {
+        await removeAssetFile(db, result.campaignId, result.orphanAssetId, config?.appDataDir);
+      }
+      return result.saved;
     });
 
-    app.delete(path + "/:id", (request) => {
+    app.delete(path + "/:id", async (request) => {
       const { id } = input(Params, request.params);
       const { version } = input(DeleteQuery, request.query);
-      return write(() => {
+      const result = write(() => {
         const campaignId = scope(request.params);
         const current = active(store, id, campaignId);
         ensureVersion(version, current.version);
-        if (path === ROUTES.entities && campaignId &&
-            repo.entities.list(["campaign_id = ?", "parent_id = ?", "deleted_at IS NULL"], [campaignId, id], 1).length) {
-          throw new WorldError(409, "location_has_children", "Move the entries in Contains before deleting this location.");
+        if (path === ROUTES.entities && campaignId) {
+          if (repo.entities.list(["campaign_id = ?", "parent_id = ?", "deleted_at IS NULL"], [campaignId, id], 1).length) {
+            throw new WorldError(409, "location_has_children", "Move the entries in Contains before deleting this location.");
+          }
+          if (db.prepare(`SELECT 1 FROM entities
+            WHERE campaign_id = ? AND deleted_at IS NULL
+              AND (json_extract(data, '$.homeLocationId') = ? OR json_extract(data, '$.holderId') = ?)
+            LIMIT 1`).get(campaignId, id, id)) {
+            throw new WorldError(409, "entity_has_references", "Reassign residents and carried items before deleting this entry.");
+          }
+          if (db.prepare("SELECT 1 FROM maps WHERE campaign_id = ? AND location_entity_id = ? AND deleted_at IS NULL LIMIT 1")
+            .get(campaignId, id)) {
+            throw new WorldError(409, "entity_has_references", "Unlink campaign maps referencing this location before deleting it.");
+          }
         }
         const fields = nextVersion(current);
-        return store.save({ ...current, ...fields, deletedAt: fields.updatedAt }, false);
+        if (path === ROUTES.campaigns) {
+          cascadeDeleteCampaign(id, fields.updatedAt);
+        }
+        const deleted = store.save({ ...current, ...fields, deletedAt: fields.updatedAt }, false);
+        let orphanAssetId: string | null = null;
+        if (path === ROUTES.entities && campaignId && "imageAssetId" in current && current.imageAssetId &&
+            softDeleteAssetIfUnreferenced(db, campaignId, current.imageAssetId, fields.updatedAt)) {
+          orphanAssetId = current.imageAssetId;
+        }
+        return { deleted, campaignId, orphanAssetId };
       });
+      if (path === ROUTES.campaigns) {
+        await removeCampaignAssets(db, id, config?.appDataDir);
+      } else if (result.orphanAssetId && result.campaignId) {
+        await removeAssetFile(db, result.campaignId, result.orphanAssetId, config?.appDataDir);
+      }
+      return result.deleted;
     });
   }
 

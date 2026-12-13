@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { openCampaignSync, type CampaignSyncState } from "../sync/index.js";
-import { openLiveStore } from "../sync/live.js";
+import type { CampaignSyncState } from "../sync/types.js";
 import type { TableDataPreparation } from "./data-preparation.js";
 
 const pending = new Map<string, Promise<void>>();
 const changes = new EventTarget();
 
 async function read(campaignId: string): Promise<CampaignSyncState> {
+  const { openCampaignSync } = await import("../sync/index.js");
   const sync = await openCampaignSync(campaignId);
   try {
     return await sync.read();
@@ -33,6 +33,10 @@ export const campaignPreparation: TableDataPreparation = {
     const existing = pending.get(campaignId);
     if (existing) return existing;
     const job = (async () => {
+      const [{ openCampaignSync }, { openLiveStore }] = await Promise.all([
+        import("../sync/index.js"),
+        import("../sync/live.js"),
+      ]);
       const sync = await openCampaignSync(campaignId);
       try {
         await sync.sync();

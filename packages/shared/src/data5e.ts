@@ -24,7 +24,7 @@ export const BookRecord = z.object({
   /** True when the record is part of the SRD 5.1 (CC-BY-4.0) — the only content allowed in tests and fixtures. */
   srd: z.boolean(),
   /** Search/filter facets. Creature: cr, type, size, environment[]; item: rarity, valueCp, weightLb, itemType; spell: level, school. */
-  facets: z.record(z.unknown()),
+  facets: z.record(z.string(), z.unknown()),
   raw: z.unknown(),
 });
 export type BookRecord = z.infer<typeof BookRecord>;

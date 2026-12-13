@@ -1,3 +1,5 @@
+export * from "./routes.js";
+export * from "./uuid.js";
 export * from "./sync.js";
 export * from "./zones.js";
 export * from "./entities.js";

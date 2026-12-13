@@ -16,13 +16,52 @@ export function invalid(message: string): never {
   throw new WorldError(400, "validation_error", message);
 }
 
+/** Checks that a reference field on an entity points at an active entity of an allowed type in the same campaign. */
+export function checkReference(
+  entity: Entity,
+  field: string,
+  id: string | null,
+  previous: string | null | undefined,
+  types: string[],
+  getEntity: (id: string) => Entity | undefined,
+): void {
+  if (id === null || id === previous) return;
+  const target = getEntity(id);
+  if (!target || target.deletedAt !== null || target.campaignId !== entity.campaignId || target.id === entity.id ||
+      !types.includes(target.type)) {
+    invalid(`${field} must reference an active ${types.join(", ")} in the same campaign`);
+  }
+}
+
+/** Validates cross-entity references (NPC home/faction, shop owner, item holder). */
+export function validateEntityReferences(
+  entity: Entity,
+  current: Entity | undefined,
+  getEntity: (id: string) => Entity | undefined,
+): void {
+  if (entity.type === "npc") {
+    checkReference(entity, "data.homeLocationId", entity.data.homeLocationId,
+      current?.type === "npc" ? current.data.homeLocationId : undefined, ["location"], getEntity);
+    checkReference(entity, "data.factionId", entity.data.factionId,
+      current?.type === "npc" ? current.data.factionId : undefined, ["faction"], getEntity);
+  }
+  if (entity.type === "shop") {
+    checkReference(entity, "data.ownerId", entity.data.ownerId,
+      current?.type === "shop" ? current.data.ownerId : undefined, ["npc"], getEntity);
+  }
+  if (entity.type === "item") {
+    checkReference(entity, "data.holderId", entity.data.holderId,
+      current?.type === "item" ? current.data.holderId : undefined, ["npc", "pc", "location"], getEntity);
+  }
+}
+
 type RecordFields = { id: string; version: number };
 type FilterValue = string | number | null;
 
 export function syncedStore<T extends RecordFields>(
   db: Db,
   table: string,
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T>,
   fields: string[],
   jsonFields: string[] = [],
 ) {

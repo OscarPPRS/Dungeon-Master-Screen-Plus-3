@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { DocumentData, LocationData, NpcData, ROUTES, type Campaign, type Entity } from "@dmsp/shared";
+import { DocumentData, LocationData, NpcData, ROUTES, newUuid, type Campaign, type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
 import { Badge, Button, Card, Chip, EmptyState, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
 import { RequestStatus, fieldLabel, typeLabel } from "../world/controls.js";
@@ -104,7 +104,7 @@ function PromptComposer({ campaignId, initialEntity, table }: { campaignId: stri
       return;
     }
     const selected = entries.find(entry => entry.id === initialEntity);
-    const next: Draft = { id: crypto.randomUUID(), template: promptTemplate, answer: parsed.answer,
+    const next: Draft = { id: newUuid(), template: promptTemplate, answer: parsed.answer,
       parentId: selected?.type === "location" ? selected.id : selected?.parentId ?? null, edited: false };
     store([next, ...drafts]);
     setDraftId(next.id);

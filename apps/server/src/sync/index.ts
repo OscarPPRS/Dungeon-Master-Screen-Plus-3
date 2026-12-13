@@ -14,7 +14,7 @@ type Table = (typeof tables)[number];
 const querySchema = z.object({
   campaignId: SyncFields.shape.id,
   since: z.string().regex(/^[1-9]\d*\.[1-9]\d*\.[a-f0-9]{64}$/).optional(),
-  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(500)).default("200"),
+  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(500)).default(200),
 });
 
 type LogRow = { seq: number; table_name: string; record_id: string; version: number; changed_at: string };

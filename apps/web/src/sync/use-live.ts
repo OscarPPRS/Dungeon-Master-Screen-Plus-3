@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { journalLiveEdit, openLiveStore } from "./live.js";
+import { journalLiveEdit, openLiveStore, type LiveDraftState, type LiveIssue } from "./live.js";
 import type { LiveRecord, LiveTable } from "./types.js";
 
 export function useLiveRecords<T extends LiveRecord>(campaignId: string, table: LiveTable, online?: readonly T[]) {
   const [records, setRecords] = useState<Record<string, T>>({});
   const [pending, setPending] = useState(0);
+  const [issues, setIssues] = useState<Record<string, LiveIssue>>({});
+  const [drafts, setDrafts] = useState<Record<string, LiveDraftState>>({});
   const [status, setStatus] = useState<"idle" | "saving" | "offline" | "error">("idle");
   const current = useRef(records);
   const lastEdit = useRef(0);
@@ -19,6 +21,13 @@ export function useLiveRecords<T extends LiveRecord>(campaignId: string, table: 
 
   useEffect(() => {
     let mounted = true;
+    optimistic.current = {};
+    current.current = {};
+    setRecords({});
+    setPending(0);
+    setIssues({});
+    setDrafts({});
+    setStatus("idle");
     const store = openLiveStore(campaignId);
     const connection: NonNullable<typeof active.current> = {
       store,
@@ -30,11 +39,19 @@ export function useLiveRecords<T extends LiveRecord>(campaignId: string, table: 
         for (const item of Object.values(snapshot.records)) {
           if (item.table === table && item.record.deletedAt === null) rows[item.record.id] = item.record as unknown as T;
         }
-        const drafts = Object.values(snapshot.live ?? {}).filter(item => item.table === table);
-        for (const item of drafts) rows[item.record.id] = item.record as T;
+        const liveDrafts = (Object.values(snapshot.live ?? {}) as LiveDraftState[]).filter(item => item.table === table);
+        const nextIssues: Record<string, LiveIssue> = {};
+        const nextDrafts: Record<string, LiveDraftState> = {};
+        for (const item of liveDrafts) {
+          rows[item.record.id] = item.record as T;
+          nextDrafts[item.record.id] = item;
+          if (item.issue) nextIssues[item.record.id] = item.issue;
+        }
         current.current = { ...rows, ...optimistic.current };
         setRecords(current.current);
-        setPending(drafts.length);
+        setPending(liveDrafts.filter(item => !item.issue).length);
+        setIssues(nextIssues);
+        setDrafts(nextDrafts);
       },
       flush() {
         if (connection.syncing || !mounted) return;
@@ -42,7 +59,8 @@ export function useLiveRecords<T extends LiveRecord>(campaignId: string, table: 
           try {
             await connection.writes;
             const db = await store;
-            if (Object.keys((await db.read()).live ?? {}).length) {
+            const liveEntries = Object.values((await db.read()).live ?? {}) as LiveDraftState[];
+            if (liveEntries.some(item => !item.issue)) {
               if (mounted) setStatus("saving");
               await db.flush();
               if (mounted) setStatus("idle");
@@ -73,8 +91,13 @@ export function useLiveRecords<T extends LiveRecord>(campaignId: string, table: 
     const connection = active.current;
     if (!connection || !online) return;
     let mounted = true;
-    void connection.store.then(db => db.remember(table, online)).then(connection.refresh).catch(() => {
-      if (mounted) setStatus("error");
+    const job = connection.writes.then(async () => {
+      const db = await connection.store;
+      await db.remember(table, online);
+      if (mounted) await connection.refresh();
+    });
+    connection.writes = job.catch(() => {
+      if (mounted && active.current === connection) setStatus("error");
     });
     return () => { mounted = false; };
   }, [online, table]);
@@ -100,7 +123,20 @@ export function useLiveRecords<T extends LiveRecord>(campaignId: string, table: 
     return write;
   }
 
-  return { records, current, pending, status, update };
+  function discard(id: string) {
+    const connection = active.current;
+    if (!connection) return Promise.reject(new Error("Live store unavailable."));
+    delete optimistic.current[id];
+    const job = connection.writes.then(async () => {
+      const db = await connection.store;
+      await db.discard(table, id);
+      await connection.refresh();
+    });
+    connection.writes = job.catch(() => { if (active.current === connection) setStatus("error"); });
+    return job;
+  }
+
+  return { records, current, pending, status, issues, drafts, update, discard };
 }
 
 /**

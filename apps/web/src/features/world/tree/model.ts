@@ -169,15 +169,174 @@ export function withPlacementFields(entity: Entity, fields: PlacementFields): En
 /**
  * The fields after moving `entity` under `target`. NPCs change their home and items their holder; the current
  * location (parentId) follows only when it pointed at the same place as before, so a travelling NPC keeps it.
+ * Moving to UNPLACED clears both the primary placement field and `parentId` so `placementOf` does not fall back.
  */
 export function movedFields(tree: CampaignTree, entity: Entity, target: string): PlacementFields {
   const destination = target === WORLD || target === UNPLACED ? null : target;
   const field = placementField(entity.type);
   if (field === "parentId") return { parentId: destination };
+  if (destination === null) {
+    return field === "homeLocationId" ? { parentId: null, homeLocationId: null } : { parentId: null, holderId: null };
+  }
   const previous = tree.parents.get(entity.id);
-  const destinationIsPlace = destination !== null && tree.nodes.get(destination)?.entity?.type === "location";
+  const destinationIsPlace = tree.nodes.get(destination)?.entity?.type === "location";
   const parentId = entity.parentId !== null && entity.parentId === previous ? (destinationIsPlace ? destination : null) : entity.parentId;
   return field === "homeLocationId" ? { parentId, homeLocationId: destination } : { parentId, holderId: destination };
+}
+
+/**
+ * Drops optimistic and confirmed entries once `server` has caught up to (or surpassed) the last confirmed
+ * version and no save is in flight for that entity, or when the entity is no longer in `server` while idle.
+ */
+export function reconcileOverrides(
+  server: readonly Entity[],
+  overrides: ReadonlyMap<string, Entity>,
+  confirmed: ReadonlyMap<string, Entity>,
+  isPending: (id: string) => boolean,
+): { overrides: Map<string, Entity>; confirmed: Map<string, Entity>; overridesChanged: boolean } {
+  const byId = new Map(server.map(entity => [entity.id, entity]));
+  const nextOverrides = new Map(overrides);
+  const nextConfirmed = new Map(confirmed);
+  let overridesChanged = false;
+  for (const id of new Set([...overrides.keys(), ...confirmed.keys()])) {
+    if (isPending(id)) continue;
+    const fresh = byId.get(id);
+    const confirmedVersion = confirmed.get(id)?.version ?? overrides.get(id)?.version;
+    if (!fresh || (confirmedVersion !== undefined && fresh.version >= confirmedVersion)) {
+      if (nextOverrides.delete(id)) overridesChanged = true;
+      nextConfirmed.delete(id);
+    }
+  }
+  return { overrides: nextOverrides, confirmed: nextConfirmed, overridesChanged };
+}
+
+export interface MoveQueueOptions {
+  save: (entity: Entity) => Promise<Entity>;
+  onOverridesChange: (overrides: ReadonlyMap<string, Entity>) => void;
+  onError: (error: unknown) => void;
+  isOffline?: () => boolean;
+}
+
+export interface MoveQueue {
+  /** Optimistically applies `fields` and queues a serialized server save. Returns `false` when offline. */
+  enqueue: (entity: Entity, fields: PlacementFields) => boolean;
+  /** Reconciles stale optimistic/confirmed entries against fresh server data. */
+  reconcile: (server: readonly Entity[]) => void;
+  /** Clears all queued/optimistic state (e.g. on campaign switch or unmount). */
+  reset: (silent?: boolean) => void;
+  /** Number of in-flight or queued saves for `id`. */
+  pending: (id: string) => number;
+  /** Resolves once queued saves for `id` (or all entities) have settled, without rejecting. */
+  whenIdle: (id?: string) => Promise<void>;
+  /** Latest server-confirmed snapshot tracked for `id`, if any. */
+  confirmedOf: (id: string) => Entity | undefined;
+}
+
+/**
+ * Per-entity serialized save queue with optimistic overrides, safe rollback and server reconciliation.
+ * Never leaves an unhandled Promise rejection on the queue chain.
+ */
+export function createMoveQueue(options: MoveQueueOptions): MoveQueue {
+  let overrides = new Map<string, Entity>();
+  let confirmed = new Map<string, Entity>();
+  const queues = new Map<string, { chain: Promise<void>; pending: number }>();
+  const serverById = new Map<string, Entity>();
+  let generation = 0;
+
+  const emit = () => options.onOverridesChange(new Map(overrides));
+
+  function settle(id: string, latest: Entity) {
+    const fresh = serverById.get(id);
+    if (fresh && fresh.version >= latest.version) {
+      overrides.delete(id);
+      confirmed.delete(id);
+    } else {
+      overrides.set(id, latest);
+    }
+    emit();
+  }
+
+  function enqueue(entity: Entity, fields: PlacementFields): boolean {
+    if (options.isOffline?.()) return false;
+    const id = entity.id;
+    const gen = generation;
+    if (!confirmed.has(id)) confirmed.set(id, entity);
+    overrides.set(id, withPlacementFields(entity, fields));
+    emit();
+
+    const queue = queues.get(id) ?? { chain: Promise.resolve(), pending: 0 };
+    queue.pending += 1;
+    queues.set(id, queue);
+
+    const run = queue.chain.then(async () => {
+      if (gen !== generation) return;
+      try {
+        const base = confirmed.get(id) ?? entity;
+        const saved = await options.save(withPlacementFields(base, fields));
+        if (gen !== generation) return;
+        confirmed.set(id, saved);
+        queue.pending -= 1;
+        if (queue.pending === 0) {
+          queues.delete(id);
+          settle(id, saved);
+        }
+      } catch (error) {
+        if (gen !== generation) return;
+        queue.pending -= 1;
+        if (queue.pending === 0) {
+          queues.delete(id);
+          const fallback = confirmed.get(id);
+          if (fallback) settle(id, fallback);
+          else if (overrides.delete(id)) emit();
+        }
+        options.onError(error);
+      }
+    }).catch(() => undefined);
+    queue.chain = run;
+    return true;
+  }
+
+  function reconcile(server: readonly Entity[]) {
+    serverById.clear();
+    for (const entity of server) serverById.set(entity.id, entity);
+    const next = reconcileOverrides(server, overrides, confirmed, id => (queues.get(id)?.pending ?? 0) > 0);
+    confirmed = next.confirmed;
+    if (next.overridesChanged) {
+      overrides = next.overrides;
+      emit();
+    }
+  }
+
+  function reset(silent = false) {
+    generation += 1;
+    const hadOverrides = overrides.size > 0;
+    overrides.clear();
+    confirmed.clear();
+    queues.clear();
+    serverById.clear();
+    if (!silent && hadOverrides) emit();
+  }
+
+  function pending(id: string) {
+    return queues.get(id)?.pending ?? 0;
+  }
+
+  async function whenIdle(id?: string) {
+    if (id !== undefined) {
+      await queues.get(id)?.chain;
+      return;
+    }
+    await Promise.all([...queues.values()].map(queue => queue.chain));
+  }
+
+  return {
+    enqueue,
+    reconcile,
+    reset,
+    pending,
+    whenIdle,
+    confirmedOf: id => confirmed.get(id),
+  };
 }
 
 /** Lower case without diacritics, so "posada" finds "Posadá" and "POSADA". */

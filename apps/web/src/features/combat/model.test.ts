@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { addCombatant, addCombatants, combatantTemplate, creatureCombatants, creatureTemplate, numberedNames, pcCombatant,
   rollDice, rollMissingPcInitiative, isDefeated, hpState, referenceResources, rollRecharge, enterCombat, holdBack, setInitiative,
-  rollMonsterInitiative, initiativeOrder, enemyXp, rosterSummary, startPrepared, type Resource, addCondition, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, referenceStats, removeCombatant, rollInitiative, setHp, type Combatant, type Encounter } from "./model.js";
+  reorderCombatants, rollMonsterInitiative, initiativeOrder, enemyXp, rosterSummary, startPrepared, type Resource, addCondition, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, referenceStats, removeCombatant, rollInitiative, setHp, type Combatant, type Encounter } from "./model.js";
 
 function row(id: string, initiative: number): Combatant {
   return { id, name: id, initiative, hp: 3, maxHp: 5, conditions: [] };
@@ -391,4 +391,75 @@ it("starts a prepared combat in one tap: rolls monsters, waits for missing PC in
 it("summarises a roster by creature name without PCs or lair", () => {
   expect(rosterSummary([row("Goblin 1", 0), row("Goblin 2", 0), row("Bugbear", 0), { ...row("Hero", 0), kind: "pc" },
     { ...row("Lair", 20), kind: "lair" }])).toBe("Goblin ×2 · Bugbear");
+});
+
+it("preserves waiting reinforcements when reordering active combatants", () => {
+  const wolf1: Combatant = { ...row("wolf1", 0), waiting: true };
+  const wolf2: Combatant = { ...row("wolf2", 0), waiting: true, group: "pack" };
+  const initial = encounter([row("a", 15), row("b", 15), row("c", 10), wolf1, wolf2]);
+
+  // Same-score tie-break reorder preserves reinforcements untouched.
+  const tied = reorderCombatants(initial, "b", "a");
+  expect(initiativeOrder(tied.combatants).map(entry => entry.id)).toEqual(["b", "a", "c"]);
+  expect(tied.combatants.filter(entry => entry.waiting)).toEqual([wolf1, wolf2]);
+
+  // Cross-score reorder (upward) updates initiative and keeps reinforcements untouched.
+  const movedUp = reorderCombatants(tied, "c", "b");
+  expect(initiativeOrder(movedUp.combatants).map(entry => [entry.id, entry.initiative])).toEqual([
+    ["c", 15], ["b", 15], ["a", 15],
+  ]);
+  expect(movedUp.combatants.filter(entry => entry.waiting)).toEqual([wolf1, wolf2]);
+
+  // Cross-score reorder (downward) updates initiative and keeps reinforcements untouched.
+  const downBase = encounter([row("high", 20), row("mid", 14), row("low", 8), wolf1]);
+  const movedDown = reorderCombatants(downBase, "high", "mid");
+  expect(initiativeOrder(movedDown.combatants).map(entry => [entry.id, entry.initiative])).toEqual([
+    ["mid", 14], ["high", 14], ["low", 8],
+  ]);
+  expect(movedDown.combatants.filter(entry => entry.waiting)).toEqual([wolf1]);
+});
+
+it("moves grouped combatants together when changing initiative score and enforces reorder guards", () => {
+  const wolf1: Combatant = { ...row("w1", 10), group: "g1" };
+  const wolf2: Combatant = { ...row("w2", 10), group: "g1" };
+  const wolfDown: Combatant = { ...row("w3", 10), group: "g1", hp: 0, defeated: true };
+  const wolfWaiting: Combatant = { ...row("w4", 0), group: "g1", waiting: true };
+  const lair: Combatant = { ...row("lair", 20), kind: "lair", hp: 0, maxHp: 0 };
+  const state = encounter([lair, row("orc", 18), row("pc", 15), wolf1, wolf2, wolfDown, wolfWaiting]);
+
+  // Dragging one member of a group upward onto a different score moves the whole active group together.
+  const movedUp = reorderCombatants(state, "w2", "pc");
+  expect(initiativeOrder(movedUp.combatants).map(entry => [entry.id, entry.initiative])).toEqual([
+    ["lair", 20], ["orc", 18], ["w1", 15], ["w2", 15], ["pc", 15], ["w3", 15],
+  ]);
+  expect(movedUp.combatants.find(entry => entry.id === "w4")).toEqual(wolfWaiting);
+
+  // Dragging one member of a group downward onto a different score moves the group after the target.
+  const movedDown = reorderCombatants(movedUp, "w1", "pc");
+  // Same score (15): swaps individual tie order without collapsing the group or dropping waiting rows.
+  expect(initiativeOrder(movedDown.combatants).map(entry => [entry.id, entry.initiative])).toEqual([
+    ["lair", 20], ["orc", 18], ["w2", 15], ["pc", 15], ["w1", 15], ["w3", 15],
+  ]);
+  expect(movedDown.combatants.find(entry => entry.id === "w4")).toEqual(wolfWaiting);
+
+  const packHigh = encounter([
+    { ...row("w1", 16), group: "g1" },
+    { ...row("w2", 16), group: "g1" },
+    row("pc", 12),
+    row("goblin", 8),
+    wolfWaiting,
+  ]);
+  const dropped = reorderCombatants(packHigh, "w1", "goblin");
+  expect(initiativeOrder(dropped.combatants).map(entry => [entry.id, entry.initiative])).toEqual([
+    ["pc", 12], ["goblin", 8], ["w1", 8], ["w2", 8],
+  ]);
+  expect(dropped.combatants.find(entry => entry.id === "w4")).toEqual(wolfWaiting);
+
+  // Guards: lair, defeated mismatch, waiting, missing, or identical IDs are no-ops.
+  expect(reorderCombatants(state, "lair", "orc")).toBe(state);
+  expect(reorderCombatants(state, "orc", "lair")).toBe(state);
+  expect(reorderCombatants(state, "orc", "w3")).toBe(state);
+  expect(reorderCombatants(state, "w4", "orc")).toBe(state);
+  expect(reorderCombatants(state, "orc", "orc")).toBe(state);
+  expect(reorderCombatants(state, "missing", "orc")).toBe(state);
 });

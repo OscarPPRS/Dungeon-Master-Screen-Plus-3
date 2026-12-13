@@ -94,7 +94,7 @@ export const ItemData = z.object({
 export const MonsterData = z.object({
   baseRef: BookRef.nullable().default(null), // copied-and-modified book creature
   /** Stat block in 5e.tools monster JSON shape so the renderer (D2) can draw it. */
-  statblock: z.record(z.unknown()).default({}),
+  statblock: z.record(z.string(), z.unknown()).default({}),
   spells: Spells,
 });
 

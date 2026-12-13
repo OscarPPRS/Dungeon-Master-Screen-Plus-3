@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { API_BASE, HealthResponse, ROUTES } from "@dmsp/shared";
+import { API_BASE, ROUTES } from "@dmsp/shared";
+
+function isHealthResponse(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return record.ok === true && typeof record.version === "string" && typeof record.bookDataLoaded === "boolean";
+}
 
 type ShellState = "development" | "insecure" | "unsupported" | "checking" | "missing" | "ready" | "error";
 type Connection = "checking" | "offline" | "unreachable" | "online";
@@ -147,7 +153,7 @@ export function useServerConnection() {
           cache: "no-store",
           signal: AbortSignal.any([current.signal, AbortSignal.timeout(4_000)]),
         });
-        if (!response.ok || !HealthResponse.safeParse(await response.json()).success) throw new Error();
+        if (!response.ok || !isHealthResponse(await response.json())) throw new Error();
         if (!current.signal.aborted) setConnection("online");
       } catch {
         if (!current.signal.aborted) setConnection(navigator.onLine ? "unreachable" : "offline");

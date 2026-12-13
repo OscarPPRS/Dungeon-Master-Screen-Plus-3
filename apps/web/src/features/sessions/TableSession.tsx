@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent }
 import { Link } from "react-router-dom";
 import { type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
-import { Badge, Button, Card, Chip, useToast } from "../../core/ui/index.js";
+import { Badge, Button, Card, Chip, useConfirm, useToast } from "../../core/ui/index.js";
 import { newSessionId } from "../../sync/index.js";
 import { useLiveRecords, useSettledPending } from "../../sync/use-live.js";
 import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
@@ -23,6 +23,37 @@ const MarkdownPreview = lazy(() => import("../world/MarkdownPreview.js"));
 
 export function formatLogTime(at: string) {
   return new Intl.DateTimeFormat(getLanguage(), { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(at));
+}
+
+function formatUnsavedDraft(draft: Session, base?: Session): string {
+  const lines: string[] = [];
+  const baseLogIds = new Set((base?.log ?? []).map(entry => entry.id));
+  const baseLootIds = new Set((base?.loot ?? []).map(entry => entry.id));
+  const baseNpcIds = new Set((base?.improvised ?? []).map(entry => entry.id));
+
+  const newLogs = (draft.log ?? []).filter(entry => !baseLogIds.has(entry.id));
+  const newLoot = (draft.loot ?? []).filter(entry => !baseLootIds.has(entry.id));
+  const newNpcs = (draft.improvised ?? []).filter(entry => !baseNpcIds.has(entry.id));
+
+  if (newLogs.length) {
+    lines.push(`## ${t("session.log")}`);
+    for (const entry of newLogs) lines.push(`- [${formatLogTime(entry.at)}] ${entry.text}`);
+  }
+  if (newLoot.length) {
+    lines.push(`## ${t("loot.title")}`);
+    for (const entry of newLoot) {
+      const qty = entry.quantity > 1 ? ` ×${entry.quantity}` : "";
+      const who = entry.recipient ? ` (${entry.recipient})` : "";
+      lines.push(`- ${entry.item}${qty}${who}`);
+    }
+  }
+  if (newNpcs.length) {
+    lines.push(`## ${t("npc.improvised")}`);
+    for (const npc of newNpcs) {
+      lines.push(`- ${npc.name}${npc.line ? `: ${npc.line}` : ""}`);
+    }
+  }
+  return lines.join("\n");
 }
 
 export function TableSession({ session, reload }: { session: Session; reload: () => void }) {
@@ -49,7 +80,17 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
   const matches = range ? (names?.data ?? cachedEntities)
     .filter(entity => entity.name.toLocaleLowerCase().includes(range.query.toLocaleLowerCase())).slice(0, 6) : [];
   const toast = useToast();
+  const [confirmDialog, confirm] = useConfirm();
   const [panel, setPanel] = useState<"npc" | "loot">();
+  const draftPreview = useRef<HTMLTextAreaElement>(null);
+  const issue = live.issues[session.id];
+  const stuckDraft = live.drafts[session.id];
+  const unsavedText = useMemo(() => {
+    if (!issue) return "";
+    const draftRecord = (stuckDraft?.record as Session | undefined) ?? current;
+    const baseRecord = stuckDraft?.base as Session | undefined;
+    return formatUnsavedDraft(draftRecord, baseRecord);
+  }, [issue, stuckDraft, current]);
 
   const notified = useRef(false);
   useEffect(() => {
@@ -83,7 +124,7 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
   }
 
   /** Table rolls from notes can be copied into the journal (offline-safe, through the live session record). */
-  const appendLog = current.status === "played" ? undefined : (text: string) => {
+  const appendLog = current.status === "played" || issue ? undefined : (text: string) => {
     void update(latest => ({
       ...latest, log: [...(latest.log ?? []), { id: newSessionId(), at: new Date().toISOString(), text }],
     })).catch(() => {});
@@ -121,15 +162,54 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
     void update(latest => ({ ...latest, loot: (latest.loot ?? []).filter(entry => entry.id !== id) })).catch(() => {});
   }
 
-  const open = current.status !== "played";
+  async function copyUnsavedDraft() {
+    if (!unsavedText) return;
+    try {
+      await navigator.clipboard.writeText(unsavedText);
+      toast.success(t("sync.draftCopied"));
+    } catch {
+      draftPreview.current?.focus();
+      draftPreview.current?.select();
+      toast.info(t("sync.copyFailed"));
+    }
+  }
+
+  async function discardStuckDraft() {
+    if (!await confirm({
+      title: t("sync.discardDraftConfirm"),
+      message: t("sync.discardDraftHint"),
+      tone: "danger",
+      confirmLabel: t("sync.discardDraft"),
+    })) return;
+    await live.discard(session.id);
+    toast.success(t("sync.draftDiscarded"));
+    reload();
+  }
+
+  const open = current.status !== "played" && !issue;
   return <article className="world-stack session-live" onClickCapture={showEntity}>
+    {confirmDialog}
     <header className="world-heading">
       <h1>{current.name}</h1>
       <Badge>{t(`sessions.${current.status}`)}</Badge>
       {pending > 0 && <Badge tone="warning" icon="warning">
         {t(pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(pending))}</Badge>}
-      {live.status === "error" && <Badge tone="danger" icon="error">{t("sync.localError")}</Badge>}
+      {issue && <Badge tone="danger" icon="warning">
+        {t(issue.kind === "session_closed" ? "sync.sessionClosedBadge" : "sync.recordDeletedBadge")}</Badge>}
+      {!issue && live.status === "error" && <Badge tone="danger" icon="error">{t("sync.localError")}</Badge>}
     </header>
+    {issue && <Card title={t(issue.kind === "session_closed" ? "sync.sessionClosedTitle" : "sync.recordDeletedTitle")} icon="warning">
+      <div className="world-stack" role="alert">
+        <p>{t(issue.kind === "session_closed" ? "sync.sessionClosedHint" : "sync.recordDeletedHint")}</p>
+        {unsavedText && <label className="world-field">{t("sync.unsavedNotes")}
+          <textarea ref={draftPreview} readOnly rows={Math.min(10, Math.max(3, unsavedText.split("\n").length))} value={unsavedText} />
+        </label>}
+        <div className="world-row">
+          {unsavedText && <Button icon="scroll" onClick={() => void copyUnsavedDraft()}>{t("sync.copyDraft")}</Button>}
+          <Button variant="danger" icon="delete" onClick={() => void discardStuckDraft()}>{t("sync.discardDraft")}</Button>
+        </div>
+      </div>
+    </Card>}
     {open && <div className="world-row session-quick">
       <Button icon="user" aria-expanded={panel === "npc"} onClick={() => setPanel(panel === "npc" ? undefined : "npc")}>{t("npc.improvised")}</Button>
       <Button icon="gem" aria-expanded={panel === "loot"} onClick={() => setPanel(panel === "loot" ? undefined : "loot")}>{t("loot.record")}</Button>
@@ -152,14 +232,14 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
         <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
           {populated.map(key => <section key={key} className="session-live-step" aria-labelledby={"session-step-" + key}>
             <h3 id={"session-step-" + key}>{t(`sessions.${key}`)}</h3>
-            {key === "discoveries" ? <SessionDiscoveries session={current} table onReveal={toggleReveal} />
+            {key === "discoveries" ? <SessionDiscoveries session={current} table onReveal={open ? toggleReveal : undefined} />
               : <MarkdownPreview campaignId={campaignId} body={current.prep[key]} table onAppend={appendLog} />}
           </section>)}
         </Suspense>
       </Card>
       <Card>
         <h3>{t("session.log")}</h3>
-        {current.status !== "played" && <form className="world-stack" onSubmit={event => {
+        {open && <form className="world-stack" onSubmit={event => {
           event.preventDefault();
           if (!note.trim()) return;
           const text = note.trim();

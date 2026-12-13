@@ -11,7 +11,7 @@ import type { AppDeps } from "../../core/app.js";
 import { referenceSearch } from "../reference/search.js";
 import { tableRepository } from "../tables/routes.js";
 import { ancestry } from "../world/zones.js";
-import { invalid, notFound, worldRepository, WorldError } from "../world/repository.js";
+import { invalid, notFound, validateEntityReferences, worldRepository, WorldError } from "../world/repository.js";
 
 const path = API_BASE + ROUTES.generate + "/world";
 const Id = SyncFields.shape.id;
@@ -73,6 +73,7 @@ const worldGeneratorRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, conf
       const { profile } = zoneContext(campaignId, draft.parentId);
       const entity = Entity.parse({ ...newSyncFields(), ...draft, id, campaignId });
       ancestry(entity, world.entities.get, true);
+      validateEntityReferences(entity, undefined, world.entities.get);
 
       if (entity.type === "npc" && cultureName && entity.name === cultureName.name) {
         const culture = world.cultures.get(cultureName.cultureId);

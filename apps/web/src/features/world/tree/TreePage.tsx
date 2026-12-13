@@ -15,8 +15,8 @@ import { EntitySheet } from "../EntitySheet.js";
 import { entitiesPath, errorText, save } from "../requests.js";
 import { useTreeDrag, type DropHover } from "./drag.js";
 import {
-  UNPLACED, WORLD, ancestorsOf, buildTree, canDrop, filterTree, fold, matchRange, movedFields, placementFields,
-  treeTypeOrder, visibleRows, withPlacementFields, type CampaignTree, type PlacementFields, type TreeNode,
+  UNPLACED, WORLD, ancestorsOf, buildTree, canDrop, createMoveQueue, filterTree, fold, matchRange, movedFields,
+  placementFields, treeTypeOrder, visibleRows, type CampaignTree, type MoveQueue, type PlacementFields, type TreeNode,
 } from "./model.js";
 import "../world.css";
 import "./tree.css";
@@ -50,11 +50,38 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
   const path = entitiesPath(campaignId);
   const result = useEntities(campaignId, path);
   const toast = useToast();
-  // Optimistic copies over the downloaded list; `confirmed` holds the server's latest version of each entry.
+  // Optimistic copies over the downloaded list, reconciled against server updates via `moveQueue`.
   const [overrides, setOverrides] = useState<ReadonlyMap<string, Entity>>(new Map());
-  const confirmed = useRef(new Map<string, Entity>());
-  const queues = useRef(new Map<string, { chain: Promise<unknown>; pending: number }>());
+  const offline = Boolean(result.offline);
+  const canMove = !offline;
+  const offlineRef = useRef(offline);
+  offlineRef.current = offline;
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const pathRef = useRef(path);
+  pathRef.current = path;
+  const moveQueueRef = useRef<MoveQueue | null>(null);
+  if (!moveQueueRef.current) {
+    moveQueueRef.current = createMoveQueue({
+      save: entity => save<Entity>(pathRef.current + "/" + encodeURIComponent(entity.id), entity, true),
+      onOverridesChange: setOverrides,
+      onError: error => toastRef.current.error(errorText(error)),
+      isOffline: () => offlineRef.current,
+    });
+  }
+  const moveQueue = moveQueueRef.current;
+
+  useEffect(() => {
+    moveQueue.reset();
+    return () => { moveQueue.reset(true); };
+  }, [moveQueue, campaignId]);
+  useEffect(() => {
+    if (result.data) moveQueue.reconcile(result.data);
+  }, [moveQueue, result.data]);
+
   const entities = useMemo(() => (result.data ?? []).map(entity => overrides.get(entity.id) ?? entity), [result.data, overrides]);
+  const entitiesRef = useRef(entities);
+  entitiesRef.current = entities;
   const tree = useMemo(() => buildTree(entities), [entities]);
 
   const expandedKey = "dmsp.tree.expanded." + campaignId;
@@ -69,6 +96,9 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
   const [focusId, setFocusId] = useState<string>(WORLD);
   const [open, setOpen] = useState<string>();
   const [moving, setMoving] = useState<string>();
+  useEffect(() => {
+    if (!canMove) setMoving(undefined);
+  }, [canMove]);
   const container = useRef<HTMLDivElement | null>(null);
 
   const setExpanded = (next: Set<string>) => {
@@ -113,37 +143,20 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
   }, [focusRow]);
 
   function apply(entity: Entity, fields: PlacementFields, announce?: { place: string; undo: PlacementFields }) {
-    const id = entity.id;
-    if (!confirmed.current.has(id)) confirmed.current.set(id, entity);
-    setOverrides(previous => new Map(previous).set(id, withPlacementFields(entity, fields)));
-    const queue = queues.current.get(id) ?? { chain: Promise.resolve(), pending: 0 };
-    queue.pending += 1;
-    queue.chain = queue.chain.catch(() => undefined).then(async () => {
-      try {
-        const saved = await save<Entity>(path + "/" + encodeURIComponent(id), withPlacementFields(confirmed.current.get(id)!, fields), true);
-        confirmed.current.set(id, saved);
-        if (--queue.pending === 0) setOverrides(previous => new Map(previous).set(id, saved));
-      } catch (error) {
-        queue.pending -= 1;
-        setOverrides(previous => new Map(previous).set(id, confirmed.current.get(id)!));
-        toast.error(errorText(error));
-        throw error;
-      }
-    });
-    queues.current.set(id, queue);
+    if (!moveQueue.enqueue(entity, fields)) return;
     if (announce) {
       toast.success(t("world.moved").replace("{entry}", entity.name).replace("{place}", announce.place), {
         action: { label: t("world.undoMove"), onClick: () => {
-          const current = overridesRef.current.get(id) ?? entity;
+          if (offlineRef.current) return;
+          const current = entitiesRef.current.find(candidate => candidate.id === entity.id) ?? entity;
           apply(current, announce.undo);
         } },
       });
     }
   }
-  const overridesRef = useRef(overrides);
-  overridesRef.current = overrides;
 
   function move(entity: Entity, target: string) {
+    if (!canMove) return;
     const check = canDrop(tree, entity, target);
     if (!check.ok) {
       if (check.reason === "self") toast.error(t("world.moveIntoSelf"));
@@ -159,6 +172,7 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
   }
 
   function resolve(dragged: string, row: string): DropHover {
+    if (!canMove) return { target: null, ok: false };
     const entity = tree.nodes.get(dragged)?.entity;
     if (!entity) return { target: null, ok: false };
     const direct = canDrop(tree, entity, row);
@@ -232,7 +246,7 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
       }
       case "Enter": case " ": handled(); activate(row.node); break;
       case "m": case "M":
-        if (row.node.entity) { handled(); setMoving(row.node.id); }
+        if (canMove && row.node.entity) { handled(); setMoving(row.node.id); }
         break;
     }
   }
@@ -310,7 +324,7 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
           aria-expanded={row.branch ? row.expanded : undefined} aria-selected={id === open}
           tabIndex={id === focusRow ? 0 : -1} style={{ "--depth": row.depth } as CSSProperties}
           onFocus={() => setFocusId(id)}
-          onPointerDown={entity ? event => drag.onPointerDown(event, id) : undefined}
+          onPointerDown={canMove && entity ? event => drag.onPointerDown(event, id) : undefined}
           onClick={event => {
             if (drag.consumeClick() || (event.target as HTMLElement).closest("button")) return;
             setFocusId(id);
@@ -327,18 +341,20 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
           <small className="tree-kind">{kind}</small>
           {node.children.length > 0 && <span className="tree-count" title={count}>{node.children.length}</span>}
           {entity && <IconButton icon="move" className="tree-move" tabIndex={-1}
-            label={t("world.moveToTitle").replace("{name}", entity.name)} onClick={() => setMoving(id)} />}
+            disabled={!canMove} title={offline ? t("journal.offline") : undefined}
+            label={t("world.moveToTitle").replace("{name}", entity.name)} onClick={() => { if (canMove) setMoving(id); }} />}
         </div>;
       })}
     </div>
-    <p id="tree-keys" className="tree-keys">{t("tree.keys")}</p>
+    <p id="tree-keys" className="tree-keys">{offline ? t("journal.offline") : t("tree.keys")}</p>
     {open && tree.nodes.get(open)?.entity && <EntitySheet key={open} campaignId={campaignId} id={open} table={table} name="tree"
       cached={tree.nodes.get(open)!.entity} revision={tree.nodes.get(open)!.entity!.version}
       close={() => { setOpen(undefined); container.current?.querySelector<HTMLElement>(`[data-tree-id="${open}"]`)?.focus(); }}
       actions={<div className="world-row">
-        <Button icon="move" onClick={() => setMoving(open)}>{t("world.moveTo")}</Button>
+        <Button icon="move" disabled={!canMove} title={offline ? t("journal.offline") : undefined}
+          onClick={() => { if (canMove) setMoving(open); }}>{t("world.moveTo")}</Button>
       </div>} />}
-    {moving && tree.nodes.get(moving)?.entity && <MoveDialog tree={tree} entity={tree.nodes.get(moving)!.entity!}
+    {canMove && moving && tree.nodes.get(moving)?.entity && <MoveDialog tree={tree} entity={tree.nodes.get(moving)!.entity!}
       onClose={() => setMoving(undefined)} onPick={target => {
         const entity = tree.nodes.get(moving)!.entity!;
         setMoving(undefined);

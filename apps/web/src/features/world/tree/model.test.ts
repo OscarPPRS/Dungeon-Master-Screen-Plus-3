@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Entity, type EntityType } from "@dmsp/shared";
 import {
-  UNPLACED, WORLD, buildTree, canDrop, filterTree, matchRange, movedFields, placementFields, visibleRows,
-  withPlacementFields, type CampaignTree,
+  UNPLACED, WORLD, buildTree, canDrop, createMoveQueue, filterTree, matchRange, movedFields, placementFields,
+  reconcileOverrides, visibleRows, withPlacementFields, type CampaignTree,
 } from "./model.js";
 
 const campaignId = "00000000-0000-4000-8000-000000000000";
@@ -116,6 +116,27 @@ describe("buildTree", () => {
       expect(movedFields(tree, potion, town.id)).toEqual({ parentId: town.id, holderId: town.id });
     });
 
+    it("clears both homeLocationId/holderId and parentId when moving to UNPLACED and undoes both", () => {
+      // Travelling NPC: homeLocationId = town, parentId = inn.
+      const npcFields = movedFields(tree, npc, UNPLACED);
+      expect(npcFields).toEqual({ parentId: null, homeLocationId: null });
+      const unplacedNpc = withPlacementFields(npc, npcFields);
+      const afterNpc = buildTree([region, town, inn, unplacedNpc]);
+      expect(afterNpc.parents.get(npc.id)).toBe(UNPLACED);
+      expect(withPlacementFields(unplacedNpc, placementFields(npc))).toEqual(npc);
+
+      // Item with holderId = npc and distinct parentId = inn.
+      const carriedItem = make("item", "Amuleto", { parentId: inn.id, data: { holderId: npc.id } });
+      const itemTree = buildTree([region, town, inn, npc, carriedItem]);
+      expect(itemTree.parents.get(carriedItem.id)).toBe(npc.id);
+      const itemFields = movedFields(itemTree, carriedItem, UNPLACED);
+      expect(itemFields).toEqual({ parentId: null, holderId: null });
+      const unplacedItem = withPlacementFields(carriedItem, itemFields);
+      const afterItem = buildTree([region, town, inn, npc, unplacedItem]);
+      expect(afterItem.parents.get(carriedItem.id)).toBe(UNPLACED);
+      expect(withPlacementFields(unplacedItem, placementFields(carriedItem))).toEqual(carriedItem);
+    });
+
     it("round-trips through placementFields for undo", () => {
       const moved = withPlacementFields(npc, movedFields(tree, npc, region.id));
       expect(withPlacementFields(moved, placementFields(npc))).toEqual(npc);
@@ -151,5 +172,246 @@ describe("buildTree", () => {
       expect(rows[0]).toMatchObject({ depth: 0, position: 1, size: 2 });
       expect(visibleRows(buildTree([region]), new Set(), { matches: new Set(), reveal: new Set() })).toHaveLength(1);
     });
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("reconcileOverrides", () => {
+  it("drops stale entries once server version catches up or surpasses confirmed version while idle", () => {
+    const placeA = make("location", "Puerto");
+    const placeB = make("location", "Molino");
+    const v1 = make("npc", "Mara", { parentId: placeA.id, data: { homeLocationId: placeA.id } });
+    const v2 = { ...withPlacementFields(v1, { parentId: placeB.id, homeLocationId: placeB.id }), version: 2 };
+    const v3Server = { ...v2, name: "Mara (editada)", version: 3 };
+
+    // Older server copy keeps the confirmed v2 override.
+    const kept = reconcileOverrides([v1], new Map([[v1.id, v2]]), new Map([[v1.id, v2]]), () => false);
+    expect(kept.overridesChanged).toBe(false);
+    expect(kept.overrides.get(v1.id)).toEqual(v2);
+    expect(kept.confirmed.get(v1.id)).toEqual(v2);
+
+    // Server catches up to v2 (or surpasses with v3) while idle -> clears both maps.
+    const equal = reconcileOverrides([v2], new Map([[v1.id, v2]]), new Map([[v1.id, v2]]), () => false);
+    expect(equal.overridesChanged).toBe(true);
+    expect(equal.overrides.has(v1.id)).toBe(false);
+    expect(equal.confirmed.has(v1.id)).toBe(false);
+
+    const newer = reconcileOverrides([v3Server], new Map([[v1.id, v2]]), new Map([[v1.id, v2]]), () => false);
+    expect(newer.overridesChanged).toBe(true);
+    expect(newer.overrides.has(v1.id)).toBe(false);
+    expect(newer.confirmed.has(v1.id)).toBe(false);
+
+    // While a save is still pending, keep optimistic state even if server updated.
+    const inFlight = reconcileOverrides([v3Server], new Map([[v1.id, v2]]), new Map([[v1.id, v2]]), () => true);
+    expect(inFlight.overridesChanged).toBe(false);
+    expect(inFlight.overrides.get(v1.id)).toEqual(v2);
+    expect(inFlight.confirmed.get(v1.id)).toEqual(v2);
+
+    // Removed from server while idle -> cleaned up.
+    const gone = reconcileOverrides([], new Map([[v1.id, v2]]), new Map([[v1.id, v2]]), () => false);
+    expect(gone.overridesChanged).toBe(true);
+    expect(gone.overrides.size).toBe(0);
+    expect(gone.confirmed.size).toBe(0);
+  });
+});
+
+describe("createMoveQueue", () => {
+  it("reconciles stale optimistic state when fresh server data arrives", async () => {
+    const placeA = make("location", "Puerto");
+    const placeB = make("location", "Molino");
+    const placeC = make("location", "Posada");
+    const maraV1 = make("npc", "Mara", { parentId: placeA.id, data: { homeLocationId: placeA.id } });
+    const maraV2 = { ...withPlacementFields(maraV1, { parentId: placeB.id, homeLocationId: placeB.id }), version: 2 };
+    const maraV3 = { ...maraV2, name: "Mara capitana", version: 3 };
+
+    let currentOverrides: ReadonlyMap<string, Entity> = new Map();
+    const savedVersions: number[] = [];
+    const queue = createMoveQueue({
+      save: async entity => {
+        savedVersions.push(entity.version);
+        return { ...entity, version: entity.version + 1 };
+      },
+      onOverridesChange: next => { currentOverrides = next; },
+      onError: vi.fn(),
+    });
+
+    queue.reconcile([placeA, placeB, placeC, maraV1]);
+    expect(queue.enqueue(maraV1, { parentId: placeB.id, homeLocationId: placeB.id })).toBe(true);
+    await queue.whenIdle(maraV1.id);
+    expect(currentOverrides.get(maraV1.id)?.version).toBe(2);
+    expect(queue.confirmedOf(maraV1.id)?.version).toBe(2);
+
+    // Server delivers v3 edited elsewhere: overrides and confirmed are cleared so v3 is not overwritten.
+    queue.reconcile([placeA, placeB, placeC, maraV3]);
+    expect(currentOverrides.has(maraV1.id)).toBe(false);
+    expect(queue.confirmedOf(maraV1.id)).toBeUndefined();
+
+    // Next move starts from fresh v3 instead of stale v2.
+    queue.enqueue(maraV3, { parentId: placeC.id, homeLocationId: placeC.id });
+    await queue.whenIdle(maraV1.id);
+    expect(savedVersions).toEqual([1, 3]);
+    expect(currentOverrides.get(maraV1.id)?.version).toBe(4);
+  });
+
+  it("handles errors without unhandled rejections and only rolls back when no moves remain queued", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const placeA = make("location", "Puerto");
+      const placeB = make("location", "Molino");
+      const placeC = make("location", "Posada");
+      const mara = make("npc", "Mara", { parentId: placeA.id, data: { homeLocationId: placeA.id } });
+
+      const first = deferred<Entity>();
+      const second = deferred<Entity>();
+      const saveCalls: Entity[] = [];
+      let currentOverrides: ReadonlyMap<string, Entity> = new Map();
+      const errors: unknown[] = [];
+
+      const queue = createMoveQueue({
+        save: entity => {
+          saveCalls.push(entity);
+          return saveCalls.length === 1 ? first.promise : second.promise;
+        },
+        onOverridesChange: next => { currentOverrides = next; },
+        onError: err => { errors.push(err); },
+      });
+
+      queue.reconcile([placeA, placeB, placeC, mara]);
+      queue.enqueue(mara, { parentId: placeB.id, homeLocationId: placeB.id });
+      queue.enqueue(mara, { parentId: placeC.id, homeLocationId: placeC.id });
+      expect(queue.pending(mara.id)).toBe(2);
+      expect(currentOverrides.get(mara.id)?.parentId).toBe(placeC.id);
+
+      // First move fails while second move is still queued: must NOT clobber optimistic Move 2.
+      first.reject(new Error("network blip"));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(errors).toHaveLength(1);
+      expect(queue.pending(mara.id)).toBe(1);
+      expect(currentOverrides.get(mara.id)?.parentId).toBe(placeC.id);
+
+      // Second move runs with the last confirmed version (v1) and succeeds.
+      expect(saveCalls).toHaveLength(2);
+      expect(saveCalls[1]!.version).toBe(1);
+      expect(saveCalls[1]!.parentId).toBe(placeC.id);
+      second.resolve({ ...saveCalls[1]!, version: 2 });
+      await queue.whenIdle(mara.id);
+
+      expect(queue.pending(mara.id)).toBe(0);
+      expect(currentOverrides.get(mara.id)?.parentId).toBe(placeC.id);
+      expect(currentOverrides.get(mara.id)?.version).toBe(2);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
+  it("reverts to last confirmed state when the final queued save fails", async () => {
+    const placeA = make("location", "Puerto");
+    const placeB = make("location", "Molino");
+    const placeC = make("location", "Posada");
+    const mara = make("npc", "Mara", { parentId: placeA.id, data: { homeLocationId: placeA.id } });
+
+    let currentOverrides: ReadonlyMap<string, Entity> = new Map();
+    const errors: unknown[] = [];
+    let attempt = 0;
+
+    const queue = createMoveQueue({
+      save: async entity => {
+        attempt += 1;
+        if (attempt === 1) return { ...entity, version: 2 };
+        throw new Error("save failed");
+      },
+      onOverridesChange: next => { currentOverrides = next; },
+      onError: err => { errors.push(err); },
+    });
+
+    queue.reconcile([placeA, placeB, placeC, mara]);
+    // Move 1 succeeds -> confirmed is v2 at placeB while server list still has v1 at placeA.
+    queue.enqueue(mara, { parentId: placeB.id, homeLocationId: placeB.id });
+    await queue.whenIdle(mara.id);
+    expect(currentOverrides.get(mara.id)?.parentId).toBe(placeB.id);
+
+    // Move 2 fails -> rolls back to confirmed v2 at placeB (not stale v1 at placeA).
+    queue.enqueue(currentOverrides.get(mara.id)!, { parentId: placeC.id, homeLocationId: placeC.id });
+    await queue.whenIdle(mara.id);
+    expect(errors).toHaveLength(1);
+    expect(currentOverrides.get(mara.id)?.parentId).toBe(placeB.id);
+    expect(currentOverrides.get(mara.id)?.version).toBe(2);
+  });
+
+  it("blocks moves while offline without mutating overrides or issuing saves", () => {
+    const placeA = make("location", "Puerto");
+    const placeB = make("location", "Molino");
+    const mara = make("npc", "Mara", { parentId: placeA.id, data: { homeLocationId: placeA.id } });
+
+    const saveSpy = vi.fn();
+    const overrideSpy = vi.fn();
+    const errorSpy = vi.fn();
+    let offline = true;
+
+    const queue = createMoveQueue({
+      save: saveSpy,
+      onOverridesChange: overrideSpy,
+      onError: errorSpy,
+      isOffline: () => offline,
+    });
+
+    expect(queue.enqueue(mara, { parentId: placeB.id, homeLocationId: placeB.id })).toBe(false);
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(overrideSpy).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(queue.pending(mara.id)).toBe(0);
+
+    // Going back online allows moves again.
+    offline = false;
+    saveSpy.mockResolvedValueOnce({ ...withPlacementFields(mara, { parentId: placeB.id, homeLocationId: placeB.id }), version: 2 });
+    expect(queue.enqueue(mara, { parentId: placeB.id, homeLocationId: placeB.id })).toBe(true);
+    expect(overrideSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores late responses from in-flight saves after reset (campaign switch / unmount)", async () => {
+    const placeA = make("location", "Puerto");
+    const placeB = make("location", "Molino");
+    const mara = make("npc", "Mara", { parentId: placeA.id, data: { homeLocationId: placeA.id } });
+
+    const pendingSave = deferred<Entity>();
+    let saveStarted = false;
+    let currentOverrides: ReadonlyMap<string, Entity> = new Map();
+    const onError = vi.fn();
+
+    const queue = createMoveQueue({
+      save: () => {
+        saveStarted = true;
+        return pendingSave.promise;
+      },
+      onOverridesChange: next => { currentOverrides = next; },
+      onError,
+    });
+
+    queue.enqueue(mara, { parentId: placeB.id, homeLocationId: placeB.id });
+    expect(currentOverrides.has(mara.id)).toBe(true);
+    // Let the queued save start so it is actively in flight when reset() runs.
+    await Promise.resolve();
+    expect(saveStarted).toBe(true);
+
+    queue.reset();
+    expect(currentOverrides.size).toBe(0);
+    expect(queue.confirmedOf(mara.id)).toBeUndefined();
+
+    pendingSave.reject(new Error("late failure"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(currentOverrides.size).toBe(0);
+    expect(onError).not.toHaveBeenCalled();
   });
 });

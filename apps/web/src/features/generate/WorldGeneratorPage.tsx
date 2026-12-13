@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { coinParts, formatCoins, type WorldDraft, type WorldGenerator, type WorldParameters, type WorldPreview } from "@dmsp/generators";
-import { BUILTIN_BIOMES, Civilization, DEFAULT_ZONE_PROFILE, ROUTES, Wealth, type Campaign, type Entity, type ZoneProfile } from "@dmsp/shared";
+import { BUILTIN_BIOMES, Civilization, DEFAULT_ZONE_PROFILE, ROUTES, Wealth, newUuid, type Campaign, type Entity, type ZoneProfile } from "@dmsp/shared";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { getLanguage, t } from "../../core/i18n.js";
 import {
@@ -139,7 +139,7 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
       });
       if (!draft || !preview || target === undefined) {
         setKind(nextKind);
-        setPreview({ ...result, id: crypto.randomUUID() });
+        setPreview({ ...result, id: newUuid() });
         setSaved(undefined);
         setDirty(false);
         setLocked(new Set());

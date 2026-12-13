@@ -15,7 +15,7 @@ const Update = Content.extend({ version: Version });
 const UInt = z.string().regex(/^\d+$/).transform(Number);
 const PageQuery = z.object({
   cursor: Id.optional(),
-  limit: UInt.pipe(z.number().int().min(1).max(200)).default("50"),
+  limit: UInt.pipe(z.number().int().min(1).max(200)).default(50),
   includeDeleted: z.enum(["true", "false"]).optional(),
 });
 const DeleteQuery = z.object({ version: UInt.pipe(Version) });

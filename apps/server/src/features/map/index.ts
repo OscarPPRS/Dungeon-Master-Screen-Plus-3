@@ -52,7 +52,7 @@ function deleteMapContents(db: Db, map: Row, now: string) {
 
 function registerCrud<T extends ScopedRecord>(
   app: FastifyInstance, db: Db, table: Table, path: string,
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>, columns: string[],
+  schema: z.ZodType<T>, columns: string[],
   validate: (record: T) => void,
 ) {
   const nested = table !== "maps";

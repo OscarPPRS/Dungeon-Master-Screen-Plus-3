@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { useSearchParams } from "react-router-dom";
 import { ROUTES, type Entity, type EntityOf } from "@dmsp/shared";
 import { xpDifficulty } from "@dmsp/generators";
-import { Badge, Button, DragHandle, EmptyState, Icon, IconButton, PageHeader, arrayMove, useConfirm, useSortable, useToast } from "../../core/ui/index.js";
+import { Badge, Button, DragHandle, EmptyState, Icon, IconButton, PageHeader, useConfirm, useSortable, useToast } from "../../core/ui/index.js";
 import { useSavedCampaign } from "../../table-mode/campaign-data.js";
 import { useLiveRecords, useSettledPending } from "../../sync/use-live.js";
 import { t } from "../../core/i18n.js";
@@ -11,8 +11,8 @@ import { campaignKey, entitiesPath, useRequest } from "../world/requests.js";
 import { CombatantCard, CombatHp, CombatInitiative, CombatPortrait, HpStateBadge } from "./CombatantCard.js";
 import { QuickAdd } from "./QuickAdd.js";
 import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, enemyXp, enterCombat, holdBack, hpState, initiativeOrder, isDefeated, nextTurn,
-  numberedNames, pcCombatant, removeCombatant, rollMissingPcInitiative, rollMonsterInitiative, setInitiative, sideOf, startPrepared, tracksHp,
-  type Combatant, type Encounter } from "./model.js";
+  numberedNames, pcCombatant, removeCombatant, reorderCombatants, rollMissingPcInitiative, rollMonsterInitiative, setInitiative, sideOf,
+  startPrepared, tracksHp, type Combatant, type Encounter } from "./model.js";
 import { CombatActions, CombatSheet, PartyInitiative, conditionIcon, conditionLabel } from "./CombatActions.js";
 import { CombatSummary, formatLogTime } from "./CombatSummary.js";
 import "./combat.css";
@@ -231,15 +231,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
     const row = ordered[from];
     const target = ordered[to];
     if (!row || !target || isDefeated(row) !== isDefeated(target) || row.kind === "lair" || target.kind === "lair") return;
-    const reorderRows = () => apply(before => {
-      const current = initiativeOrder(before.combatants);
-      const start = current.findIndex(item => item.id === row.id);
-      const end = current.findIndex(item => item.id === target.id);
-      if (start < 0 || end < 0) return before;
-      return { ...before, combatants: arrayMove(current, start, end).map((item, order) => ({
-        ...item, order, initiative: item.id === row.id ? target.initiative : item.initiative,
-      })) };
-    });
+    const reorderRows = () => apply(before => reorderCombatants(before, row.id, target.id));
     if (row.initiative === target.initiative) void reorderRows();
     else void confirm({ title: t("combat.changeScore").replace("{score}", String(target.initiative)) })
       .then(ok => { if (ok) void reorderRows(); });

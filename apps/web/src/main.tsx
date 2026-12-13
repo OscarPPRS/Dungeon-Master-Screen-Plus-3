@@ -2,7 +2,6 @@ import { lazy, StrictMode, Suspense, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Link, Navigate, RouterProvider, createBrowserRouter, useLocation, useSearchParams } from "react-router-dom";
 import { ManageLayout } from "./core/layouts.js";
-import { OfflineTableLayout } from "./table-mode/OfflineTableLayout.js";
 import { getLanguage, loadLanguage, setLanguage, t, type Language } from "./core/i18n.js";
 import { LanguageChange, LanguagePicker } from "./core/LanguagePicker.js";
 import { scopedLink } from "./core/campaign-scope.js";
@@ -66,7 +65,7 @@ const router = createBrowserRouter([
   },
   {
     path: "/table",
-    element: <OfflineTableLayout />,
+    lazy: () => import("./table-mode/OfflineTableLayout.js").then(({ OfflineTableLayout }) => ({ Component: OfflineTableLayout })),
     children: [
       { index: true, element: <TableIndex /> },
       { path: "home", lazy: async () => ({ Component: (await import("./table-mode/TableHome.js")).default }) },

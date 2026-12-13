@@ -1,4 +1,5 @@
 ﻿import { API_BASE, newSyncFields, type CampaignMap, type MapAsset, type MapMarker, type MapVersion } from "@dmsp/shared";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -158,6 +159,97 @@ it("uploads campaign assets, handles shared and version-specific markers, and sy
     expect(db.prepare("SELECT COUNT(*) AS count FROM map_versions WHERE deleted_at IS NOT NULL").get()).toEqual({ count: 2 });
     expect(db.prepare("SELECT version FROM change_log WHERE record_id = ? ORDER BY seq").all(marker.id))
       .toEqual([0, 1, 2, 3].map(version => ({ version })));
+  } finally {
+    await app.close();
+    db.close();
+    await rm(appDataDir, { recursive: true, force: true });
+  }
+});
+
+it("deletes unreferenced assets, blocks deleting in-use assets, and purges orphan assets", async () => {
+  const appDataDir = await mkdtemp(join(tmpdir(), "dmsp-assets-gc-"));
+  const db = openDb(":memory:");
+  const app = buildApp({ db, config: { port: 0, host: "127.0.0.1", fivetoolsDataDir: null, appDataDir } });
+  try {
+    const { id: campaignId, createdAt, updatedAt } = newSyncFields();
+    db.prepare("INSERT INTO campaigns (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)")
+      .run(campaignId, "Asset GC", createdAt, updatedAt);
+    const base = API_BASE + "/campaigns/" + campaignId;
+    const assetsUrl = base + "/assets";
+
+    async function upload() {
+      const boundary = "gc-boundary";
+      const assetId = crypto.randomUUID();
+      const payload = Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="id"\r\n\r\n${assetId}\r\n` +
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="img.png"\r\nContent-Type: image/png\r\n\r\n`),
+        png(), Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      const res = await app.inject({
+        method: "POST", url: assetsUrl, payload, headers: { "content-type": "multipart/form-data; boundary=" + boundary },
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      return res.json<MapAsset>();
+    }
+
+    const mapAsset = await upload();
+    const portraitAsset = await upload();
+    const orphanA = await upload();
+    const orphanB = await upload();
+
+    // Link mapAsset to an active map version and portraitAsset to an active entity.
+    const map = (await app.inject({
+      method: "POST", url: base + "/maps", payload: { ...newSyncFields(), campaignId, name: "Keep" },
+    })).json<CampaignMap>();
+    const mapVersion = (await app.inject({
+      method: "POST", url: `${base}/maps/${map.id}/versions`,
+      payload: { ...newSyncFields(), campaignId, mapId: map.id, name: "v1", assetId: mapAsset.id, width: 2, height: 1 },
+    })).json<MapVersion>();
+    expect(mapVersion.assetId).toBe(mapAsset.id);
+
+    const npcRes = await app.inject({
+      method: "POST", url: base + "/entities",
+      payload: { type: "npc", name: "Guard", imageAssetId: portraitAsset.id, data: {} },
+    });
+    expect(npcRes.statusCode, npcRes.body).toBe(201);
+
+    // Deleting without ?version= fails with 400; wrong version fails with 409 version_conflict.
+    expect((await app.inject({ method: "DELETE", url: `${assetsUrl}/${orphanA.id}` })).statusCode).toBe(400);
+    expect((await app.inject({ method: "DELETE", url: `${assetsUrl}/${orphanA.id}?version=9` })).statusCode).toBe(409);
+
+    // Deleting assets still referenced by an active map version or entity fails with 409 asset_in_use.
+    const inUseMap = await app.inject({ method: "DELETE", url: `${assetsUrl}/${mapAsset.id}?version=0` });
+    expect(inUseMap.statusCode).toBe(409);
+    expect(inUseMap.json()).toMatchObject({ error: { code: "asset_in_use" } });
+    const inUseEntity = await app.inject({ method: "DELETE", url: `${assetsUrl}/${portraitAsset.id}?version=0` });
+    expect(inUseEntity.statusCode).toBe(409);
+    expect(inUseEntity.json()).toMatchObject({ error: { code: "asset_in_use" } });
+
+    // Deleting an unreferenced asset succeeds, logs a change, and removes the file on disk.
+    const deletedA = await app.inject({ method: "DELETE", url: `${assetsUrl}/${orphanA.id}?version=0` });
+    expect(deletedA.statusCode, deletedA.body).toBe(200);
+    expect(deletedA.json()).toMatchObject({ id: orphanA.id, version: 1, deletedAt: expect.any(String) });
+    expect(existsSync(join(appDataDir, "assets", campaignId, orphanA.id))).toBe(false);
+    expect((await app.inject(`${assetsUrl}/${orphanA.id}`)).statusCode).toBe(404);
+    expect(db.prepare("SELECT version FROM change_log WHERE table_name = 'assets' AND record_id = ? ORDER BY seq").all(orphanA.id))
+      .toEqual([{ version: 0 }, { version: 1 }]);
+
+    // Cleanup endpoint purges remaining orphan assets while preserving referenced ones.
+    const cleaned = await app.inject({ method: "POST", url: `${assetsUrl}/cleanup` });
+    expect(cleaned.statusCode, cleaned.body).toBe(200);
+    expect(cleaned.json()).toEqual({ removed: [orphanB.id] });
+    expect(existsSync(join(appDataDir, "assets", campaignId, orphanB.id))).toBe(false);
+    expect(existsSync(join(appDataDir, "assets", campaignId, mapAsset.id))).toBe(true);
+    expect(existsSync(join(appDataDir, "assets", campaignId, portraitAsset.id))).toBe(true);
+
+    // Once the map version is deleted, cleanup purges mapAsset too.
+    expect((await app.inject({
+      method: "DELETE", url: `${base}/maps/${map.id}/versions/${mapVersion.id}`, payload: { version: 0 },
+    })).statusCode).toBe(200);
+    const cleanedAfter = await app.inject({ method: "POST", url: `${assetsUrl}/cleanup` });
+    expect(cleanedAfter.json()).toEqual({ removed: [mapAsset.id] });
+    expect(existsSync(join(appDataDir, "assets", campaignId, mapAsset.id))).toBe(false);
+    expect(existsSync(join(appDataDir, "assets", campaignId, portraitAsset.id))).toBe(true);
   } finally {
     await app.close();
     db.close();

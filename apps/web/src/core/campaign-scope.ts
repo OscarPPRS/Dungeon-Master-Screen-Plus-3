@@ -1,8 +1,29 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Campaign, ROUTES } from "@dmsp/shared";
+import { ROUTES, isUuid, type Campaign } from "@dmsp/shared";
 import { campaignKey, campaignsChanged, sortedByName, useRequest } from "../features/world/requests.js";
 import { activeRecord, useSavedCampaign } from "../table-mode/campaign-data.js";
+
+function parseCampaignRecord(value: unknown): Campaign | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  if (!isUuid(record.id) || typeof record.name !== "string" || !record.name) return undefined;
+  if (typeof record.createdAt !== "string" || typeof record.updatedAt !== "string") return undefined;
+  if (typeof record.version !== "number" || !Number.isInteger(record.version) || record.version < 0) return undefined;
+  if (record.deletedAt !== null && typeof record.deletedAt !== "string") return undefined;
+  const description = typeof record.description === "string" ? record.description : "";
+  const currentDate = record.currentDate === null || typeof record.currentDate === "string" ? record.currentDate : null;
+  return {
+    id: record.id,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    version: record.version,
+    deletedAt: record.deletedAt,
+    name: record.name,
+    description,
+    currentDate,
+  };
+}
 
 export type ShellMode = "manage" | "table";
 
@@ -32,8 +53,8 @@ export function useCampaignScope(table: boolean) {
   const sessionId = params.get("session");
   const request = useRequest<Campaign[]>(ROUTES.campaigns, revision, true, 0, true);
   const saved = useSavedCampaign(table ? campaignId : null);
-  const cached = Campaign.safeParse(campaignId ? activeRecord(saved, "campaigns", campaignId) : undefined);
-  const campaigns = sortedByName(request?.data ?? (cached.success ? [cached.data] : []));
+  const cached = parseCampaignRecord(campaignId ? activeRecord(saved, "campaigns", campaignId) : undefined);
+  const campaigns = sortedByName(request?.data ?? (cached ? [cached] : []));
   return {
     campaignId,
     sessionId,

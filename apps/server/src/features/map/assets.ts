@@ -8,12 +8,94 @@ import { mkdir, open, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { AppDeps } from "../../core/app.js";
-import { recordChange } from "../../db/db.js";
-import { decode, fail, parse, requireCampaign } from "./records.js";
+import { recordChange, type Db } from "../../db/db.js";
+import { decode, fail, parse, requireCampaign, type Row } from "./records.js";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const Id = z.string().uuid();
 const Params = z.object({ campaignId: Id, id: Id.optional() });
+const ItemParams = z.object({ campaignId: Id, id: Id });
+const DeleteQuery = z.object({
+  version: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().nonnegative()),
+});
+const assetDirs = new WeakMap<Db, string>();
+
+function resolveAssetRoot(db: Db, appDataDir?: string): string | undefined {
+  const dir = appDataDir || assetDirs.get(db);
+  return dir || undefined;
+}
+
+export function isAssetReferenced(db: Db, campaignId: string, assetId: string): boolean {
+  return Boolean(
+    db.prepare("SELECT 1 FROM map_versions WHERE campaign_id = ? AND asset_id = ? AND deleted_at IS NULL LIMIT 1")
+      .get(campaignId, assetId) ||
+    db.prepare("SELECT 1 FROM entities WHERE campaign_id = ? AND image_asset_id = ? AND deleted_at IS NULL LIMIT 1")
+      .get(campaignId, assetId),
+  );
+}
+
+/** Soft-deletes an asset inside the caller's transaction if no active map version or entity references it. */
+export function softDeleteAssetIfUnreferenced(
+  db: Db,
+  campaignId: string,
+  assetId: string,
+  now = new Date().toISOString(),
+): boolean {
+  const row = db.prepare("SELECT id, version FROM assets WHERE campaign_id = ? AND id = ? AND deleted_at IS NULL")
+    .get(campaignId, assetId) as Row | undefined;
+  if (!row || isAssetReferenced(db, campaignId, assetId)) return false;
+  const next = row.version + 1;
+  db.prepare("UPDATE assets SET deleted_at = ?, updated_at = ?, version = ? WHERE id = ?")
+    .run(now, now, next, row.id);
+  recordChange(db, "assets", row.id, next);
+  return true;
+}
+
+export async function removeAssetFile(db: Db, campaignId: string, assetId: string, appDataDir?: string): Promise<void> {
+  const root = resolveAssetRoot(db, appDataDir);
+  if (!root) return;
+  const target = join(root, "assets", Id.parse(campaignId), Id.parse(assetId));
+  await rm(target, { force: true });
+}
+
+export async function removeCampaignAssets(db: Db, campaignId: string, appDataDir?: string): Promise<void> {
+  const root = resolveAssetRoot(db, appDataDir);
+  if (!root) return;
+  const dir = join(root, "assets", Id.parse(campaignId));
+  await rm(dir, { recursive: true, force: true });
+}
+
+/** Soft-deletes and removes files for all assets in a campaign not referenced by active map versions or entities. */
+export async function purgeOrphanAssets(db: Db, campaignId: string, appDataDir?: string): Promise<string[]> {
+  const parsedCampaignId = Id.parse(campaignId);
+  const removed = db.transaction(() => {
+    const orphans = db.prepare(`
+      SELECT a.id, a.version FROM assets a
+      WHERE a.campaign_id = ? AND a.deleted_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM map_versions mv
+          WHERE mv.campaign_id = a.campaign_id AND mv.asset_id = a.id AND mv.deleted_at IS NULL
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM entities e
+          WHERE e.campaign_id = a.campaign_id AND e.image_asset_id = a.id AND e.deleted_at IS NULL
+        )
+    `).all(parsedCampaignId) as Row[];
+    if (!orphans.length) return [] as string[];
+    const now = new Date().toISOString();
+    const softDelete = db.prepare("UPDATE assets SET deleted_at = ?, updated_at = ?, version = ? WHERE id = ?");
+    for (const row of orphans) {
+      const next = row.version + 1;
+      softDelete.run(now, now, next, row.id);
+      recordChange(db, "assets", row.id, next);
+    }
+    return orphans.map(row => row.id);
+  }).immediate();
+  for (const id of removed) {
+    await removeAssetFile(db, parsedCampaignId, id, appDataDir);
+  }
+  return removed;
+}
 const imageTypes = new Map([
   ["png", "image/png"], ["jpg", "image/jpeg"], ["gif", "image/gif"],
   ["webp", "image/webp"], ["bmp", "image/bmp"], ["avif", "image/avif"],
@@ -42,6 +124,7 @@ function inspectFile(bytes: Buffer): Pick<MapAsset, "mimeType" | "width" | "heig
 }
 
 export const assetRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config }) => {
+  if (config.appDataDir) assetDirs.set(db, config.appDataDir);
   await app.register(multipart, { limits: { fileSize: MAX_BYTES + 1, files: 1, fields: 1, fieldSize: 128 } });
   const path = API_BASE + ROUTES.assets;
   app.post(path, async (req, reply) => {
@@ -114,5 +197,35 @@ export const assetRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config
     });
     return reply.type(asset.mimeType).header("content-length", file.size)
       .header("x-content-type-options", "nosniff").send(createReadStream(target));
+  });
+
+  app.delete(path + "/:id", async (req) => {
+    const { campaignId, id } = parse(ItemParams, req.params);
+    const { version } = parse(DeleteQuery, req.query);
+    const deleted = db.transaction(() => {
+      requireCampaign(db, campaignId);
+      const row = db.prepare("SELECT * FROM assets WHERE campaign_id = ? AND id = ? AND deleted_at IS NULL")
+        .get(campaignId, id) as Row | undefined;
+      if (!row) fail(404, "not_found", "Asset not found.");
+      if (row.version !== version) fail(409, "version_conflict", "Asset version has changed.");
+      if (isAssetReferenced(db, campaignId, id)) {
+        fail(409, "asset_in_use", "Asset is still referenced by an active map version or entity.");
+      }
+      const now = new Date().toISOString();
+      const next = row.version + 1;
+      db.prepare("UPDATE assets SET deleted_at = ?, updated_at = ?, version = ? WHERE id = ?")
+        .run(now, now, next, id);
+      recordChange(db, "assets", id, next);
+      return MapAsset.parse(decode({ ...row, version: next, updated_at: now, deleted_at: now }));
+    }).immediate();
+    await removeAssetFile(db, campaignId, id, config.appDataDir);
+    return deleted;
+  });
+
+  app.post(path + "/cleanup", async (req) => {
+    const { campaignId } = parse(Params, req.params);
+    requireCampaign(db, campaignId);
+    const removed = await purgeOrphanAssets(db, campaignId, config.appDataDir);
+    return { removed };
   });
 };

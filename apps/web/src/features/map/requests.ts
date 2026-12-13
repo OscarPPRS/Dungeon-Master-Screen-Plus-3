@@ -1,4 +1,4 @@
-﻿import { API_BASE, ROUTES, type MapAsset, type Page, type SyncFields } from "@dmsp/shared";
+﻿import { API_BASE, ROUTES, newUuid, type MapAsset, type Page, type SyncFields } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 
@@ -23,14 +23,8 @@ export function save<T>(path: string, method: "POST" | "PUT", record: T) {
 }
 
 export function freshRecord(): SyncFields {
-  // randomUUID is restricted to secure contexts, while Table mode also runs on a LAN over HTTP.
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6]! & 15) | 64;
-  bytes[8] = (bytes[8]! & 63) | 128;
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-  const id = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
   const now = new Date().toISOString();
-  return { id, createdAt: now, updatedAt: now, version: 0, deletedAt: null };
+  return { id: newUuid(), createdAt: now, updatedAt: now, version: 0, deletedAt: null };
 }
 
 export async function uploadAsset(path: string, file: File) {

@@ -130,7 +130,12 @@ export async function seedDemo({ url, replace = false, log = () => {} }: SeedOpt
 
   const entities = new Map<string, Entity>();
   const statblock = await mistWolfStatblock(api);
-  for (const { key, ...spec } of content.entities) {
+  // Create shops after NPCs so shop.data.ownerId always points at an existing NPC.
+  const orderedEntities = [
+    ...content.entities.filter(spec => spec.type !== "shop"),
+    ...content.entities.filter(spec => spec.type === "shop"),
+  ];
+  for (const { key, ...spec } of orderedEntities) {
     const body: Json = { ...spec, id: id(key), imageAssetId: null };
     if (key === "npc.villano") body.imageAssetId = assets.get("retrato-villano.png")!.id;
     if (key === "mon.lobo") body.data = { ...spec.data, statblock };
@@ -241,7 +246,6 @@ async function playSessions(api: Api, scope: string, campaignId: string, id: Id,
   // Created in order: closing session 1 carries its unrevealed clue into the next draft (session 2).
   let first = await api<Versioned>("POST", scope + "/sessions", { id: id("session.1"), name: one.name, prep: one.prep, status: "ready" });
   await api("POST", scope + "/sessions", { id: id("session.2"), name: two.name, prep: { ...emptyPrep, ...two.draftPrep } });
-  await api("POST", scope + "/sessions", { id: id("session.3"), name: three.name, prep: { ...emptyPrep, ...three.prep } });
 
   const clues = discoveries(one.prep.discoveries);
   first = await api<Versioned>("PUT", `${scope}/sessions/${first.id}`, {
@@ -283,4 +287,5 @@ async function playSessions(api: Api, scope: string, campaignId: string, id: Id,
   await api("PUT", `${scope}/sessions/${second.id}`, {
     version: second.version, name: two.name, status: "ready", prep: two.prep, cast: two.cast.map(id), combats: two.combats.map(id),
   });
+  await api("POST", scope + "/sessions", { id: id("session.3"), name: three.name, prep: { ...emptyPrep, ...three.prep } });
 }

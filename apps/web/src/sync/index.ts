@@ -1,4 +1,4 @@
-﻿import { ROUTES, SyncFields } from "@dmsp/shared";
+﻿import { ROUTES, isUuid, newUuid } from "@dmsp/shared";
 import { api, ApiRequestError } from "../core/api";
 import { openSyncStore, storeCampaign } from "./store";
 import type { CampaignSyncState, PendingSession, SessionMutation, StoredCampaign, SyncItem, SyncPage } from "./types";
@@ -7,13 +7,21 @@ export type { CampaignSyncState, ImprovisedNpc, LootEntry, PendingSession, Sessi
 
 const key = (table: SyncItem["table"], id: string) => `${table}/${id}`;
 
+function assertUuid(value: string, label: string): string {
+  if (!isUuid(value)) throw new Error(`Invalid ${label} UUID.`);
+  return value;
+}
+
+function assertVersion(value: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new Error("Invalid version.");
+  }
+  return value;
+}
+
 /** UUIDv4 for session creation, including tablets served over LAN HTTP. */
 export function newSessionId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+  return newUuid();
 }
 
 export interface SyncOptions {
@@ -23,7 +31,7 @@ export interface SyncOptions {
 }
 
 export async function openCampaignSync(id: string, options: SyncOptions = {}) {
-  const campaignId = SyncFields.shape.id.parse(id);
+  const campaignId = assertUuid(id, "campaign");
   const db = await openSyncStore(options.indexedDB ?? indexedDB, options.databaseName ?? "dmsp-campaign-sync");
   const request = options.request ?? api;
   const changePath = ROUTES.sync + "/changes?campaignId=" + campaignId;
@@ -32,8 +40,8 @@ export async function openCampaignSync(id: string, options: SyncOptions = {}) {
   const write = <T>(action: (state: StoredCampaign) => T) => storeCampaign(db, campaignId, action, true);
 
   function saveDraft(state: StoredCampaign, mutation: SessionMutation) {
-    SyncFields.shape.id.parse(mutation.id);
-    if (mutation.kind !== "create") SyncFields.shape.version.parse(mutation.version);
+    assertUuid(mutation.id, "session");
+    if (mutation.kind !== "create") assertVersion(mutation.version);
     if (state.records[key("campaigns", campaignId)]?.record.deletedAt !== null) {
       throw new Error("Sync an active campaign before saving offline changes.");
     }

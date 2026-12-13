@@ -15,8 +15,8 @@ const SearchQuery = z.object({
     const values = typeof value === "string" ? [value] : value ?? [];
     return [...new Set(values.flatMap(kinds => kinds.split(",")).map(kind => kind.trim()).filter(Boolean))];
   }).pipe(z.array(BookKind)),
-  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default("25"),
-  offset: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().safe().nonnegative()).default("0"),
+  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default(25),
+  offset: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().safe().nonnegative()).default(0),
 });
 const RecordQuery = z.object({ ref: z.string().min(1).max(512) });
 const path = API_BASE + ROUTES.book;

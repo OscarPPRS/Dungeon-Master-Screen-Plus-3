@@ -1,4 +1,5 @@
 ﻿import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { newUuid } from "@dmsp/shared";
 import { Badge, Button, DragHandle, IconButton, Sortable, arrayMove, useConfirm } from "../../core/ui/index.js";
 import { getLanguage, t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
@@ -97,7 +98,7 @@ function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar 
   cancel: () => void; saveCalendar: (months: Month[], date: WorldDate) => void;
 }) {
   const [months, setMonths] = useState(() => (initialMonths ?? [{ name: "", days: 30 }])
-    .map(month => ({ ...month, key: crypto.randomUUID() })));
+    .map(month => ({ ...month, key: newUuid() })));
   const [date, setDate] = useState(initialDate);
   function editMonth(index: number, patch: Partial<Month>) {
     setMonths(months.map((month, position) => position === index ? { ...month, ...patch } : month));
@@ -128,7 +129,7 @@ function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar 
       }} />
     </div>} />
     </div>
-    <Button icon="plus" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30, key: crypto.randomUUID() }])}>
+    <Button icon="plus" disabled={busy || months.length >= 60} onClick={() => setMonths([...months, { name: "", days: 30, key: newUuid() }])}>
       {t("clock.addMonth")}
     </Button>
     <div className="world-row">

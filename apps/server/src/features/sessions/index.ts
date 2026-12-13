@@ -72,7 +72,7 @@ const Scope = z.object({ campaignId: Id });
 const Params = Scope.extend({ id: Id });
 const ListQuery = z.object({
   cursor: Id.optional(),
-  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default("50"),
+  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default(50),
 });
 const DeleteQuery = z.object({ version: z.string().regex(/^\d+$/).transform(Number).pipe(Version) });
 
@@ -186,7 +186,7 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
 
   // Full sessions for the campaign journal search and the loot ledger (Table falls back to its synced copy).
   const journal = db.prepare(`SELECT ${columns}, data FROM sessions
-    WHERE campaign_id = ? AND deleted_at IS NULL ORDER BY created_at, id`);
+    WHERE campaign_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid`);
   app.get(path + "/journal", request => {
     const { campaignId } = parse(Scope, request.params);
     requireCampaign(campaignId);
@@ -239,7 +239,7 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
       if (clues.length) {
         const nextId = db.prepare(`SELECT id FROM sessions WHERE campaign_id = ? AND id != ?
           AND deleted_at IS NULL AND json_extract(data, '$.status') = 'draft'
-          ORDER BY (created_at < ?) ASC, created_at ASC, id ASC LIMIT 1`).pluck().get(campaignId, id, current.createdAt) as string | undefined;
+          ORDER BY (created_at < ?) ASC, created_at ASC, rowid ASC LIMIT 1`).pluck().get(campaignId, id, current.createdAt) as string | undefined;
         const next = nextId ? requireSession(campaignId, nextId) : undefined;
         const existing = next?.prep.discoveries ?? "";
         const counts = new Map<string, number>();

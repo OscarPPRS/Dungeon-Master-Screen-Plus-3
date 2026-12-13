@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  Entity, bookRef, extractCombatLinks, extractMentions, formatCombatLink, formatMention, mentionedEntityIds, isAllowedSource, newSyncFields, parseBookRef,
+  Entity, SyncFields, bookRef, extractCombatLinks, extractMentions, formatCombatLink, formatMention, mentionedEntityIds, isAllowedSource, newSyncFields, newUuid, parseBookRef,
   resolveZoneProfile,
 } from "./index.js";
 
@@ -71,5 +71,33 @@ describe("entity schema", () => {
     expect(old.type === "npc" && old.data.spells).toEqual([]);
     const monster = Entity.parse({ ...base, type: "monster", data: { spells: ["spell/fire-bolt|phb"] } });
     expect(monster.type === "monster" && monster.data.spells).toEqual(["spell/fire-bolt|phb"]);
+  });
+});
+
+describe("newUuid", () => {
+  const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  it("returns a valid UUIDv4 using crypto.randomUUID when available", () => {
+    const id = newUuid();
+    expect(id).toMatch(UUID_V4);
+    expect(SyncFields.shape.id.parse(id)).toBe(id);
+  });
+
+  it("falls back to crypto.getRandomValues when crypto.randomUUID is unavailable", () => {
+    const realCrypto = globalThis.crypto;
+    vi.stubGlobal("crypto", {
+      getRandomValues: (arr: Uint8Array) => realCrypto.getRandomValues(arr),
+    });
+    try {
+      const ids = Array.from({ length: 5 }, () => newUuid());
+      for (const id of ids) {
+        expect(id).toMatch(UUID_V4);
+        expect(SyncFields.shape.id.parse(id)).toBe(id);
+      }
+      expect(new Set(ids).size).toBe(5);
+      expect(newSyncFields().id).toMatch(UUID_V4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

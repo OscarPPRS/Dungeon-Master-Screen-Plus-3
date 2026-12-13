@@ -58,7 +58,7 @@ const ClockAction = z.discriminatedUnion("action", [
 const NewClock = ClockState.omit({ filled: true }).extend({ id: Id });
 const PageQuery = z.object({
   cursor: Id.optional(),
-  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default("50"),
+  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default(50),
 });
 
 function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {

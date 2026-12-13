@@ -183,6 +183,38 @@ export function setInitiative(encounter: Encounter, id: string, initiative: numb
     row.id === id || (group && row.group === group && !row.waiting) ? { ...row, initiative } : row) };
 }
 
+/**
+ * Reorders active combatants by moving `fromId` to `toId`'s position, preserving waiting reinforcements.
+ * When the initiative score changes and `fromId` belongs to a group, active group mates move together
+ * and share the new initiative score.
+ */
+export function reorderCombatants(encounter: Encounter, fromId: string, toId: string): Encounter {
+  const current = initiativeOrder(encounter.combatants);
+  const start = current.findIndex(item => item.id === fromId);
+  const end = current.findIndex(item => item.id === toId);
+  if (start < 0 || end < 0 || start === end) return encounter;
+  const row = current[start]!;
+  const target = current[end]!;
+  if (isDefeated(row) !== isDefeated(target) || row.kind === "lair" || target.kind === "lair") return encounter;
+
+  const scoreChanged = row.initiative !== target.initiative;
+  const moveGroup = scoreChanged && !!row.group && target.group !== row.group;
+  const movingIds = new Set(
+    moveGroup
+      ? current.filter(item => item.group === row.group && isDefeated(item) === isDefeated(row)).map(item => item.id)
+      : [row.id],
+  );
+  const moving = current.filter(item => movingIds.has(item.id));
+  const rest = current.filter(item => !movingIds.has(item.id));
+  const targetIndex = rest.findIndex(item => item.id === toId);
+  if (targetIndex < 0) return encounter;
+  const insertAt = start < end ? targetIndex + 1 : targetIndex;
+  const arranged = [...rest.slice(0, insertAt), ...moving, ...rest.slice(insertAt)].map((item, order) => ({ ...item, order }));
+  const waiting = encounter.combatants.filter(item => item.waiting);
+  const reordered: Encounter = { ...encounter, combatants: [...arranged, ...waiting] };
+  return scoreChanged ? setInitiative(reordered, row.id, target.initiative) : reordered;
+}
+
 /** Rolls monster initiative: one d20 per group, one per ungrouped creature. Waiting reinforcements roll when they enter. */
 export function rollMonsterInitiative(encounter: Encounter, roll = Math.random): Encounter {
   const groups = new Map<string, number>();

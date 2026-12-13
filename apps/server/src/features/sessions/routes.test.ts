@@ -185,3 +185,45 @@ it("keeps the session cast and linked combats through saves and closing, and rej
   expect(closed.json()).toMatchObject({ status: "played", cast, combats });
   expect((await app.inject(path + "/journal")).json()).toMatchObject([{ id, cast, combats }]);
 });
+
+it("breaks same-millisecond session ordering ties by insertion order (rowid) rather than UUID", async () => {
+  const path = await campaignPath();
+  const campaignId = path.split("/").at(-2)!;
+  const firstId = "00000000-0000-4000-8000-000000000002";
+  // Deliberately give the second draft a higher UUID than the third draft.
+  const secondId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+  const thirdId = "00000000-0000-4000-8000-000000000001";
+  const emptyPrep = {
+    characters: "", opening: "", scenes: "", discoveries: "", locations: "", npcs: "", opposition: "", rewards: "",
+  };
+
+  expect((await app.inject({
+    method: "POST", url: path,
+    payload: { id: firstId, name: "Session 1", status: "ready", prep: { ...emptyPrep, discoveries: "- Secret passage" } },
+  })).statusCode).toBe(201);
+  expect((await app.inject({
+    method: "POST", url: path, payload: { id: secondId, name: "Session 2" },
+  })).statusCode).toBe(201);
+  expect((await app.inject({
+    method: "POST", url: path, payload: { id: thirdId, name: "Session 3" },
+  })).statusCode).toBe(201);
+
+  // Force identical created_at timestamps to simulate same-millisecond creation.
+  db.prepare("UPDATE sessions SET created_at = ? WHERE campaign_id = ?").run("2026-01-01T00:00:00.000Z", campaignId);
+
+  const outcome = { summary: "Session 1 done.", xp: 0, xpNote: "", treasure: "", consequences: "" };
+  const closed = await app.inject({ method: "POST", url: `${path}/${firstId}/close`, payload: { version: 0, outcome } });
+  expect(closed.statusCode, closed.body).toBe(200);
+
+  // Unrevealed clue must carry to Session 2 (earlier rowid), NOT Session 3 (lower UUID).
+  expect((await app.inject(`${path}/${secondId}`)).json()).toMatchObject({
+    prep: { discoveries: "- Secret passage" },
+  });
+  expect((await app.inject(`${path}/${thirdId}`)).json()).toMatchObject({
+    prep: { discoveries: "" },
+  });
+
+  // Journal order must also match insertion order.
+  const journal = (await app.inject(`${path}/journal`)).json<{ id: string }[]>();
+  expect(journal.map(entry => entry.id)).toEqual([firstId, secondId, thirdId]);
+});

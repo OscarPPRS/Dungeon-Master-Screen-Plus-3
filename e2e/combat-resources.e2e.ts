@@ -32,6 +32,7 @@ test("Table combat: group initiative, limited abilities, sides, reskins, bloodie
   // The fighter button, not the initiative score ("Name · Initiative N").
   const fighter = (name: string, rest = "") => roster.getByRole("button", { name: new RegExp("^" + name + " (?!·)" + rest) });
   await expect(fighter("Ash drake 2")).toBeVisible();
+  await expect.poll(async () => Boolean(await byName("Ash drake 1") && await byName("Ash drake 2"))).toBe(true);
   const [first, second] = [await byName("Ash drake 1"), await byName("Ash drake 2")];
   expect(first?.group).toBeTruthy();
   expect(second).toMatchObject({ group: first?.group, initiative: first?.initiative });
@@ -50,7 +51,7 @@ test("Table combat: group initiative, limited abilities, sides, reskins, bloodie
   const reinforcements = page.getByRole("region", { name: "Reinforcements (waiting)" });
   await expect(reinforcements.getByRole("button", { name: "Enter Goblin" })).toBeVisible();
   await expect(fighter("Goblin")).toHaveCount(0);
-  expect(await byName("Goblin")).toMatchObject({ waiting: true });
+  await expect.poll(() => byName("Goblin")).toMatchObject({ waiting: true, dexMod: 2 });
 
   await page.getByRole("button", { name: "Add party" }).tap();
   await page.getByRole("dialog", { name: "Enter party initiative" }).getByRole("button", { name: "Close" }).tap();
@@ -75,7 +76,7 @@ test("Table combat: group initiative, limited abilities, sides, reskins, bloodie
   await secondCard.getByRole("group", { name: "Side" }).getByRole("button", { name: "Ally" }).tap();
   await expect(fighter("Ash drake 2", ".*Ally")).toBeVisible();
   await expect(page.getByText("Hard · 1000 adjusted XP (enemies only)")).toBeVisible();
-  expect(await byName("Ash drake 2")).toMatchObject({ side: "ally" });
+  await expect.poll(() => byName("Ash drake 2")).toMatchObject({ side: "ally" });
 
   // Quick reskin inside the encounter.
   await fighter("Ash drake 1").tap();
@@ -88,7 +89,7 @@ test("Table combat: group initiative, limited abilities, sides, reskins, bloodie
   await sheet.getByLabel("Note").fill("Smells of sulfur");
   await sheet.getByRole("button", { name: "Set HP" }).tap();
   await expect(fighter("Cinder wyrm", ".*Smells of sulfur.*AC 16")).toBeVisible();
-  expect(await byName("Cinder wyrm")).toMatchObject({ maxHp: 40, hp: 30, ac: 16, note: "Smells of sulfur", entityId: first?.entityId });
+  await expect.poll(() => byName("Cinder wyrm")).toMatchObject({ maxHp: 40, hp: 30, ac: 16, note: "Smells of sulfur", entityId: first?.entityId });
 
   // Bloodied at half HP.
   await page.getByRole("spinbutton", { name: "HP adjustment" }).fill("10");
@@ -102,6 +103,10 @@ test("Table combat: group initiative, limited abilities, sides, reskins, bloodie
   await reinforcements.getByRole("button", { name: "Enter Goblin" }).tap();
   await expect(fighter("Goblin")).toBeVisible();
   await expect(reinforcements).toHaveCount(0);
+  await expect.poll(async () => {
+    const row = await byName("Goblin");
+    return row ? Boolean(row.waiting) : null;
+  }).toBe(false);
   const entered = await byName("Goblin");
   expect(entered?.waiting).toBeUndefined();
   expect(entered?.initiative).toBeGreaterThanOrEqual(3);

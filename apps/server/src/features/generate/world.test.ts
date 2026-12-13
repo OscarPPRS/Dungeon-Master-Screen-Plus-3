@@ -82,3 +82,70 @@ it("generates valid settlements and shops at the campaign root without tables or
     if (entity.type === "shop") expect(entity.data.inventory[0]).toMatchObject({ ref: null });
   }
 });
+
+it("rejects invalid, foreign, or deleted homeLocationId, factionId, and ownerId on /generate/world/save", async () => {
+  const campaign = await campaignPath();
+  const otherCampaign = await campaignPath();
+  const path = campaign + "/generate/world";
+
+  const localLocation = (await post(campaign + "/entities", {
+    type: "location", name: "Local town", data: { kind: "settlement" },
+  })).json<{ id: string }>();
+  const foreignLocation = (await post(otherCampaign + "/entities", {
+    type: "location", name: "Foreign town", data: { kind: "settlement" },
+  })).json<{ id: string }>();
+  const deletedFaction = (await post(campaign + "/entities", {
+    type: "faction", name: "Fallen order", data: {},
+  })).json<{ id: string; version: number }>();
+  expect((await app.inject({
+    method: "DELETE", url: `${campaign}/entities/${deletedFaction.id}?version=${deletedFaction.version}`,
+  })).statusCode).toBe(200);
+  const foreignFaction = (await post(otherCampaign + "/entities", {
+    type: "faction", name: "Other guild", data: {},
+  })).json<{ id: string }>();
+
+  const npcPreview = (await post(path + "/preview", { kind: "npc", parentId: null })).json<{
+    draft: { type: "npc"; data: Record<string, unknown> } & Record<string, unknown>;
+    cultureName: null;
+  }>();
+
+  // Foreign homeLocationId rejected.
+  const foreignHome = await post(path + "/save", {
+    id: randomUUID(),
+    cultureName: null,
+    draft: { ...npcPreview.draft, data: { ...npcPreview.draft.data, homeLocationId: foreignLocation.id } },
+  });
+  expect(foreignHome.statusCode, foreignHome.body).toBe(400);
+  expect(foreignHome.json()).toMatchObject({ error: { code: "validation_error", message: expect.stringMatching(/homeLocationId/) } });
+
+  // Deleted factionId rejected.
+  const delFaction = await post(path + "/save", {
+    id: randomUUID(),
+    cultureName: null,
+    draft: { ...npcPreview.draft, data: { ...npcPreview.draft.data, homeLocationId: localLocation.id, factionId: deletedFaction.id } },
+  });
+  expect(delFaction.statusCode, delFaction.body).toBe(400);
+  expect(delFaction.json()).toMatchObject({ error: { code: "validation_error", message: expect.stringMatching(/factionId/) } });
+
+  // Foreign factionId rejected.
+  const badFaction = await post(path + "/save", {
+    id: randomUUID(),
+    cultureName: null,
+    draft: { ...npcPreview.draft, data: { ...npcPreview.draft.data, factionId: foreignFaction.id } },
+  });
+  expect(badFaction.statusCode, badFaction.body).toBe(400);
+  expect(badFaction.json()).toMatchObject({ error: { code: "validation_error", message: expect.stringMatching(/factionId/) } });
+
+  // Non-NPC ownerId on generated shop rejected.
+  const shopPreview = (await post(path + "/preview", { kind: "shop", parentId: null })).json<{
+    draft: { type: "shop"; data: Record<string, unknown> } & Record<string, unknown>;
+    cultureName: null;
+  }>();
+  const badOwner = await post(path + "/save", {
+    id: randomUUID(),
+    cultureName: null,
+    draft: { ...shopPreview.draft, data: { ...shopPreview.draft.data, ownerId: localLocation.id } },
+  });
+  expect(badOwner.statusCode, badOwner.body).toBe(400);
+  expect(badOwner.json()).toMatchObject({ error: { code: "validation_error", message: expect.stringMatching(/ownerId/) } });
+});

@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { MAX_ENTRIES, MAX_WEIGHT, tableDie, tableNameKey, tableRanges, type RandomTable, type TableContent, type TableRoll } from "@dmsp/generators";
-import { type ZoneProfile } from "@dmsp/shared";
+import { newUuid, type ZoneProfile } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
 import {
   arrayMove, Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, Icon, IconButton, SkeletonCard,
@@ -72,7 +72,7 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
   function roll(table: RandomTable) {
     void perform(async () => {
       const result = await save<TableRoll>(tablesPath(table.campaignId) + "/" + table.id + "/roll", { version: table.version });
-      onRoll({ key: crypto.randomUUID(), table, result });
+      onRoll({ key: newUuid(), table, result });
     });
   }
 
@@ -81,7 +81,7 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
       onCancel={() => { setEditing(null); setError(undefined); }}
       onSave={content => void perform(async () => {
         if (table) await save(path + "/" + table.id, { ...content, version: table.version }, true);
-        else await save(path, { ...content, id: crypto.randomUUID() });
+        else await save(path, { ...content, id: newUuid() });
         setEditing(null);
         setRevision(value => value + 1);
         toast.success(t("tables.saved"));
@@ -150,7 +150,7 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
 }
 
 type EditorRow = TableContent["entries"][number] & { id: string };
-const editorRow = (entry = { text: "", weight: 1 }): EditorRow => ({ ...entry, id: crypto.randomUUID() });
+const editorRow = (entry = { text: "", weight: 1 }): EditorRow => ({ ...entry, id: newUuid() });
 
 function TableEditor({ table, busy, library, onSave, onCancel, onDelete }: {
   table?: RandomTable; busy: boolean; library: RandomTable[];

@@ -1,5 +1,5 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
-import { BUILTIN_BIOMES, ROUTES, type BookRecord } from "@dmsp/shared";
+import { BUILTIN_BIOMES, ROUTES, newUuid, type BookRecord } from "@dmsp/shared";
 import { ZoneTableNames, ZoneTablePicker } from "../tables/ZoneTablePicker.js";
 import { DatesField } from "../world-clock/EntityDates.js";
 import type { DatedEvent, Entity, NameCulture } from "@dmsp/shared";
@@ -170,11 +170,11 @@ function EditableRows({ rows, fields, defaults, campaignId, cultures, onChange }
   rows: FormData[]; fields: Fields; defaults: FormData; campaignId: string; cultures: NameCulture[];
   onChange: (rows: FormData[]) => void;
 }) {
-  const [keys, setKeys] = useState(() => rows.map(() => crypto.randomUUID()));
+  const [keys, setKeys] = useState(() => rows.map(() => newUuid()));
   const items = rows.map((row, index) => ({ row, key: keys[index]! }));
   const stock = Object.hasOwn(fields, "priceCp");
   function add() {
-    setKeys([...keys, crypto.randomUUID()]);
+    setKeys([...keys, newUuid()]);
     onChange([...rows, toForm(fields, defaults)]);
   }
   // Like the shop inventory: one header row, cells keep their labels for screen readers only.

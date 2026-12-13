@@ -1,4 +1,5 @@
 ﻿import { useState } from "react";
+import { newUuid } from "@dmsp/shared";
 import { Badge, Button, EmptyState, IconButton, useConfirm } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
@@ -57,7 +58,7 @@ export function ClocksPanel({ campaignId, entityId }: { campaignId: string; enti
     </ul>}
     {showCreate && <form className="world-row" onSubmit={submitForm(() => {
       void mutation.run(async () => {
-        await save(path, { id: crypto.randomUUID(), name: name.trim(), segments });
+        await save(path, { id: newUuid(), name: name.trim(), segments });
         setName("");
         setShowCreate(false);
         refresh();

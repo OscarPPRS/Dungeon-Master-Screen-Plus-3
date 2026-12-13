@@ -79,7 +79,7 @@ const Scope = z.object({ campaignId: Id });
 const Params = Scope.extend({ id: Id });
 const Query = z.object({
   cursor: Id.optional(),
-  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default("50"),
+  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default(50),
 });
 
 type State = Omit<z.infer<typeof Update>, "version">;

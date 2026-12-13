@@ -18,7 +18,7 @@ function stableId(...parts: string[]) {
 export const Mapping = z.object({
   campaignKey: z.string().trim().min(1),
   campaignName: z.string().trim().min(1),
-  pages: z.record(z.union([
+  pages: z.record(z.string(), z.union([
     z.object({ type: z.literal("location"), kind: LocationKind }),
     z.object({ type: EntityType.exclude(["location", "shop"]) }),
     z.object({ type: z.literal("shop"), businessType: z.string() }),
