@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../../core/i18n.js";
 import { Button, Chip, IconButton, type IconName } from "../../core/ui/index.js";
+import { useDice } from "../reference/dice/index.js";
 import { freshRecord } from "../map/requests.js";
-import { addCondition, setHp, type Combatant, type Condition, type ConditionDuration, type Encounter } from "./model.js";
+import {
+  addCondition, conditionExhaustionLevel, exhaustionLevel, setExhaustion, setHp,
+  type Combatant, type Condition, type ConditionDuration, type Encounter,
+} from "./model.js";
 
 export const conditions = ["prone", "frightened", "grappled", "restrained", "poisoned", "stunned", "incapacitated",
   "paralyzed", "petrified", "blinded", "deafened", "charmed", "invisible", "unconscious", "exhaustion"] as const;
+const standardConditions = conditions.filter((kind): kind is Exclude<typeof conditions[number], "exhaustion"> => kind !== "exhaustion");
 type Kind = typeof conditions[number];
 const conditionIcons: Record<Kind, IconName> = {
   prone: "chevron-down", frightened: "warning", grappled: "lock", restrained: "lock", poisoned: "skull",
@@ -14,6 +19,7 @@ const conditionIcons: Record<Kind, IconName> = {
 };
 
 export function conditionIcon(effect: Condition) {
+  if (conditionExhaustionLevel(effect) !== undefined) return conditionIcons.exhaustion;
   const kind = conditions.find(key => key === effect.kind);
   return kind ? conditionIcons[kind] : "warning";
 }
@@ -22,6 +28,8 @@ type RowChange = (row: Combatant, encounter: Encounter) => Combatant;
 export const signed = (value: number) => (value < 0 ? "−" + Math.abs(value) : "+" + value);
 
 export function conditionLabel(effect: Condition) {
+  const level = conditionExhaustionLevel(effect);
+  if (level !== undefined) return t("combat.exhaustionLevel").replace("{level}", String(level));
   const kind = conditions.find(key => key === effect.kind);
   return kind ? t(`combat.condition.${kind}`) : effect.name;
 }
@@ -37,13 +45,16 @@ export function CombatSheet({ title, close, children }: { title: string; close: 
 }
 
 /** Digits replace the shown value on the first press, so a kept amount can be overwritten in one tap. */
-export function NumberPad({ value, setValue, signed = false, max = 999999, label = t("combat.amount") }: {
-  value: string; setValue: (value: string) => void; signed?: boolean; max?: number; label?: string;
+export function NumberPad({ value, setValue, signed = false, max = 999999, label = t("combat.amount"), belowInput }: {
+  value: string; setValue: (value: string) => void; signed?: boolean; max?: number; label?: string; belowInput?: ReactNode;
 }) {
   const [replace, setReplace] = useState(true);
   return <div className="combat-numberpad">
-    <input type="number" inputMode="numeric" aria-label={label} min={signed ? -max : 0} max={max} value={value}
-      onChange={event => { setValue(event.target.value); setReplace(false); }} />
+    <div className="combat-numberpad-side">
+      <input type="number" inputMode="numeric" aria-label={label} min={signed ? -max : 0} max={max} value={value}
+        onChange={event => { setValue(event.target.value); setReplace(false); }} />
+      {belowInput}
+    </div>
     <div className="combat-keypad">
       {["1", "2", "3", "4", "5", "6", "7", "8", "9", signed ? "±" : "C", "0", "⌫"].map(key =>
         <Button key={key} aria-label={key === "⌫" ? t("combat.backspace") : key === "C" ? t("combat.clear") : key}
@@ -62,13 +73,36 @@ export function CombatActions({ selected, targetNames, hasHpTargets, amount, set
   half: boolean; setHalf: (value: boolean) => void; changeHp: (delta: number) => void; clear: () => void;
   update: (change: RowChange, message?: string, hpOnly?: boolean) => void;
 }) {
+  const { history } = useDice();
+  const lastRoll = history[0];
   const [sheet, setSheet] = useState<"conditions">();
   const [duration, setDuration] = useState<ConditionDuration>("round");
+  const [doubled, setDoubled] = useState(false);
+  const [spellDraft, setSpellDraft] = useState("");
   const [pad, setPad] = useState(0);
   const points = Number(amount);
   const invalid = !amount || !Number.isInteger(points) || points < 0 || points > 999999;
   const targetCount = targetNames.length;
   const done = () => setPad(value => value + 1);
+  const currentExhaustion = exhaustionLevel(selected.conditions);
+
+  function toggleHalf() {
+    const next = !half;
+    setHalf(next);
+    if (next) setDoubled(false);
+  }
+
+  function toggleDouble() {
+    const next = !doubled;
+    setDoubled(next);
+    if (next) setHalf(false);
+  }
+
+  function openConditions() {
+    const currentSpell = selected.concentration?.spell ?? "";
+    setSpellDraft(currentSpell && currentSpell !== t("combat.concentrating") ? currentSpell : "");
+    setSheet("conditions");
+  }
 
   function toggleCondition(row: Combatant, encounter: Encounter, kind: Kind): Combatant {
     const existing = row.conditions.find(effect => effect.kind === kind);
@@ -78,25 +112,43 @@ export function CombatActions({ selected, targetNames, hasHpTargets, amount, set
     }, duration);
   }
 
+  const effectiveDamage = half ? Math.floor(points / 2) : doubled ? points * 2 : points;
+  const usableRoll = lastRoll && Number.isInteger(lastRoll.total) && lastRoll.total >= 0 && lastRoll.total <= 999999 ? lastRoll : undefined;
+
   return <section className="combat-actions" aria-label={t("combat.actions")}>
     <header className="combat-actions-target">
       <strong>{targetCount ? t("combat.targetCount").replace("{count}", String(targetCount)) : selected.name}</strong>
       {!!targetCount && <small>{targetNames.join(", ")}</small>}
       {!!targetCount && <Button variant="ghost" onClick={clear}>{t("combat.clear")}</Button>}
     </header>
-    {hasHpTargets && <NumberPad key={pad} value={amount} setValue={setAmount} />}
+    {hasHpTargets && <NumberPad key={pad} value={amount} setValue={setAmount} belowInput={<>
+      <div className="combat-quick-chips">
+        {([-5, -10, -20, 5] as const).map(delta => (
+          <Button key={delta} variant="ghost"
+            aria-label={t(delta < 0 ? "combat.quickDamage" : "combat.quickHeal").replace("{amount}", String(Math.abs(delta)))}
+            onClick={() => { changeHp(delta); done(); }}>
+            {delta < 0 ? `−${Math.abs(delta)}` : `+${delta}`}
+          </Button>
+        ))}
+      </div>
+      {usableRoll && <Button variant="ghost" icon="dice" className="combat-last-roll"
+        onClick={() => { setAmount(String(usableRoll.total)); done(); }}>
+        {t("combat.useLastRoll").replace("{total}", String(usableRoll.total))}
+      </Button>}
+    </>} />}
     {hasHpTargets && <div className="combat-actions-main">
-      <Button variant="danger" disabled={invalid} onClick={() => { changeHp(-(half ? Math.floor(points / 2) : points)); done(); }}>
+      <Button variant="danger" disabled={invalid} onClick={() => { changeHp(-effectiveDamage); done(); }}>
         {t("combat.damage")}</Button>
       <Button disabled={invalid} onClick={() => { changeHp(points); done(); }}>{t("combat.heal")}</Button>
-      <Chip selected={half} onClick={() => setHalf(!half)}>{t("combat.half")}</Chip>
+      <Chip selected={half} onClick={toggleHalf}>{t("combat.half")}</Chip>
+      <Chip selected={doubled} onClick={toggleDouble}>{t("combat.double")}</Chip>
     </div>}
     <div className="combat-actions-more">
       {hasHpTargets && <>
         <Button disabled={invalid} onClick={() => { update(row => setHp(row, points), t("combat.setHp") + " " + points, true); done(); }}>{t("combat.setHp")}</Button>
         <Button disabled={invalid} onClick={() => { update(row => ({ ...row, tempHp: points }), t("combat.tempHp") + " " + points, true); done(); }}>{t("combat.tempHp")}</Button>
       </>}
-      <Button icon="warning" onClick={() => setSheet("conditions")}>{t("combat.conditions")}</Button>
+      <Button icon="warning" onClick={openConditions}>{t("combat.conditions")}</Button>
     </div>
     {sheet === "conditions" && <CombatSheet title={t("combat.conditions")} close={() => setSheet(undefined)}>
       <div className="combat-row" role="group" aria-label={t("combat.durationLabel")}>
@@ -104,12 +156,44 @@ export function CombatActions({ selected, targetNames, hasHpTargets, amount, set
           <Chip key={key} selected={duration === key} onClick={() => setDuration(key)}>{t(`combat.duration.${key}`)}</Chip>)}
       </div>
       <div className="combat-condition-grid">
-        {conditions.map(kind => <Chip key={kind} icon={conditionIcons[kind]}
+        {standardConditions.map(kind => <Chip key={kind} icon={conditionIcons[kind]}
           selected={!targetCount && selected.conditions.some(effect => effect.kind === kind)}
           onClick={() => update((row, state) => toggleCondition(row, state, kind), t(`combat.condition.${kind}`))}>{t(`combat.condition.${kind}`)}</Chip>)}
-        <Chip icon="flame" selected={!targetCount && !!selected.concentration} onClick={() => update(row => ({
-          ...row, concentration: row.concentration ? undefined : { spell: t("combat.concentrating") },
-        }), t("combat.concentrating"))}>{t("combat.concentrating")}</Chip>
+      </div>
+      <div className="combat-exhaustion-row" role="group" aria-label={t("combat.condition.exhaustion")}>
+        <span className="combat-eyebrow">{t("combat.condition.exhaustion")}</span>
+        <div className="combat-row">
+          {[1, 2, 3, 4, 5, 6].map(level => <Chip key={level}
+            selected={!targetCount && currentExhaustion === level}
+            onClick={() => {
+              const next = !targetCount && currentExhaustion === level ? 0 : level;
+              const label = (lvl: number) => t("combat.exhaustionLevel").replace("{level}", String(lvl));
+              update(row => setExhaustion(row, next, () => freshRecord().id, label),
+                next ? label(next) : t("combat.exhaustionClear"));
+            }}>{level}</Chip>)}
+          {!targetCount && currentExhaustion > 0 && <Button variant="ghost" onClick={() =>
+            update(row => setExhaustion(row, 0, () => freshRecord().id, lvl => t("combat.exhaustionLevel").replace("{level}", String(lvl))),
+              t("combat.exhaustionClear"))}>
+            {t("combat.clear")}
+          </Button>}
+        </div>
+      </div>
+      <div className="combat-conc-toggle">
+        <Chip icon="flame" selected={!targetCount && !!selected.concentration} onClick={() => {
+          const spell = spellDraft.trim() || t("combat.concentrating");
+          update(row => ({
+            ...row, concentration: row.concentration ? undefined : { spell },
+          }), t("combat.concentrating"));
+        }}>{t("combat.concentrating")}</Chip>
+        <input type="text" maxLength={120} value={spellDraft} placeholder={t("combat.concentrationPlaceholder")}
+          aria-label={t("combat.concentrationSpell")}
+          onChange={event => setSpellDraft(event.target.value)}
+          onKeyDown={event => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            const spell = spellDraft.trim() || t("combat.concentrating");
+            update(row => ({ ...row, concentration: { ...row.concentration, spell } }), t("combat.concentrating"));
+          }} />
       </div>
     </CombatSheet>}
   </section>;

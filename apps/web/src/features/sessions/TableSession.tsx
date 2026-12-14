@@ -130,6 +130,22 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
     })).catch(() => {});
   };
 
+  function logQuickBeat(label: string) {
+    const entryId = newSessionId();
+    void update(latest => ({
+      ...latest, log: [...(latest.log ?? []), { id: entryId, at: new Date().toISOString(), text: label }],
+    })).then(() => toast.success(t("session.quickLogged").replace("{beat}", label), {
+      action: {
+        label: t("journal.undo"),
+        onClick: () => {
+          void update(latest => ({
+            ...latest, log: (latest.log ?? []).filter(entry => entry.id !== entryId),
+          })).catch(() => {});
+        },
+      },
+    }), () => {});
+  }
+
   function toggleReveal(id: string) {
     void update(latest => {
       const revealed = latest.revealed ?? [];
@@ -187,6 +203,14 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
   }
 
   const open = current.status !== "played" && !issue;
+  const quickBeats = [
+    { key: "shortRest", icon: "hourglass" as const, label: t("session.beat.shortRest") },
+    { key: "longRest", icon: "moon" as const, label: t("session.beat.longRest") },
+    { key: "clueFound", icon: "eye" as const, label: t("session.beat.clueFound") },
+    { key: "sceneChange", icon: "compass" as const, label: t("session.beat.sceneChange") },
+  ];
+  const allClues = discoveries(current.prep.discoveries);
+  const revealedClues = allClues.filter(item => current.revealed?.some(entry => entry.id === item.id)).length;
   return <article className="world-stack session-live" onClickCapture={showEntity}>
     {confirmDialog}
     <header className="world-heading">
@@ -231,7 +255,14 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
         {!populated.length && <p>{t("sessions.noNotes")}</p>}
         <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
           {populated.map(key => <section key={key} className="session-live-step" aria-labelledby={"session-step-" + key}>
-            <h3 id={"session-step-" + key}>{t(`sessions.${key}`)}</h3>
+            <h3 id={"session-step-" + key} className="session-step-heading">
+              <span>{t(`sessions.${key}`)}</span>
+              {key === "discoveries" && allClues.length > 0 && (
+                <Badge tone={revealedClues === allClues.length ? "ok" : "neutral"}>
+                  {t("session.clueProgress").replace("{revealed}", String(revealedClues)).replace("{total}", String(allClues.length))}
+                </Badge>
+              )}
+            </h3>
             {key === "discoveries" ? <SessionDiscoveries session={current} table onReveal={open ? toggleReveal : undefined} />
               : <MarkdownPreview campaignId={campaignId} body={current.prep[key]} table onAppend={appendLog} />}
           </section>)}
@@ -239,6 +270,15 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
       </Card>
       <Card>
         <h3>{t("session.log")}</h3>
+        {open && <div className="session-quick-beats" role="group" aria-label={t("session.quickBeats")}>
+          {quickBeats.map(beat => (
+            <Button key={beat.key} variant="ghost" icon={beat.icon} className="session-beat-btn"
+              aria-label={t("session.quickLogAria").replace("{beat}", beat.label)}
+              onClick={() => logQuickBeat(beat.label)}>
+              {beat.label}
+            </Button>
+          ))}
+        </div>}
         {open && <form className="world-stack" onSubmit={event => {
           event.preventDefault();
           if (!note.trim()) return;

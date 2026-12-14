@@ -234,3 +234,50 @@
   padding: 0 0 0 var(--hit); overflow: hidden; }
 .world-entity-scroll { height: 100%; padding: var(--space); overflow: auto; }
 .world-entity-sheet a.world-chip { min-height: var(--hit); display: inline-flex; align-items: center; }
+
+/* Fullscreen focus mode & inline @ entity creation */
+.world-feature .world-panel.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  max-inline-size: none;
+  width: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: var(--space);
+  border: 0;
+  border-radius: 0;
+  background: var(--texture-page), var(--bg);
+  overflow: auto;
+}
+.world-feature .world-panel.is-fullscreen > .world-heading,
+.world-feature .world-panel.is-fullscreen > .world-note-split {
+  max-inline-size: 92ch;
+  width: 100%;
+  margin-inline: auto;
+}
+.world-feature .world-panel.is-fullscreen > .world-note-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.world-feature .world-panel.is-fullscreen > .world-note-split > div:first-child {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.world-feature .world-panel.is-fullscreen textarea {
+  flex: 1;
+  min-height: 60dvh;
+  max-block-size: none;
+}
+.world-links .world-mention-create {
+  justify-content: start;
+  border-style: dashed;
+  color: var(--accent);
+}

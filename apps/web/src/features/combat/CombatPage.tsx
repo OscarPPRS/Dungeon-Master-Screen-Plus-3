@@ -7,10 +7,11 @@ import { useSavedCampaign } from "../../table-mode/campaign-data.js";
 import { useLiveRecords, useSettledPending } from "../../sync/use-live.js";
 import { t } from "../../core/i18n.js";
 import { freshRecord } from "../map/requests.js";
+import { useDice } from "../reference/dice/index.js";
 import { campaignKey, entitiesPath, useRequest } from "../world/requests.js";
 import { CombatantCard, CombatHp, CombatInitiative, CombatPortrait, HpStateBadge } from "./CombatantCard.js";
 import { QuickAdd } from "./QuickAdd.js";
-import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, enemyXp, enterCombat, holdBack, hpState, initiativeOrder, isDefeated, nextTurn,
+import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, combatSeconds, duplicateEncounter, enemyXp, enterCombat, holdBack, hpState, initiativeOrder, isDefeated, nextTurn,
   numberedNames, pcCombatant, removeCombatant, reorderCombatants, rollMissingPcInitiative, rollMonsterInitiative, setInitiative, sideOf,
   startPrepared, tracksHp, type Combatant, type Encounter } from "./model.js";
 import { CombatActions, CombatSheet, PartyInitiative, conditionIcon, conditionLabel } from "./CombatActions.js";
@@ -71,7 +72,14 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
       const row = { ...freshRecord(), campaignId, name, combatants: [], round: 0, activeId: null, acted: [], finished: false };
       void live.update(row, true).catch(() => {});
       select(row.id);
-    }} />;
+    }}
+    duplicate={current ? () => {
+      const copyName = t("combat.copyName").replace("{name}", current.name).slice(0, 120);
+      const cloned = duplicateEncounter(current, copyName, freshRecord, () => freshRecord().id);
+      void live.update(cloned, true).catch(() => {});
+      select(cloned.id);
+      toast.success(t("combat.duplicated"));
+    } : undefined} />;
   const status = <>
     {pending > 0 && <Badge tone="warning" icon="warning">
       {t(pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(pending))}</Badge>}
@@ -91,8 +99,9 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
   </>;
 }
 
-function EncounterSetup({ encounters, current, select, create, reload }: {
-  encounters: Encounter[]; current?: Encounter; select: (id: string) => void; create: (name: string) => void; reload: () => void;
+function EncounterSetup({ encounters, current, select, create, duplicate, reload }: {
+  encounters: Encounter[]; current?: Encounter; select: (id: string) => void; create: (name: string) => void;
+  duplicate?: () => void; reload: () => void;
 }) {
   const [name, setName] = useState("");
   return <div className="combat-row">
@@ -113,8 +122,17 @@ function EncounterSetup({ encounters, current, select, create, reload }: {
       </label>
       <Button type="submit">{t("combat.create")}</Button>
     </form>
+    {duplicate && <Button icon="cards" onClick={duplicate}>{t("combat.duplicate")}</Button>}
     <Button onClick={reload}>{t("combat.reload")}</Button>
   </div>;
+}
+
+function formatCombatElapsed(round: number) {
+  const seconds = combatSeconds(round);
+  if (seconds < 60) return t("combat.elapsedTime").replace("{seconds}", String(seconds));
+  return t("combat.elapsedMinutes")
+    .replace("{minutes}", String(Math.floor(seconds / 60)))
+    .replace("{seconds}", String(seconds % 60));
 }
 
 function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }: {
@@ -127,12 +145,14 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
   autoStart?: () => void;
 }) {
   const toast = useToast();
+  const dice = useDice();
   const [confirmDialog, confirm] = useConfirm();
   const [amount, setAmount] = useState("1");
   const [targetIds, setTargets] = useState<string[]>([]);
   const targets = targetIds.filter(id => encounter.combatants.some(row => row.id === id && row.kind !== "lair" && !row.waiting && !isDefeated(row)));
   const [half, setHalf] = useState(false);
   const [sheet, setSheet] = useState<"party" | "menu">();
+  const [concRolls, setConcRolls] = useState<Record<string, { total: number; dc: number; detail: string }>>({});
   const saved = useSavedCampaign(encounter.campaignId);
   const partyRequest = useRequest<Entity[]>(entitiesPath(encounter.campaignId), 0, true);
   const campaignEntities = (partyRequest?.data ?? Object.values(saved?.records ?? {}).filter(item => item.table === "entities")
@@ -143,11 +163,15 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
   const party = campaignPcs.filter(row => row.data.active);
   const press = useRef<{ timer: number; x: number; y: number; fired: boolean }>();
   const roster = useRef<HTMLOListElement>(null);
+  const strip = useRef<HTMLElement>(null);
   const [selection, setSelection] = useState<string>();
   const undo = useRef<Encounter[]>([]);
   const [undoCount, setUndoCount] = useState(0);
   const lastToast = useRef<number>();
   const ordered = initiativeOrder(encounter.combatants);
+  const activeStrip = ordered.filter(row => !isDefeated(row));
+  const concentrationChecks = encounter.finished ? []
+    : encounter.combatants.filter(row => row.concentration?.dc !== undefined && row.concentration.dc > 0);
   const active = ordered.find(row => row.id === encounter.activeId);
   const running = encounter.round > 0 && !encounter.finished;
   const upcoming = running && ordered.length ? nextTurn(encounter).activeId : null;
@@ -168,6 +192,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
 
   useEffect(() => {
     roster.current?.querySelector('[aria-current="step"]')?.scrollIntoView?.({ block: "nearest" });
+    strip.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ inline: "center", block: "nearest" });
   }, [encounter.activeId]);
 
   const autoStarted = useRef(false);
@@ -303,7 +328,11 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
     {running ? <header className="combat-toolbar">
       <h1 className="sr-only">{t("nav.combat")} · {encounter.name}</h1>
       <div className="combat-turns" role="status">
-        <div className="combat-round"><span className="combat-eyebrow">{t("combat.round")}</span> <strong>{encounter.round}</strong></div>
+        <div className="combat-round">
+          <span className="combat-eyebrow">{t("combat.round")}</span>
+          <strong>{encounter.round}</strong>
+          <small className="combat-elapsed">{formatCombatElapsed(encounter.round)}</small>
+        </div>
         <div className="combat-turn combat-turn-active">
           {active && <CombatPortrait row={active} />}
           <div><p className="combat-eyebrow">{t("combat.active")}</p><strong>{active?.name ?? "—"}</strong></div>
@@ -317,6 +346,21 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
       <IconButton icon="more" label={t("combat.menu")} onClick={() => setSheet("menu")} />
       <button className="combat-next" type="button" disabled={!ordered.some(row => !isDefeated(row))}
         onClick={advance}>{t("combat.next")} <span aria-hidden="true">→</span></button>
+      {activeStrip.length > 0 && <nav ref={strip} className="combat-strip" aria-label={t("combat.initiativeStrip")}>
+        {activeStrip.map(row => <button key={row.id} type="button" className="combat-strip-item"
+          data-active={row.id === encounter.activeId || undefined}
+          data-selected={row.id === selected?.id || undefined}
+          data-kind={row.kind ?? "monster"}
+          data-hp-state={hpState(row)}
+          onClick={() => {
+            setSelection(row.id);
+            roster.current?.querySelector(`[data-combatant-id="${row.id}"]`)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+          }}>
+          <span className="combat-strip-init">{row.initiative}</span>
+          <span className="combat-strip-name">{row.name}</span>
+          {row.kind !== "lair" && <span className="combat-strip-hp" data-hp-state={hpState(row)} aria-hidden="true" />}
+        </button>)}
+      </nav>}
     </header> : <header className="combat-cover">
       <div>
         <p className="combat-eyebrow">{t(encounter.finished ? "combat.finished" : "combat.preparation")}</p>
@@ -328,6 +372,44 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
       {!encounter.finished && <button className="combat-next" type="button" disabled={!ordered.some(row => !isDefeated(row))}
         onClick={advance}>{t("combat.start")} <span aria-hidden="true">→</span></button>}
     </header>}
+    {concentrationChecks.length > 0 && <section className="combat-conc-alerts" aria-label={t("combat.concentrationAlerts")}>
+      {concentrationChecks.map(row => {
+        const dc = row.concentration!.dc!;
+        const spell = row.concentration!.spell;
+        const showSpell = spell && spell !== t("combat.concentrating");
+        const rolled = concRolls[row.id]?.dc === dc ? concRolls[row.id] : undefined;
+        return <div key={row.id} className="combat-conc-alert" role="alert">
+          <div className="combat-conc-info">
+            <Icon name="flame" />
+            <strong>{row.name}</strong>
+            {showSpell && <span className="combat-conc-spell">({spell})</span>}
+            <Badge tone="warning">{t("combat.concentrationCheck").replace("{dc}", String(dc))}</Badge>
+            {rolled && <Badge tone={rolled.total >= dc ? "ok" : "danger"}>
+              {t(rolled.total >= dc ? "combat.concentrationPass" : "combat.concentrationFail").replace("{total}", String(rolled.total))}
+            </Badge>}
+          </div>
+          <div className="combat-row">
+            <Button icon="dice" onClick={() => {
+              const con = row.sheet?.saves?.con;
+              const expr = con === undefined ? "1d20" : con >= 0 ? `1d20+${con}` : `1d20${con}`;
+              const rolledResult = dice.roll(expr, `${row.name} · ${t("combat.concentrationCheck").replace("{dc}", String(dc))}`);
+              if (rolledResult) setConcRolls(prev => ({ ...prev, [row.id]: { total: rolledResult.total, dc, detail: rolledResult.detail } }));
+            }}>{t("combat.concentrationRoll")}</Button>
+            <Button onClick={() => {
+              setConcRolls(prev => { const nextMap = { ...prev }; delete nextMap[row.id]; return nextMap; });
+              void editRow(row.id, current => ({
+                ...current, concentration: current.concentration ? { spell: current.concentration.spell } : undefined,
+              }), `${row.name} · ${t("combat.kept")}`);
+            }}>{t("combat.concentrationKeep")}</Button>
+            <Button variant="danger" onClick={() => {
+              setConcRolls(prev => { const nextMap = { ...prev }; delete nextMap[row.id]; return nextMap; });
+              void editRow(row.id, current => ({ ...current, concentration: undefined }),
+                `${row.name} · ${t("combat.lost")}`);
+            }}>{t("combat.concentrationBreak")}</Button>
+          </div>
+        </div>;
+      })}
+    </section>}
     {!running && <>
       <div className="combat-section-title">
         <h2>{t("combat.roster")}</h2>
@@ -361,6 +443,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
           const sortableItem = sortable.itemProps(row, index);
           const targeted = targets.includes(row.id);
           return <li key={row.id} {...sortableItem} className={sortableItem.className + (isDefeated(row) ? " combat-defeated" : "")}
+            data-combatant-id={row.id}
             data-kind={row.kind ?? "monster"} data-targeted={targeted || undefined} data-hp-state={hpState(row)}
             data-side={row.kind === "lair" ? undefined : sideOf(row)}
             aria-current={row.id === encounter.activeId ? "step" : undefined}>
