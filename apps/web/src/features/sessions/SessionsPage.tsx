@@ -11,7 +11,8 @@ import { BodyEditor } from "../world/BodyEditor.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { campaignKey, remove, save, sortedByName, useRequest } from "../world/requests.js";
 import { SessionDiscoveries, SessionLog, TableSession } from "./TableSession.js";
-import { Button, Chip, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
+import { Badge, Button, Chip, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
+import { discoveries } from "./discoveries.js";
 import { steps, type Step } from "./steps.js";
 import { LootForm, LootList } from "./LootForm.js";
 import { CastEditor, CombatLinksEditor } from "./SessionCast.js";
@@ -195,23 +196,39 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
     setDirty(true);
   }
 
-  function saveDraft() {
-    if (tooLong || !draft.name.trim() || mutation.busy || !dirty) return;
+  function saveDraft(explicit = false) {
+    if (tooLong || !draft.name.trim() || mutation.busy) return;
+    if (!dirty) {
+      if (explicit) {
+        setSaved(true);
+        toast.success(t("sessions.saved"));
+      }
+      return;
+    }
     void mutation.run(async () => {
       const updated = await save<Session>(path, draft, true);
       setDraft(updated);
       setSaved(true);
       setDirty(false);
-      toast.success(t("sessions.saved"));
+      if (explicit) toast.success(t("sessions.saved"));
       onSave();
     });
   }
 
   useEffect(() => {
     if (!dirty || mutation.busy || mutation.error) return;
-    const timer = window.setTimeout(saveDraft, 1000);
+    const timer = window.setTimeout(() => saveDraft(false), 1800);
     return () => window.clearTimeout(timer);
   }, [draft, dirty, mutation.busy, mutation.error]);
+
+  const saveStatus = <span className="session-save-status" role="status" aria-live="polite">
+    {mutation.busy ? <Badge tone="info" icon="hourglass">{t("sessions.autosave.saving")}</Badge>
+      : dirty ? <Badge tone="warning" icon="edit">{t("sessions.autosave.unsaved")}</Badge>
+      : saved ? <Badge tone="ok" icon="check">{t("sessions.saved")}</Badge>
+      : null}
+  </span>;
+  const allClues = discoveries(draft.prep.discoveries);
+  const revealedClues = allClues.filter(item => draft.revealed?.some(entry => entry.id === item.id)).length;
 
   useEffect(() => {
     if (dirty || mutation.busy) return;
@@ -240,7 +257,7 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
   }
 
   return <div className="world-stack">
-    {draft.status !== "played" && <form className="world-stack" onSubmit={event => { event.preventDefault(); saveDraft(); }}>
+    {draft.status !== "played" && <form className="world-stack" onSubmit={event => { event.preventDefault(); saveDraft(true); }}>
       {confirmDialog}
       <fieldset className="world-plain world-stack" disabled={mutation.busy}>
         <div className="world-fields">
@@ -254,9 +271,12 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
             </select>
           </label>
         </div>
-        <div className="session-prep-view" role="group" aria-label={t("sessions.prepView")}>
-          <Chip icon="layers" selected={view === "all"} onClick={() => changeView("all")}>{t("sessions.viewAll")}</Chip>
-          <Chip icon="list" selected={view === "steps"} onClick={() => changeView("steps")}>{t("sessions.viewSteps")}</Chip>
+        <div className="session-prep-bar">
+          <div className="session-prep-view" role="group" aria-label={t("sessions.prepView")}>
+            <Chip icon="layers" selected={view === "all"} onClick={() => changeView("all")}>{t("sessions.viewAll")}</Chip>
+            <Chip icon="list" selected={view === "steps"} onClick={() => changeView("steps")}>{t("sessions.viewSteps")}</Chip>
+          </div>
+          {saveStatus}
         </div>
         {view === "all" ? <div className="session-prep-all">
           <nav className="session-steps is-row" aria-label={t("sessions.step")}>
@@ -286,6 +306,7 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
         {tooLong && <p role="alert">{t("sessions.tooLong")}</p>}
         <div className="world-row">
           <Button type="submit" variant="primary" disabled={tooLong}>{t("sessions.save")}</Button>
+          {saveStatus}
           <Link to={"/table/notes?" + sessionQuery(draft.campaignId, draft.id)}>{t("sessions.openTable")}</Link>
           <Button variant="danger" onClick={async () => {
             if (!await confirm({ title: t("sessions.confirmRemove"), tone: "danger" })) return;
@@ -293,7 +314,6 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
           }}>{t("sessions.remove")}</Button>
         </div>
       </fieldset>
-      {saved && <p role="status">{t("sessions.saved")}</p>}
       <MutationError error={mutation.error} reload={() => {
         void confirm({ title: t("sessions.confirmReload") }).then(ok => { if (ok) reload(); });
       }} />
@@ -304,7 +324,12 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
         <Button disabled={dirty || mutation.busy} onClick={refreshJournal}>{t("sessions.refreshJournal")}</Button>
       </div>
       <SessionLog session={draft} />
-      <h3>{t("sessions.discoveries")}</h3>
+      <h3 className="session-step-heading">
+        <span>{t("sessions.discoveries")}</span>
+        {allClues.length > 0 && <Badge tone={revealedClues === allClues.length ? "ok" : "neutral"}>
+          {t("session.clueProgress").replace("{revealed}", String(revealedClues)).replace("{total}", String(allClues.length))}
+        </Badge>}
+      </h3>
       <SessionDiscoveries session={draft} />
     </section>
     <section className="world-panel world-stack">

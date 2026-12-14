@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { addCombatant, addCombatants, combatantTemplate, creatureCombatants, creatureTemplate, numberedNames, pcCombatant,
-  rollDice, rollMissingPcInitiative, isDefeated, hpState, referenceResources, rollRecharge, enterCombat, holdBack, setInitiative,
+import { addCombatant, addCombatants, combatantTemplate, combatSeconds, conditionExhaustionLevel, creatureCombatants, creatureTemplate, duplicateEncounter, exhaustionLevel, numberedNames, pcCombatant,
+  rollDice, rollMissingPcInitiative, isDefeated, hpState, referenceResources, rollRecharge, enterCombat, holdBack, setExhaustion, setInitiative,
   reorderCombatants, rollMonsterInitiative, initiativeOrder, enemyXp, rosterSummary, startPrepared, type Resource, addCondition, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, referenceStats, removeCombatant, rollInitiative, setHp, type Combatant, type Encounter } from "./model.js";
 
 function row(id: string, initiative: number): Combatant {
@@ -462,4 +462,139 @@ it("moves grouped combatants together when changing initiative score and enforce
   expect(reorderCombatants(state, "w4", "orc")).toBe(state);
   expect(reorderCombatants(state, "orc", "orc")).toBe(state);
   expect(reorderCombatants(state, "missing", "orc")).toBe(state);
+});
+
+it("computes concentration DCs across damage ranges and elapsed combat seconds", () => {
+  expect(concentrationDc(0)).toBe(10);
+  expect(concentrationDc(1)).toBe(10);
+  expect(concentrationDc(20)).toBe(10);
+  expect(concentrationDc(21)).toBe(10);
+  expect(concentrationDc(22)).toBe(11);
+  expect(concentrationDc(45)).toBe(22);
+
+  const caster: Combatant = { ...row("mage", 15), kind: "pc", hp: 40, maxHp: 40, concentration: { spell: "Haste" } };
+  const hit1 = adjustHp(caster, -24);
+  expect(hit1.concentration).toEqual({ spell: "Haste", dc: 12 });
+  // Smaller subsequent hit keeps the higher pending DC.
+  const hit2 = adjustHp(hit1, -6);
+  expect(hit2.concentration).toEqual({ spell: "Haste", dc: 12 });
+  // Healing does not alter concentration.
+  expect(adjustHp(hit2, 5).concentration).toEqual({ spell: "Haste", dc: 12 });
+  // Dropping to 0 HP breaks concentration.
+  expect(adjustHp(hit2, -50).concentration).toBeUndefined();
+
+  expect(combatSeconds(0)).toBe(0);
+  expect(combatSeconds(1)).toBe(6);
+  expect(combatSeconds(3)).toBe(18);
+  expect(combatSeconds(-2)).toBe(0);
+});
+
+it("tracks schema-compatible exhaustion levels 1–6 and preserves other conditions", () => {
+  const base: Combatant = {
+    ...row("scout", 12),
+    conditions: [{ id: "p1", name: "Prone", kind: "prone", turns: null }],
+  };
+  let seq = 0;
+  const newId = () => "ex-" + ++seq;
+  const label = (lvl: number) => `Exhaustion ${lvl}`;
+
+  expect(exhaustionLevel(base.conditions)).toBe(0);
+  expect(conditionExhaustionLevel({ kind: "exhaustion" })).toBe(1);
+  expect(conditionExhaustionLevel({ kind: "exhaustion:5" })).toBe(5);
+  expect(conditionExhaustionLevel({ kind: "exhaustion:7" })).toBeUndefined();
+  expect(conditionExhaustionLevel({ kind: "prone" })).toBeUndefined();
+
+  const lvl2 = setExhaustion(base, 2, newId, label);
+  expect(exhaustionLevel(lvl2.conditions)).toBe(2);
+  expect(lvl2.conditions).toEqual([
+    { id: "p1", name: "Prone", kind: "prone", turns: null },
+    { id: "ex-1", name: "Exhaustion 2", kind: "exhaustion:2", turns: null },
+  ]);
+
+  // Updating level reuses the same condition ID and clamps above 6.
+  const lvl6 = setExhaustion(lvl2, 9, newId, label);
+  expect(exhaustionLevel(lvl6.conditions)).toBe(6);
+  expect(lvl6.conditions[1]).toEqual({ id: "ex-1", name: "Exhaustion 6", kind: "exhaustion:6", turns: null });
+
+  // Exhaustion persists across turn advances.
+  const advanced = nextTurn(nextTurn(encounter([lvl6, row("goblin", 5)])));
+  expect(exhaustionLevel(advanced.combatants[0]!.conditions)).toBe(6);
+
+  // Level 0 clears exhaustion (including legacy plain `kind: "exhaustion"`).
+  const legacy: Combatant = { ...row("hero", 10), conditions: [{ id: "old", name: "Exhaustion", kind: "exhaustion", turns: null }] };
+  expect(exhaustionLevel(legacy.conditions)).toBe(1);
+  expect(setExhaustion(legacy, 0, newId, label).conditions).toEqual([]);
+  expect(setExhaustion(lvl6, 0, newId, label).conditions).toEqual([{ id: "p1", name: "Prone", kind: "prone", turns: null }]);
+});
+
+it("duplicates an encounter into a clean prepared copy with fresh IDs and remapped groups", () => {
+  const source: Encounter = {
+    ...encounter([
+      {
+        id: "m1", name: "Wolf 1", kind: "monster", initiative: 14, hp: 2, maxHp: 11, ac: 13, group: "pack-old",
+        tempHp: 4, reactionUsed: true, concentration: { spell: "Hunter's Mark", dc: 10 }, note: "Alpha",
+        conditions: [{ id: "c1", name: "Prone", kind: "prone", turns: null }],
+        legendary: { max: 3, used: 2 },
+        resources: [{ id: "r0", name: "Howl", kind: "recharge", max: 1, used: 1, recharge: 5, lastRoll: 3 }],
+      },
+      {
+        id: "m2", name: "Wolf 2", kind: "monster", initiative: 14, hp: 0, maxHp: 11, ac: 13, group: "pack-old",
+        defeated: true, conditions: [],
+      },
+      {
+        id: "m3", name: "Shade", kind: "monster", initiative: 8, hp: 0, maxHp: 0, defeated: false, waiting: true, conditions: [],
+      },
+      {
+        id: "pc1", name: "Nara", kind: "pc", initiative: 18, hp: 0, maxHp: 25, ac: 16,
+        deathSaves: { successes: 1, failures: 2 }, conditions: [],
+      },
+    ]),
+    id: "enc-old",
+    campaignId: "camp-1",
+    name: "Forest ambush",
+    round: 4,
+    activeId: "m1",
+    acted: ["pc1"],
+    finished: true,
+    log: [{ id: "l1", at: "2026-01-01T00:00:00.000Z", text: "Started" }],
+  };
+
+  let idSeq = 0;
+  const newId = () => "fresh-" + ++idSeq;
+  const fresh = () => ({ id: "enc-new", createdAt: "t1", updatedAt: "t1", version: 0, deletedAt: null });
+
+  const copy = duplicateEncounter(source, "Forest ambush (copy)", fresh, newId);
+  expect(copy).toMatchObject({
+    id: "enc-new",
+    campaignId: "camp-1",
+    name: "Forest ambush (copy)",
+    round: 0,
+    activeId: null,
+    acted: [],
+    finished: false,
+  });
+  expect(copy.log).toBeUndefined();
+  expect(copy.combatants).toHaveLength(4);
+  expect(copy.combatants.map(c => c.id)).not.toContain("m1");
+  expect(copy.combatants.map(c => c.id)).not.toContain("pc1");
+  expect(new Set(copy.combatants.map(c => c.id)).size).toBe(4);
+
+  const [w1, w2, shade, pc] = copy.combatants;
+  expect(w1).toMatchObject({
+    name: "Wolf 1", hp: 11, maxHp: 11, ac: 13, note: "Alpha", conditions: [],
+    legendary: { max: 3, used: 0 },
+    resources: [{ id: "r0", name: "Howl", kind: "recharge", max: 1, used: 0, recharge: 5 }],
+  });
+  expect(w1!.tempHp).toBeUndefined();
+  expect(w1!.reactionUsed).toBeUndefined();
+  expect(w1!.concentration).toBeUndefined();
+  expect(w1!.resources![0]!.lastRoll).toBeUndefined();
+  expect(w1!.group).toBeTruthy();
+  expect(w1!.group).not.toBe("pack-old");
+  expect(w2!.group).toBe(w1!.group);
+  expect(w2!.hp).toBe(11);
+  expect(w2!.defeated).toBeUndefined();
+  expect(shade).toMatchObject({ hp: 0, maxHp: 0, defeated: false, waiting: true });
+  expect(pc).toMatchObject({ name: "Nara", hp: 25, maxHp: 25, conditions: [] });
+  expect(pc!.deathSaves).toBeUndefined();
 });

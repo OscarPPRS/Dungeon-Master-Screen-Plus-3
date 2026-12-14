@@ -259,13 +259,20 @@ li[data-kind="pc"] .combat-portrait, .combat-portrait[data-kind="pc"] { color: v
 .combat-actions-target strong { font: 1.15rem var(--combat-serif); }
 .combat-actions-target small { flex: 1 1 8rem; color: var(--text-muted); }
 .combat-numberpad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: var(--gap-sm); align-items: start; }
-.combat-numberpad input[type="number"] { width: 100%; font: 700 1.8rem/1 var(--combat-serif); text-align: center; min-height: calc(var(--hit) * 1.5); }
+.combat-numberpad-side { display: grid; gap: var(--gap-xs); min-width: 0; }
+.combat-numberpad input[type="number"] { width: 100%; font: 700 1.8rem/1 var(--combat-serif); text-align: center; min-height: calc(var(--hit) * 1.4); }
 .combat-keypad, .combat-condition-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-xs); }
 .combat-keypad .ui-button { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-.combat-actions-main { display: grid; grid-template-columns: 1fr 1fr auto; gap: var(--gap-xs); }
-.combat-actions-main .ui-button { font-size: 1.05rem; }
+.combat-actions-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
+.combat-actions-main > .ui-button { flex: 1 1 6.5rem; font-size: 1.05rem; }
+.combat-quick-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-xs); }
+.combat-quick-chips .ui-button { font-variant-numeric: tabular-nums; padding-inline: var(--gap-xs); border: 1px solid var(--border); }
+.combat-last-roll { width: 100%; border: 1px solid var(--border-control); font-size: var(--font-small); padding-inline: var(--gap-xs); }
 .combat-actions-more { display: flex; flex-wrap: wrap; gap: var(--gap-xs); }
 .combat-actions-more .ui-button { flex: 1 1 auto; }
+.combat-exhaustion-row { display: grid; gap: var(--gap-xs); padding-block: var(--gap-xs); border-top: 1px solid var(--border); }
+.combat-conc-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); padding-top: var(--gap-xs); border-top: 1px solid var(--border); }
+.combat-conc-toggle input { flex: 1 1 12rem; }
 
 /* Selected creature */
 .combat-profile {
@@ -318,9 +325,11 @@ li[data-kind="pc"] .combat-portrait, .combat-portrait[data-kind="pc"] { color: v
   .combat [aria-current="step"] { animation: none; }
 }
 
+@media (max-width: 900px), (max-height: 820px) {
+  .combat-actions { position: static; }
+}
 @media (max-width: 900px) {
   .combat-desk, .combat-preparation { grid-template-columns: minmax(0, 1fr); }
-  .combat-actions { position: static; }
 }
 @media (max-width: 600px) {
   .combat-quick-item { grid-template-columns: minmax(0, 1fr) auto; }
@@ -371,3 +380,79 @@ li[data-kind="pc"] .combat-portrait, .combat-portrait[data-kind="pc"] { color: v
 .combat-waiting h2 svg { width: 1em; height: 1em; }
 .combat-waiting ul { display: grid; gap: var(--gap-xs); margin: 0; padding: 0; list-style: none; }
 .combat-waiting li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap-xs); align-items: center; opacity: .85; }
+
+/* Pinned initiative strip, elapsed combat time & concentration alerts */
+.combat-panel:has(.combat-strip) { --combat-toolbar: calc(var(--hit) * 2 + 3 * var(--gap-sm) + 12px); }
+.combat-elapsed { display: block; color: var(--text-muted); font-size: var(--font-tiny); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.combat-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--gap-xs);
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+  padding-block: 2px;
+  scrollbar-width: thin;
+}
+.combat-strip-item {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  min-height: var(--hit);
+  padding: 0 var(--gap-sm);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--entity-monster);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-small);
+  white-space: nowrap;
+}
+.combat-strip-item[data-kind="pc"] { border-inline-start-color: var(--entity-pc); }
+.combat-strip-item[data-kind="lair"] { border-inline-start-color: var(--entity-location); }
+.combat-strip-item[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: var(--glow-accent);
+  font-weight: 700;
+}
+.combat-strip-item[data-selected="true"]:not([data-active="true"]) { border-color: var(--border-strong); background: var(--surface-2); }
+.combat-strip-init {
+  color: var(--accent);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.combat-strip-name { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.combat-strip-hp {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--ok);
+  flex: none;
+}
+.combat-strip-hp[data-hp-state="bloodied"] { background: var(--warning); }
+.combat-strip-hp[data-hp-state="down"], .combat-strip-hp[data-hp-state="defeated"] { background: var(--danger); }
+
+.combat-conc-alerts { display: grid; gap: var(--gap-xs); }
+.combat-conc-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm);
+  padding: var(--gap-sm) var(--gap);
+  border: 1px solid var(--warning);
+  border-inline-start: 4px solid var(--warning);
+  border-radius: var(--radius);
+  background: var(--warning-bg);
+}
+.combat-conc-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-xs);
+  color: var(--text);
+}
+.combat-conc-info > svg { color: var(--warning); flex: none; }
+.combat-conc-spell { color: var(--text-muted); font-style: italic; }

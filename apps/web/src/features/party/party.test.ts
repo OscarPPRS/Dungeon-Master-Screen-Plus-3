@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { signed, sortParty } from "./party.js";
+import { evaluatePassiveCheck, signed, sortParty } from "./party.js";
 
 const pc = (name: string, perception?: number) => ({ name, data: { passives: perception === undefined ? {} : { perception } } });
 
@@ -12,4 +12,12 @@ it("sorts the party by name or by passive Perception, highest first and missing 
 
 it("signs save bonuses", () => {
   expect([signed(3), signed(0), signed(-1)]).toEqual(["+3", "+0", "−1"]);
+});
+
+it("evaluates passive scores against a secret target DC", () => {
+  expect(evaluatePassiveCheck(15, 15)).toBe("pass");
+  expect(evaluatePassiveCheck(17, 15)).toBe("pass");
+  expect(evaluatePassiveCheck(14, 15)).toBe("fail");
+  expect(evaluatePassiveCheck(undefined, 15)).toBe("unknown");
+  expect(evaluatePassiveCheck(15, Number.NaN)).toBe("unknown");
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../../core/i18n.js";
 import { Badge, Button, Card, Chip, Icon, entityIcon } from "../../core/ui/index.js";
 import { ABILITIES, type EntityOf } from "@dmsp/shared";
+import { useDice } from "../reference/dice/index.js";
 import { CombatReference } from "./CombatReference.js";
 import { CombatSheet, NumberPad, conditionLabel, signed } from "./CombatActions.js";
 import { freshRecord } from "../map/requests.js";
@@ -153,6 +154,7 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
   /** Holds the combatant back as a reinforcement. */
   hold?: () => void;
 }) {
+  const dice = useDice();
   const [showReference, setShowReference] = useState(false);
   const [stats, setStats] = useState(false);
   const monsterLike = row.kind !== "pc" && row.kind !== "lair";
@@ -225,10 +227,15 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
         {row.concentration && <Chip>{row.concentration.spell}</Chip>}
         {row.concentration?.dc && <div className="combat-row" role="status">
           <strong>{t("combat.concentrationSave").replace("{dc}", String(row.concentration.dc))}</strong>
+          <Button icon="dice" onClick={() => {
+            const con = row.sheet?.saves?.con;
+            const expr = con === undefined ? "1d20" : con >= 0 ? `1d20+${con}` : `1d20${con}`;
+            dice.roll(expr, `${row.name} · ${t("combat.concentrationSave").replace("{dc}", String(row.concentration!.dc))}`);
+          }}>{t("combat.concentrationRoll")}</Button>
           <Button onClick={() => void update(current => ({ ...current,
             concentration: current.concentration ? { spell: current.concentration.spell } : undefined,
           }))}>{t("combat.kept")}</Button>
-          <Button onClick={() => void update(current => ({ ...current, concentration: undefined }))}>{t("combat.lost")}</Button>
+          <Button variant="danger" onClick={() => void update(current => ({ ...current, concentration: undefined }))}>{t("combat.lost")}</Button>
         </div>}
       </>}
       {editable && <details>

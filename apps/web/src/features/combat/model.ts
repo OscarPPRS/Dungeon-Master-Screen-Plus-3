@@ -314,6 +314,95 @@ export function concentrationDc(damage: number) {
   return Math.max(10, Math.floor(damage / 2));
 }
 
+/** Elapsed in-game combat time in seconds (6 seconds per round). */
+export function combatSeconds(round: number) {
+  return Math.max(0, Math.floor(round)) * 6;
+}
+
+/** Extracts exhaustion level (1–6) from a condition's kind (`"exhaustion"` → 1, `"exhaustion:N"` → N). */
+export function conditionExhaustionLevel(effect: Pick<Condition, "kind">): number | undefined {
+  if (effect.kind === "exhaustion") return 1;
+  const match = /^exhaustion:([1-6])$/.exec(effect.kind ?? "");
+  return match ? Number(match[1]) : undefined;
+}
+
+/** Current exhaustion level (0–6) across a combatant's conditions. */
+export function exhaustionLevel(conditions: readonly Condition[]): number {
+  return conditions.reduce((max, effect) => Math.max(max, conditionExhaustionLevel(effect) ?? 0), 0);
+}
+
+/** Sets exhaustion level (0 clears it, 1–6 stores a schema-compatible `exhaustion:<level>` condition). */
+export function setExhaustion(
+  row: Combatant,
+  level: number,
+  newId: () => string,
+  label: (lvl: number) => string,
+): Combatant {
+  const clamped = Math.max(0, Math.min(6, Math.floor(level)));
+  const existing = row.conditions.find(effect => conditionExhaustionLevel(effect) !== undefined);
+  const rest = row.conditions.filter(effect => conditionExhaustionLevel(effect) === undefined);
+  if (clamped === 0) return existing ? { ...row, conditions: rest } : row;
+  if (!existing && rest.length >= 30) return row;
+  const condition: Condition = {
+    id: existing?.id ?? newId(),
+    name: label(clamped).slice(0, 120),
+    kind: `exhaustion:${clamped}`,
+    turns: null,
+  };
+  return { ...row, conditions: [...rest, condition] };
+}
+
+/** Clones an encounter into a fresh prepared encounter (full HP, fresh IDs, cleared round/conditions/state). */
+export function duplicateEncounter(
+  source: Encounter,
+  name: string,
+  fresh: () => SyncFields,
+  newId: () => string,
+): Encounter {
+  const groups = new Map<string, string>();
+  const combatants: Combatant[] = source.combatants.map(row => {
+    const group = row.group ? (groups.get(row.group) ?? (() => {
+      const id = newId();
+      groups.set(row.group!, id);
+      return id;
+    })()) : undefined;
+    const resources = row.resources?.length
+      ? row.resources.map(({ lastRoll: _, ...entry }) => ({ ...entry, used: 0 }))
+      : undefined;
+    const {
+      tempHp: _tempHp,
+      defeated: _defeated,
+      deathSaves: _deathSaves,
+      reactionUsed: _reactionUsed,
+      concentration: _concentration,
+      legendary,
+      group: _group,
+      resources: _resources,
+      ...base
+    } = row;
+    return {
+      ...base,
+      id: newId(),
+      hp: row.maxHp,
+      conditions: [],
+      ...(row.kind === "monster" && row.maxHp === 0 && { defeated: false }),
+      ...(legendary && { legendary: { max: legendary.max, used: 0 } }),
+      ...(group && { group }),
+      ...(resources && { resources }),
+    };
+  });
+  return {
+    ...fresh(),
+    campaignId: source.campaignId,
+    name: name.trim().slice(0, 120) || source.name,
+    combatants,
+    round: 0,
+    activeId: null,
+    acted: [],
+    finished: false,
+  };
+}
+
 export function applyHp(encounter: Encounter, ids: readonly string[], delta: number): Encounter {
   return { ...encounter, combatants: encounter.combatants.map(row => ids.includes(row.id) ? adjustHp(row, delta) : row) };
 }
