@@ -17,4 +17,4 @@ export { Badge, Chip, type ChipProps, type Tone } from "./Badge.js";
 export { ConfirmDialog, useConfirm, type ConfirmDialogProps, type ConfirmRequest } from "./ConfirmDialog.js";
 export { Sortable, DragHandle, useSortable, arrayMove, type DragHandleProps, type SortableOptions, type SortableProps } from "./Sortable.js";
 export { ThemeToggle } from "./ThemeToggle.js";
-export { useTheme, getTheme, setTheme, readStored, writeStored, type Theme } from "./theme.js";
+export { useTheme, getTheme, setTheme, cycleTheme, normalizeTheme, themeOrder, readStored, writeStored, type Theme } from "./theme.js";

@@ -1,14 +1,21 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { DiceTray, DiceTrayProvider } from "../features/reference/dice/index.js";
-import { campaignKey } from "../features/world/requests.js";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { ROUTES, type Page } from "@dmsp/shared";
+import { DiceTray, DiceTrayProvider, useDice } from "../features/reference/dice/index.js";
+import { campaignKey, useRequest } from "../features/world/requests.js";
 import { CampaignScope, scopedLink, useCampaignScope, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
 import { LanguagePicker } from "./LanguagePicker.js";
-import { Button, EmptyState, Icon, IconButton, PageHeader, ThemeToggle, ToastProvider, useConfirm, type IconName } from "./ui/index.js";
+import {
+  Button, EmptyState, Icon, IconButton, PageHeader, ThemeToggle, ToastProvider, readStored, useConfirm, writeStored,
+  type IconName,
+} from "./ui/index.js";
 import "./layouts.css";
 
 const CommonSearch = lazy(() => import("./CommonSearch.js"));
+const ShortcutsDialog = lazy(() => import("./ShortcutsDialog.js"));
+
+const railCollapsedKey = "dmsp.railCollapsed";
 
 const navigation: Record<ShellMode, Array<[string, MessageKey, IconName]>> = {
   manage: [
@@ -24,90 +31,271 @@ const navigation: Record<ShellMode, Array<[string, MessageKey, IconName]>> = {
 };
 
 function CampaignShell({ mode }: { mode: ShellMode }) {
-  const table = mode === "table";
-  const scope = useCampaignScope(table);
-  const { campaigns, campaignId, loading, failed } = scope;
-  const navigate = useNavigate();
-  const searchButton = useRef<HTMLButtonElement>(null);
-  const home = table ? "/table/home" : "/manage";
-  const [searchOpen, setSearchOpen] = useState(false);
-  useEffect(() => {
-    function openSearch(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.key !== "/" || event.altKey || event.ctrlKey || event.metaKey ||
-        document.querySelector("dialog[open]") ||
-        (event.target instanceof HTMLElement &&
-          event.target.closest("input, textarea, select, [contenteditable]"))) return;
-      event.preventDefault();
-      searchButton.current?.focus();
-      setSearchOpen(true);
-    }
-    window.addEventListener("keydown", openSearch);
-    return () => window.removeEventListener("keydown", openSearch);
-  }, []);
-
+  const scope = useCampaignScope(mode === "table");
   return <CampaignScope.Provider value={scope}>
-    <div className={`campaign-shell ${table ? "table" : "manage"}`}>
-      <ToastProvider>
-        <header className="shell-header">
-          <Link to={scopedLink(home, scope)} className="shell-brand">
-            <span className="shell-seal" aria-hidden="true"><Icon name="dice" /></span>
-            <span>{t("app.title")}</span>
-          </Link>
-          <div className="shell-controls">
-            <label className="shell-picker shell-campaign">
-              <Icon name="campaigns" />
-              <span className="shell-picker-label">{t("campaigns.current")}</span>
-              <select value={campaignId ?? ""} onChange={event => {
-                const id = event.target.value;
-                localStorage.setItem(campaignKey, id);
-                navigate(scopedLink(home, { campaignId: id, sessionId: null }));
-              }}>
-                {!campaignId && <option value="" disabled>{t(loading ? "world.loading" : "campaigns.choose")}</option>}
-                {campaignId && !scope.campaign && <option value={campaignId} disabled>
-                  {t(loading ? "world.loading" : "shell.campaignUnavailable")}
-                </option>}
-                {campaigns.map(entry => <option value={entry.id} key={entry.id}>{entry.name}</option>)}
-              </select>
-            </label>
-            <button ref={searchButton} type="button" className="ui-button ui-secondary shell-search-button"
-              aria-haspopup="dialog" onClick={() => setSearchOpen(true)}>
-              <Icon name="search" /><span>{t("shell.search")}</span><kbd aria-hidden="true">/</kbd>
-            </button>
-            <ThemeToggle />
-            <LanguagePicker />
-            {table && <TableMenu onPrepare={() => navigate(scopedLink("/manage", scope))} />}
-          </div>
-        </header>
-        <div className="shell-rail">
-          {/* Table mode keeps the switch in the header menu so a stray tap on the bottom bar can't leave the game. */}
-          {!table && <nav className="shell-modes" aria-label={t("mode.choose")}>
-            {(["manage", "table"] as const).map(target => <Link key={target}
-              aria-current={target === mode ? "true" : undefined} to={scopedLink(target === "table" ? "/table/home" : "/manage", scope)}>
-              <Icon name={target === "manage" ? "prepare" : "run"} />
-              <span>{t(target === "manage" ? "mode.manage" : "mode.table")}</span>
-            </Link>)}
-          </nav>}
-          <nav className={table ? "tabbar shell-nav" : "shell-nav"} aria-label={t(table ? "mode.table" : "mode.manage")}>
-            {navigation[mode].map(([path, label, icon]) => <NavLink key={path} end={!path || path === "home"}
-              to={scopedLink("/" + mode + (path ? "/" + path : ""), scope)}>
-              <Icon name={icon} /><span>{t(label)}</span>
-            </NavLink>)}
-          </nav>
-          {!table && failed && <span className="shell-status" role="status">
-            <Icon name="warning" /> {t("shell.campaignListUnavailable")}
-          </span>}
-        </div>
-        <main className="shell-main"><DiceTrayProvider><Outlet /><DiceTray /></DiceTrayProvider></main>
-        {searchOpen && <Suspense fallback={<span className="shell-search-loading" role="status">{t("world.loading")}</span>}>
-          <CommonSearch mode={mode} onClose={() => { setSearchOpen(false); requestAnimationFrame(() => searchButton.current?.focus()); }} />
-        </Suspense>}
-      </ToastProvider>
-    </div>
+    <ToastProvider>
+      <DiceTrayProvider>
+        <CampaignShellInner mode={mode} scope={scope} />
+      </DiceTrayProvider>
+    </ToastProvider>
   </CampaignScope.Provider>;
 }
 
-/** Header overflow menu in Table mode: leaving the table asks first. */
-function TableMenu({ onPrepare }: { onPrepare: () => void }) {
+function CampaignShellInner({ mode, scope }: { mode: ShellMode; scope: ReturnType<typeof useCampaignScope> }) {
+  const table = mode === "table";
+  const { campaigns, campaignId, loading, failed } = scope;
+  const navigate = useNavigate();
+  const { toggle: toggleDice } = useDice();
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const home = table ? "/table/home" : "/manage";
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(() => !table && readStored(railCollapsedKey) === "1");
+  const wakeLock = useWakeLock(table);
+  const gPending = useRef(false);
+  const gTimer = useRef<number>();
+
+  function toggleRail() {
+    setRailCollapsed(previous => {
+      const next = !previous;
+      writeStored(railCollapsedKey, next ? "1" : "0");
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    function clearChord() {
+      gPending.current = false;
+      if (gTimer.current) {
+        window.clearTimeout(gTimer.current);
+        gTimer.current = undefined;
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        if (document.querySelector("dialog[open]") && !searchOpen) return;
+        event.preventDefault();
+        clearChord();
+        setSearchOpen(previous => !previous);
+        return;
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector("dialog[open]") ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest("input, textarea, select, [contenteditable]"))) {
+        clearChord();
+        return;
+      }
+      if (gPending.current) {
+        const key = event.key.toLowerCase();
+        clearChord();
+        const destinations: Record<string, string> = {
+          h: home,
+          m: "/" + mode + "/map",
+          s: table ? "/table/notes" : "/manage/sessions",
+          c: "/" + mode + "/combat",
+          t: "/" + mode + "/tree",
+          w: "/" + mode + "/world",
+          r: "/" + mode + "/reference",
+        };
+        const target = destinations[key];
+        if (target) {
+          event.preventDefault();
+          navigate(scopedLink(target, scope));
+          return;
+        }
+      }
+      if (event.key === "/") {
+        event.preventDefault();
+        searchButton.current?.focus();
+        setSearchOpen(true);
+      } else if (event.key === "d" && !event.shiftKey) {
+        event.preventDefault();
+        toggleDice();
+      } else if (event.key === "?") {
+        event.preventDefault();
+        setShortcutsOpen(true);
+      } else if (event.key === "g" && !event.shiftKey) {
+        gPending.current = true;
+        gTimer.current = window.setTimeout(clearChord, 1000);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      clearChord();
+    };
+  }, [home, mode, navigate, scope, searchOpen, table, toggleDice]);
+
+  const shellClass = `campaign-shell ${table ? "table" : "manage"}${!table && railCollapsed ? " rail-collapsed" : ""}`;
+
+  return <div className={shellClass}>
+    <header className="shell-header">
+      <div className="shell-header-start">
+        <Link to={scopedLink(home, scope)} className="shell-brand">
+          <span className="shell-seal" aria-hidden="true"><Icon name="dice" /></span>
+          <span>{t("app.title")}</span>
+        </Link>
+        {campaignId && <LiveStatusStrip mode={mode} scope={scope} />}
+      </div>
+      <div className="shell-controls">
+        <label className="shell-picker shell-campaign">
+          <Icon name="campaigns" />
+          <span className="shell-picker-label">{t("campaigns.current")}</span>
+          <select value={campaignId ?? ""} onChange={event => {
+            const id = event.target.value;
+            localStorage.setItem(campaignKey, id);
+            navigate(scopedLink(home, { campaignId: id, sessionId: null }));
+          }}>
+            {!campaignId && <option value="" disabled>{t(loading ? "world.loading" : "campaigns.choose")}</option>}
+            {campaignId && !scope.campaign && <option value={campaignId} disabled>
+              {t(loading ? "world.loading" : "shell.campaignUnavailable")}
+            </option>}
+            {campaigns.map(entry => <option value={entry.id} key={entry.id}>{entry.name}</option>)}
+          </select>
+        </label>
+        <button ref={searchButton} type="button" className="ui-button ui-secondary shell-search-button"
+          aria-haspopup="dialog" onClick={() => setSearchOpen(true)}>
+          <Icon name="search" /><span>{t("shell.search")}</span><kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
+        {table && wakeLock.active && <span className="shell-wake-badge" title={t("shell.wakeLockOn")}>
+          <Icon name="zap" label={t("shell.wakeLockOn")} />
+        </span>}
+        <ThemeToggle />
+        <LanguagePicker />
+        {table && <TableMenu wakeLock={wakeLock} onPrepare={() => navigate(scopedLink("/manage", scope))} />}
+      </div>
+    </header>
+    <div className="shell-rail">
+      {/* Table mode keeps the switch in the header menu so a stray tap on the bottom bar can't leave the game. */}
+      {!table && <nav className="shell-modes" aria-label={t("mode.choose")}>
+        {(["manage", "table"] as const).map(target => {
+          const label = t(target === "manage" ? "mode.manage" : "mode.table");
+          return <Link key={target} title={railCollapsed ? label : undefined}
+            aria-current={target === mode ? "true" : undefined} to={scopedLink(target === "table" ? "/table/home" : "/manage", scope)}>
+            <Icon name={target === "manage" ? "prepare" : "run"} />
+            <span>{label}</span>
+          </Link>;
+        })}
+      </nav>}
+      <nav className={table ? "tabbar shell-nav" : "shell-nav"} aria-label={t(table ? "mode.table" : "mode.manage")}>
+        {navigation[mode].map(([path, label, icon]) => {
+          const text = t(label);
+          return <NavLink key={path} end={!path || path === "home"} title={!table && railCollapsed ? text : undefined}
+            to={scopedLink("/" + mode + (path ? "/" + path : ""), scope)}>
+            <Icon name={icon} /><span>{text}</span>
+          </NavLink>;
+        })}
+      </nav>
+      {!table && failed && <span className="shell-status" role="status">
+        <Icon name="warning" /> <span>{t("shell.campaignListUnavailable")}</span>
+      </span>}
+      {!table && <div className="shell-rail-footer">
+        <IconButton className="shell-rail-toggle" icon={railCollapsed ? "chevron-right" : "chevron-left"}
+          label={t(railCollapsed ? "shell.railExpand" : "shell.railCollapse")}
+          title={t(railCollapsed ? "shell.railExpand" : "shell.railCollapse")}
+          aria-expanded={!railCollapsed} onClick={toggleRail} />
+      </div>}
+    </div>
+    <main className="shell-main"><Outlet /><DiceTray /></main>
+    {searchOpen && <Suspense fallback={<span className="shell-search-loading" role="status">{t("world.loading")}</span>}>
+      <CommonSearch mode={mode}
+        onOpenShortcuts={() => { setSearchOpen(false); setShortcutsOpen(true); }}
+        onClose={() => { setSearchOpen(false); requestAnimationFrame(() => searchButton.current?.focus()); }} />
+    </Suspense>}
+    {shortcutsOpen && <Suspense fallback={null}>
+      <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />
+    </Suspense>}
+  </div>;
+}
+
+type ActiveCombatSummary = { id: string; name: string; round: number; finished?: boolean; updatedAt: string };
+
+/** Lightweight, offline-safe live pills in the header: current world date (off Home) + active combat jump. */
+function LiveStatusStrip({ mode, scope }: { mode: ShellMode; scope: ReturnType<typeof useCampaignScope> }) {
+  const { pathname } = useLocation();
+  const campaignId = scope.campaignId;
+  const isHome = pathname === "/manage" || pathname === "/manage/" || pathname === "/table/home" || pathname === "/table/home/";
+  const isCombat = pathname.includes("/combat");
+  const calendar = useRequest<{ currentDate: string | null }>(
+    campaignId && !isHome ? ROUTES.world.replace(":campaignId", encodeURIComponent(campaignId)) + "/calendar" : null,
+  );
+  const combats = useRequest<Page<ActiveCombatSummary>>(
+    campaignId && !isCombat ? ROUTES.combats.replace(":campaignId", encodeURIComponent(campaignId)) + "?limit=20" : null,
+  );
+  const date = !isHome ? calendar?.data?.currentDate : null;
+  const activeCombat = !isCombat
+    ? combats?.data?.items
+      ?.filter(row => row.round > 0 && !row.finished)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    : undefined;
+  if (!date && !activeCombat) return null;
+  return <div className="shell-live-strip">
+    {date && <Link className="shell-live-pill" to={scopedLink("/" + mode + "/world", scope)} title={t("clock.calendar")}>
+      <Icon name="calendar" /><span>{date}</span>
+    </Link>}
+    {activeCombat && <Link className="shell-live-pill is-combat"
+      to={scopedLink("/" + mode + "/combat", scope, { encounter: activeCombat.id })}
+      title={t("shell.activeCombat")}>
+      <Icon name="combat" /><span>{activeCombat.name}</span><small>R{activeCombat.round}</small>
+    </Link>}
+  </div>;
+}
+
+type WakeLockSentinelLike = { release: () => Promise<void>; addEventListener: (type: "release", fn: () => void) => void };
+type NavigatorWithWakeLock = Navigator & { wakeLock?: { request: (type: "screen") => Promise<WakeLockSentinelLike> } };
+
+function useWakeLock(activeMode: boolean) {
+  const supported = activeMode && typeof navigator !== "undefined" && Boolean((navigator as NavigatorWithWakeLock).wakeLock);
+  const [enabled, setEnabled] = useState(false);
+  const [active, setActive] = useState(false);
+  const sentinel = useRef<WakeLockSentinelLike | null>(null);
+
+  const acquire = useCallback(async () => {
+    const api = (navigator as NavigatorWithWakeLock).wakeLock;
+    if (!api || sentinel.current) return;
+    try {
+      const lock = await api.request("screen");
+      sentinel.current = lock;
+      setActive(true);
+      lock.addEventListener("release", () => {
+        if (sentinel.current === lock) sentinel.current = null;
+        setActive(false);
+      });
+    } catch {
+      setActive(false);
+    }
+  }, []);
+
+  const release = useCallback(() => {
+    const current = sentinel.current;
+    sentinel.current = null;
+    setActive(false);
+    if (current) void current.release().catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!supported || !enabled) {
+      release();
+      return;
+    }
+    void acquire();
+    function onVisibility() {
+      if (document.visibilityState === "visible") void acquire();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      release();
+    };
+  }, [acquire, enabled, release, supported]);
+
+  const toggle = useCallback(() => setEnabled(previous => !previous), []);
+  return { supported, enabled, active, toggle };
+}
+
+/** Header overflow menu in Table mode: leaving the table asks first; Screen Wake Lock toggle when supported. */
+function TableMenu({ onPrepare, wakeLock }: { onPrepare: () => void; wakeLock: ReturnType<typeof useWakeLock> }) {
   const [open, setOpen] = useState(false);
   const [dialog, confirm] = useConfirm();
   const root = useRef<HTMLDivElement>(null);
@@ -134,6 +322,10 @@ function TableMenu({ onPrepare }: { onPrepare: () => void }) {
     <IconButton ref={toggle} icon="more" label={t("shell.more")} aria-haspopup="true" aria-expanded={open}
       aria-controls="shell-menu-panel" onClick={() => setOpen(!open)} />
     {open && <div id="shell-menu-panel" className="shell-menu-panel anim-pop">
+      {wakeLock.supported && <Button variant="ghost" icon="zap" aria-pressed={wakeLock.enabled}
+        onClick={() => { wakeLock.toggle(); setOpen(false); }}>
+        {t(wakeLock.enabled ? "shell.wakeLockOn" : "shell.wakeLockOff")}
+      </Button>}
       <Button variant="ghost" icon="prepare" onClick={async () => {
         setOpen(false);
         if (await confirm({ title: t("shell.leaveTable"), message: t("shell.leaveTableMessage"), confirmLabel: t("shell.leave") })) onPrepare();

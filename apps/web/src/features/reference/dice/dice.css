@@ -1,9 +1,91 @@
-.dice-tray { position: fixed; inset-inline-end: var(--gap); inset-block-end: var(--gap); z-index: 1100; display: grid; justify-items: end; gap: var(--gap-xs); }
-:where(.campaign-shell.table) .dice-tray { inset-block-end: calc(var(--touch) + 2 * var(--gap)); }
-.dice-tray-body { grid-row: 1; width: min(25rem, calc(100vw - 2 * var(--gap))); max-height: 50dvh; overflow: auto; padding: var(--gap); border: 1px solid var(--border); border-radius: var(--radius); background: var(--texture-raised), var(--surface-2); box-shadow: var(--shadow-lg); }
-.dice-tray-header, .dice-result { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
+.dice-tray {
+  position: fixed;
+  inset-inline-end: var(--gap);
+  inset-block-end: var(--gap);
+  z-index: 1100;
+  display: grid;
+  justify-items: end;
+  gap: var(--gap-sm);
+  pointer-events: none;
+}
+.dice-tray > * { pointer-events: auto; }
+:where(.campaign-shell.table) .dice-tray { inset-block-end: calc(var(--touch) + 2.5rem); }
+.dice-tray-fab {
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-md);
+}
+.dice-tray-body {
+  grid-row: 1;
+  width: min(25rem, calc(100vw - 2 * var(--gap)));
+  max-height: 62dvh;
+  overflow: auto;
+  padding: var(--gap);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--texture-raised), var(--surface);
+  box-shadow: var(--shadow-lg);
+  display: grid;
+  gap: var(--gap-sm);
+}
+.dice-tray-header, .dice-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-xs);
+}
 .dice-tray-header strong { flex: 1; }
-.dice-result { padding-block: var(--gap-xs); border-block-start: 1px solid var(--border); }
+.dice-tray-controls {
+  display: grid;
+  gap: var(--gap-sm);
+}
+.dice-mode-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+.dice-mode-group .ui-button {
+  min-height: calc(var(--hit) - 6px);
+  padding-inline: var(--gap-sm);
+  font-size: var(--font-small);
+}
+.dice-poly-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap-xs);
+}
+.dice-poly-btn {
+  padding-inline: var(--gap-sm);
+  font-variant-numeric: tabular-nums;
+}
+.dice-expr-form {
+  display: flex;
+  gap: var(--gap-xs);
+}
+.dice-expr-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--hit);
+  padding-inline: var(--gap);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.dice-expr-form input:focus { border-color: var(--accent); }
+.dice-expr-form input[aria-invalid="true"] { border-color: var(--danger); }
+.dice-error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--font-small);
+}
+.dice-result {
+  padding-block: var(--gap-xs);
+  border-block-start: 1px solid var(--border);
+}
+.dice-detail { color: var(--text-muted); }
+.dice-dropped { color: var(--text-faint); text-decoration: line-through; }
+.dice-copy-btn { margin-inline-start: auto; }
 @property --dice-count { syntax: "<integer>"; inherits: true; initial-value: 0; }
 @keyframes dice-count { from { --dice-count: 0; } }
 .dice-total { display: inline-block; font-variant-numeric: tabular-nums; animation: dice-count var(--dur-normal) var(--ease-out); }

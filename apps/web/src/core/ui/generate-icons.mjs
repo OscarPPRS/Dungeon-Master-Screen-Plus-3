@@ -16,7 +16,7 @@ const icons = {
   forward: "arrow-right", "drag-handle": "grip-vertical", grid: "layout-grid", list: "list", cards: "square-stack",
   filter: "funnel", sort: "arrow-up-down", undo: "undo-2", external: "external-link", more: "ellipsis",
   settings: "settings", language: "languages", palette: "palette", minus: "minus", "at-sign": "at-sign", layers: "layers", maximize: "maximize",
-  move: "folder-input", exit: "log-out",
+  move: "folder-input", exit: "log-out", copy: "copy", keyboard: "keyboard",
   // Things
   dice: "dices", sword: "sword", shield: "shield", heart: "heart", skull: "skull", crown: "crown", scroll: "scroll-text",
   book: "book", user: "user", users: "users", flag: "flag", store: "store", gem: "gem", castle: "castle",

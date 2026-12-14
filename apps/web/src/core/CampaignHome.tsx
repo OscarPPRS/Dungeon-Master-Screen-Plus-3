@@ -1,11 +1,13 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { ROUTES, type CampaignMap, type Entity, type MapVersion } from "@dmsp/shared";
+import { ROUTES, type CampaignMap, type Entity, type MapVersion, type Page } from "@dmsp/shared";
 import { paths } from "../features/map/requests.js";
 import { entitiesPath, entityImageUrl, useRequest, worldUrl } from "../features/world/requests.js";
 import { scopedLink, useCurrentCampaign, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
 import { Badge, Card, CardGrid, EmptyState, Icon, Skeleton, entityIcon, type IconName } from "./ui/index.js";
+
+export type DashboardClock = { id: string; entityId: string; name: string; segments: number; filled: number };
 
 const links: Record<ShellMode, Array<[string, MessageKey, MessageKey, IconName]>> = {
   manage: [
@@ -20,7 +22,7 @@ const links: Record<ShellMode, Array<[string, MessageKey, MessageKey, IconName]>
   ],
 };
 
-export default function CampaignHome({ mode }: { mode: ShellMode }) {
+export default function CampaignHome({ mode, offlineClocks }: { mode: ShellMode; offlineClocks?: DashboardClock[] }) {
   const scope = useCurrentCampaign();
   const { campaign, campaignId, loading } = scope;
   const table = mode === "table";
@@ -67,11 +69,53 @@ export default function CampaignHome({ mode }: { mode: ShellMode }) {
         <p>{t(detail)}</p>
       </Card>)}
     </CardGrid>
+    {campaign && <ActiveClocks campaignId={campaign.id} table={table} offlineClocks={offlineClocks} />}
     {campaign && overview && <RecentlyEdited campaignId={campaign.id} recent={overview.recent} table={table} />}
   </section>;
 }
 
 type Overview = { count: number; recent: Entity[] };
+
+function ActiveClocks({ campaignId, table, offlineClocks }: { campaignId: string; table: boolean; offlineClocks?: DashboardClock[] }) {
+  const result = useRequest<Page<DashboardClock>>(
+    ROUTES.world.replace(":campaignId", encodeURIComponent(campaignId)) + "/clocks?limit=20",
+  );
+  const raw = result?.data?.items ?? offlineClocks ?? [];
+  if (!raw.length) return null;
+  const clocks = [...raw]
+    .sort((a, b) => {
+      const aDone = a.filled >= a.segments ? 1 : 0;
+      const bDone = b.filled >= b.segments ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      const aRatio = a.segments > 0 ? a.filled / a.segments : 0;
+      const bRatio = b.segments > 0 ? b.filled / b.segments : 0;
+      return bRatio - aRatio || a.name.localeCompare(b.name);
+    })
+    .slice(0, 8);
+  return <section className="campaign-clocks" aria-labelledby="campaign-clocks-title">
+    <h2 id="campaign-clocks-title"><Icon name="hourglass" />{t("home.activeClocks")}</h2>
+    <CardGrid as="ul" min="15rem">
+      {clocks.map((clock, index) => {
+        const pct = clock.segments > 0 ? Math.min(100, Math.round((clock.filled / clock.segments) * 100)) : 0;
+        const done = clock.filled >= clock.segments;
+        const high = !done && pct >= 75;
+        return <Card as="li" key={clock.id} interactive entity="faction" icon="hourglass"
+          style={{ "--i": index } as CSSProperties}
+          title={<Link className="ui-card-link" to={worldUrl(campaignId, clock.entityId, table)}>{clock.name}</Link>}>
+          <div className="campaign-clock-bar" role="progressbar" aria-label={clock.name}
+            aria-valuemin={0} aria-valuemax={clock.segments} aria-valuenow={clock.filled}>
+            <span className={`campaign-clock-fill${done ? " is-done" : high ? " is-high" : ""}`}
+              style={{ width: `${pct}%` }} />
+          </div>
+          <div className="campaign-clock-row">
+            <span>{clock.filled} / {clock.segments}</span>
+            {done && <Badge tone="ok" icon="check">{t("clock.complete")}</Badge>}
+          </div>
+        </Card>;
+      })}
+    </CardGrid>
+  </section>;
+}
 
 function CampaignFacts({ campaignId, overview }: { campaignId: string; overview?: Overview }) {
   const calendar = useRequest<{ currentDate: string | null }>(

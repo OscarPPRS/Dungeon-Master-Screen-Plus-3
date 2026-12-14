@@ -47,8 +47,9 @@ export default function StyleGuide() {
   return <div className="style-guide">
     <PageHeader icon="palette" title={t("style.title")} subtitle={t("style.subtitle")} eyebrow="UI v2"
       actions={<>
-        <div className="ui-segmented" role="group" aria-label={t("ui.theme.parchment")}>
-          <IconButton icon="moon" label={t("ui.theme.toDark")} pressed={theme === "dark"} onClick={() => setTheme("dark")} />
+        <div className="ui-segmented" role="group" aria-label={t("ui.theme.cycle")}>
+          <IconButton icon="moon" label={t("ui.theme.toOled")} pressed={theme === "oled"} onClick={() => setTheme("oled")} />
+          <IconButton icon="palette" label={t("ui.theme.toLeather")} pressed={theme === "leather"} onClick={() => setTheme("leather")} />
           <IconButton icon="sun" label={t("ui.theme.toParchment")} pressed={theme === "parchment"} onClick={() => setTheme("parchment")} />
         </div>
         <ThemeToggle />

@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES } from "@dmsp/shared";
-import CampaignHome from "../core/CampaignHome.js";
+import CampaignHome, { type DashboardClock } from "../core/CampaignHome.js";
 import { t } from "../core/i18n.js";
 import { Card, CardGrid } from "../core/ui/index.js";
 import type { Encounter } from "../features/combat/model.js";
@@ -12,9 +12,13 @@ import { useSavedCampaign } from "./campaign-data.js";
 export default function TableHome() {
   const [query] = useSearchParams();
   const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
+  const cached = useSavedCampaign(campaignId);
+  const offlineClocks = Object.values(cached?.records ?? {})
+    .filter(item => item.table === "world_clocks" && !item.record.deletedAt)
+    .map(item => item.record as unknown as DashboardClock);
   return <>
     {campaignId && <ResumeCards key={campaignId} campaignId={campaignId} />}
-    <CampaignHome mode="table" />
+    <CampaignHome mode="table" offlineClocks={offlineClocks} />
   </>;
 }
 

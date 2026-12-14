@@ -1,6 +1,7 @@
 /*
  * UI system v2 tokens. See /manage/style for a live reference and docs/CONTRACTS.md for the rules.
- * Dark "ink & leather" is the default; [data-theme="parchment"] on <html> switches to the light theme.
+ * "Mesa Táctica OLED" ([data-theme="oled"]) is the default; [data-theme="leather"] (or "dark")
+ * restores Ink & Leather, and [data-theme="parchment"] switches to the light Parchment theme.
  * Every token name from v1 (--bg, --surface, --accent, ...) keeps its meaning.
  * Text/background pairs are WCAG AA (≥ 4.5:1 on --bg, --rail, --surface, --surface-2, --surface-3).
  */
@@ -8,62 +9,62 @@
   color-scheme: dark;
 
   /* Raw material palette (for decoration only; prefer the semantic tokens below). */
-  --ink: #14110e;
-  --leather: #3a2717;
-  --parchment: #efe3c8;
-  --brass: #e4b86f;
-  --crimson: #a8322b;
-  --verdigris: #4f9c86;
+  --ink: #090b0e;
+  --leather: #1b212c;
+  --parchment: #f3f6fa;
+  --brass: #f5b841;
+  --crimson: #b92b2d;
+  --verdigris: #3ecf8e;
 
-  /* Surfaces, from back to front. */
-  --bg: #14110e;
-  --rail: #1c1814;
-  --surface: #251f19;
-  --surface-2: #2f2820;
-  --surface-3: #3a3128;
-  --border: #4a3e32;
-  --border-strong: #6a5844;
-  --border-control: #8f7a62;
-  --text: #f4eadb;
-  --text-muted: #c9b9a5;
-  --text-faint: #a8977f;
+  /* Surfaces, from back to front (Mesa Táctica OLED). */
+  --bg: #090b0e;
+  --rail: #0f1217;
+  --surface: #13171e;
+  --surface-2: #1b212c;
+  --surface-3: #232a38;
+  --border: #293140;
+  --border-strong: #3b465b;
+  --border-control: #52617c;
+  --text: #f3f6fa;
+  --text-muted: #a3b0c4;
+  --text-faint: #8695ae;
 
-  /* Brass accent. */
-  --accent: #e4b86f;
-  --accent-hover: #f1cb8a;
-  --accent-soft: #e4b86f24;
-  --on-accent: #21170b;
-  --focus: #ffd98a;
+  /* Electric amber accent. */
+  --accent: #f5b841;
+  --accent-hover: #ffca62;
+  --accent-soft: #f5b84124;
+  --on-accent: #140f05;
+  --focus: #ffd275;
 
   /* Semantic states: --x is text/icon colour, --x-bg a tint for panels, --x-solid a filled control. */
-  --danger: #f08c7a;
-  --danger-text: #f08c7a;
-  --danger-bg: #a8322b33;
-  --danger-solid: #a8322b;
-  --on-danger: #fff4ec;
-  --ok: #86cfae;
-  --ok-bg: #4f9c8629;
-  --warning: #f2a65e;
-  --warning-bg: #f2a65e24;
-  --info: #94bde6;
-  --info-bg: #94bde624;
+  --danger: #f57071;
+  --danger-text: #f57071;
+  --danger-bg: #f05d5e26;
+  --danger-solid: #b92b2d;
+  --on-danger: #fff5f5;
+  --ok: #3ecf8e;
+  --ok-bg: #3ecf8e24;
+  --warning: #f59e42;
+  --warning-bg: #f59e4224;
+  --info: #6cb4ff;
+  --info-bg: #6cb4ff24;
 
   /* Entity types (chips, icons, map pins). Readable as text on every surface. */
-  --entity-location: #6fc6b3;
-  --entity-npc: #eba27f;
-  --entity-faction: #c7a2ee;
-  --entity-shop: #e6c46c;
-  --entity-item: #9cc3f0;
-  --entity-monster: #f08478;
-  --entity-threat: #f3a15c;
-  --entity-pc: #a7d888;
-  --entity-document: #dccbab;
+  --entity-location: #5ce1c6;
+  --entity-npc: #f59e7a;
+  --entity-faction: #cfa5ff;
+  --entity-shop: #f2ca63;
+  --entity-item: #88c0ff;
+  --entity-monster: #f67c72;
+  --entity-threat: #ff9d52;
+  --entity-pc: #9ee279;
+  --entity-document: #d8c7a8;
   --entity-tint: 16%; /* chip background strength, used with color-mix */
 
   /* Shape and space. */
   --radius-sm: 6px;
   --radius: 10px;
-  --radius-lg: 16px;
+  --radius-lg: 14px;
   --radius-pill: 999px;
   --gap: 12px;
   --gap-xs: calc(var(--gap) / 3);
@@ -72,28 +73,29 @@
   --page-inset: clamp(var(--gap), 2.7vw, calc(var(--gap) * 3));
   --page-max: 90rem;
   --rail-width: 14.5rem;
+  --rail-collapsed-width: 3.75rem;
 
   /* Depth. */
-  --shadow-sm: 0 1px 2px #0006, 0 1px 0 #ffffff08 inset;
-  --shadow: 0 16px 40px #0004;
-  --shadow-md: 0 6px 18px #0005, 0 1px 0 #ffffff0a inset;
-  --shadow-lg: 0 24px 60px #000a;
-  --glow-accent: 0 0 0 1px var(--accent), 0 0 18px #e4b86f33;
-  --scrim: #0c0a08d9;
-  --vignette: #00000073;
-  --glow: #e4b86f14;
-  --stitch: #e4b86f2e;
+  --shadow-sm: 0 1px 2px #00000080;
+  --shadow: 0 14px 36px #00000073;
+  --shadow-md: 0 6px 18px #00000080;
+  --shadow-lg: 0 24px 60px #000000b3;
+  --glow-accent: 0 0 0 1px var(--accent), 0 0 18px #f5b84133;
+  --scrim: #05070ae0;
+  --vignette: transparent;
+  --glow: transparent;
+  --stitch: transparent;
 
   /* Type. System fonts only: the table works offline and the tablet must not wait for webfonts. */
   --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif", serif;
+  --font-display: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --font-size: 15px;
   --font-small: .875rem;
   --font-tiny: .75rem;
-  --font-brand: 1.2rem;
-  --font-heading: 1.5rem;
-  --font-title: clamp(1.6rem, 2.6vw, 2.2rem);
-  --font-hero: clamp(2.4rem, 5vw, 4.5rem);
+  --font-brand: 1.15rem;
+  --font-heading: 1.45rem;
+  --font-title: clamp(1.55rem, 2.5vw, 2.15rem);
+  --font-hero: clamp(2.3rem, 4.8vw, 4.2rem);
   --tracking-caps: .09em;
 
   /* Targets. --hit is the current minimum target: 44 px in Manage, 48 px inside the Table shell. */
@@ -113,10 +115,78 @@
   --dur-slow: 320ms;
   --stagger: 28ms;
 
-  /*
-   * Textures: tiny SVG noise tiles (rasterised once by the browser, then cached) plus gradients.
-   * Use as the first layers of a background shorthand: `background: var(--texture-surface), var(--surface);`
-   */
+  /* OLED surfaces stay pure and flat (no SVG noise textures). */
+  --texture-page: none;
+  --texture-rail: none;
+  --texture-surface: none;
+  --texture-raised: none;
+}
+
+/* Ink & Leather theme: warm dark vellum, dark leather and brass. */
+:root[data-theme="leather"],
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #14110e;
+  --leather: #3a2717;
+  --parchment: #efe3c8;
+  --brass: #e4b86f;
+  --crimson: #a8322b;
+  --verdigris: #4f9c86;
+
+  --bg: #14110e;
+  --rail: #1c1814;
+  --surface: #251f19;
+  --surface-2: #2f2820;
+  --surface-3: #3a3128;
+  --border: #4a3e32;
+  --border-strong: #6a5844;
+  --border-control: #8f7a62;
+  --text: #f4eadb;
+  --text-muted: #c9b9a5;
+  --text-faint: #a8977f;
+
+  --accent: #e4b86f;
+  --accent-hover: #f1cb8a;
+  --accent-soft: #e4b86f24;
+  --on-accent: #21170b;
+  --focus: #ffd98a;
+
+  --danger: #f08c7a;
+  --danger-text: #f08c7a;
+  --danger-bg: #a8322b33;
+  --danger-solid: #a8322b;
+  --on-danger: #fff4ec;
+  --ok: #86cfae;
+  --ok-bg: #4f9c8629;
+  --warning: #f2a65e;
+  --warning-bg: #f2a65e24;
+  --info: #94bde6;
+  --info-bg: #94bde624;
+
+  --entity-location: #6fc6b3;
+  --entity-npc: #eba27f;
+  --entity-faction: #c7a2ee;
+  --entity-shop: #e6c46c;
+  --entity-item: #9cc3f0;
+  --entity-monster: #f08478;
+  --entity-threat: #f3a15c;
+  --entity-pc: #a7d888;
+  --entity-document: #dccbab;
+  --entity-tint: 16%;
+
+  --radius-lg: 16px;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif", serif;
+
+  --shadow-sm: 0 1px 2px #0006, 0 1px 0 #ffffff08 inset;
+  --shadow: 0 16px 40px #0004;
+  --shadow-md: 0 6px 18px #0005, 0 1px 0 #ffffff0a inset;
+  --shadow-lg: 0 24px 60px #000a;
+  --glow-accent: 0 0 0 1px var(--accent), 0 0 18px #e4b86f33;
+  --scrim: #0c0a08d9;
+  --vignette: #00000073;
+  --glow: #e4b86f14;
+  --stitch: #e4b86f2e;
+
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .93 0 0 0 0 .82 .16 0 0 0 -.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .018' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0 0 0 -.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
   --texture-page:
@@ -131,6 +201,13 @@
 /* Light theme: aged parchment, iron-gall ink, dark brass. */
 :root[data-theme="parchment"] {
   color-scheme: light;
+  --ink: #2a1d12;
+  --leather: #6a5844;
+  --parchment: #efe3c8;
+  --brass: #754a0a;
+  --crimson: #a3261c;
+  --verdigris: #265f45;
+
   --bg: #ece0c6;
   --rail: #e7d9bc;
   --surface: #f7efdc;
@@ -172,6 +249,9 @@
   --entity-document: #6a5434;
   --entity-tint: 12%;
 
+  --radius-lg: 16px;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif", serif;
+
   --shadow-sm: 0 1px 2px #4a321a26;
   --shadow: 0 14px 34px #4a321a2e;
   --shadow-md: 0 6px 16px #4a321a29;
@@ -184,6 +264,10 @@
 
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .24 0 0 0 0 .12 .22 0 0 0 -.07'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .016' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .36 0 0 0 0 .14 .42 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+  --texture-page:
+    radial-gradient(120% 70% at 50% -12%, var(--glow), transparent 62%),
+    radial-gradient(140% 110% at 50% 45%, transparent 58%, var(--vignette) 100%),
+    var(--grain), var(--mottle);
   --texture-rail: linear-gradient(180deg, #fff8e840, transparent 40%, #6b4a2414), var(--grain), var(--mottle);
   --texture-surface: linear-gradient(180deg, #fffaf04d, transparent 50%), var(--grain);
   --texture-raised: linear-gradient(180deg, #fffaf080, transparent 60%), var(--grain);
