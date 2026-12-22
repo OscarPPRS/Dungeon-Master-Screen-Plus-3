@@ -19,12 +19,12 @@
 .party-table :is(th, td) { padding: var(--gap-xs) var(--gap-sm); text-align: start; vertical-align: top;
   border-block-end: 1px solid var(--border); }
 .party-table thead th { position: sticky; top: 0; background: var(--surface-2); color: var(--text-muted);
-  font-weight: 600; letter-spacing: var(--tracking-caps); white-space: nowrap; }
+  font-weight: 600; white-space: nowrap; }
 .party-table tbody tr:last-child > * { border-block-end: 0; }
 .party-table tbody tr[data-check="pass"] { background: var(--ok-bg); }
-.party-table tbody tr[data-check="pass"] th { background: var(--ok-bg); border-inline-start: 3px solid var(--ok); }
+.party-table tbody tr[data-check="pass"] th { background: var(--ok-bg); }
 .party-table tbody tr[data-check="fail"] { background: var(--danger-bg); }
-.party-table tbody tr[data-check="fail"] th { background: var(--danger-bg); border-inline-start: 3px solid var(--danger); }
+.party-table tbody tr[data-check="fail"] th { background: var(--danger-bg); }
 .party-table td[data-active-skill] { font-weight: 700; color: var(--accent); }
 .party-table tbody th { position: sticky; inset-inline-start: 0; background: var(--surface); min-width: 10rem; font-weight: 400; }
 .party-table tbody th small { display: block; color: var(--text-muted); }
@@ -59,7 +59,7 @@
 .party-card-passives { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .party-card-details { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
 .party-card :is(dt, dd) { margin: 0; }
-.party-card dt { color: var(--text-muted); font-size: var(--font-tiny); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.party-card dt { color: var(--text-muted); font-size: var(--font-tiny); }
 .party-card dd { font-variant-numeric: tabular-nums; }
 .party-card [data-active-skill] { padding: var(--gap-xs); border-radius: var(--radius-sm); background: var(--accent-soft); }
 .party-card [data-active-skill] dd { color: var(--accent); font-weight: 700; }

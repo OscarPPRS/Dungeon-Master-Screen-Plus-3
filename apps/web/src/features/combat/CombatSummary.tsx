@@ -20,7 +20,7 @@ export function summaryText({ xp, perPc, rounds }: ReturnType<typeof combatSumma
   const award = t("combat.summaryXp").replace("{xp}", String(xp));
   const split = perPc === undefined ? t("combat.summaryNoActivePcs")
     : t("combat.summaryPerPc").replace("{each}", String(perPc));
-  return [count, award, split].join(" · ");
+  return [count, award, split].join(", ");
 }
 
 export function CombatSummary({ encounter, activePcCount, difficulty }: { encounter: Encounter; activePcCount: number; difficulty?: ReactNode }) {
@@ -52,7 +52,7 @@ export function CombatSummary({ encounter, activePcCount, difficulty }: { encoun
         const at = new Date().toISOString();
         await store.queue("sessions", {
           ...session, updatedAt: at, log: [...(session.log ?? []), {
-            id: id || newSessionId(), at, text: encounter.name + " · " + totals,
+            id: id || newSessionId(), at, text: encounter.name + ": " + totals,
           }],
         } as Session);
       }
@@ -72,7 +72,7 @@ export function CombatSummary({ encounter, activePcCount, difficulty }: { encoun
 
   return <Card>
     <h2>{t("combat.summary")}</h2>
-    <ul>{defeated.map(row => <li key={row.id}>{row.name} · {row.xp ?? 0} {t("combat.xp")}</li>)}</ul>
+    <ul>{defeated.map(row => <li key={row.id}>{row.name}: {row.xp ?? 0} {t("combat.xp")}</li>)}</ul>
     <p>{totals}</p>
     {difficulty}
     {!!sessions.length && <div className="combat-row">

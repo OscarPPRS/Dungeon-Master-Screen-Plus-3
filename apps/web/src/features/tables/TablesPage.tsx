@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { MAX_ENTRIES, MAX_WEIGHT, tableDie, tableNameKey, tableRanges, type RandomTable, type TableContent, type TableRoll } from "@dmsp/generators";
-import { newUuid, type ZoneProfile } from "@dmsp/shared";
+import { newUuid, type Entity, type ZoneProfile } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
 import {
   arrayMove, Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, Icon, IconButton, SkeletonCard,
@@ -9,7 +9,8 @@ import {
 } from "../../core/ui/index.js";
 import { biomeLabel } from "../generate/WorldGeneratorPage.js";
 import { EntityPicker } from "../world/EntityPicker.js";
-import { campaignKey, errorText, remove, save, sortedByName, useRequest } from "../world/requests.js";
+import { campaignKey, entitiesPath, errorText, remove, save, sortedByName, useRequest } from "../world/requests.js";
+import { documentEntries } from "./from-document.js";
 import { tablesPath } from "./requests.js";
 import "./tables.css";
 
@@ -17,20 +18,27 @@ type ZoneTables = { profile: ZoneProfile; tables: RandomTable[] };
 type HistoryRoll = { key: string; table: RandomTable; result: TableRoll };
 
 function TablesPage({ manage = false }: { manage?: boolean }) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const activeCampaign = params.get("campaign") ?? localStorage.getItem(campaignKey);
-  return <TableLibraries key={activeCampaign ?? "global"} activeCampaign={activeCampaign} manage={manage} />;
+  return <TableLibraries key={activeCampaign ?? "global"} activeCampaign={activeCampaign} manage={manage}
+    global={params.get("scope") === "global"} setGlobal={global => setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (global) next.set("scope", "global");
+      else next.delete("scope");
+      return next;
+    }, { replace: true })} />;
 }
 
-function TableLibraries({ activeCampaign, manage }: { activeCampaign: string | null; manage: boolean }) {
-  const [global, setGlobal] = useState(false);
+function TableLibraries({ activeCampaign, manage, global, setGlobal }: {
+  activeCampaign: string | null; manage: boolean; global: boolean; setGlobal: (global: boolean) => void;
+}) {
   const [history, setHistory] = useState<HistoryRoll[]>([]);
   const campaignId = global ? null : activeCampaign || null;
   return <section className="tables-page">
-    <h2>{t("tables.title")}</h2>
+    <h2 className="sr-only">{t("tables.title")}</h2>
     {activeCampaign && <div className="ui-segmented tables-scope" role="group" aria-label={t("tables.scope")}>
       <Button variant="ghost" aria-pressed={!global} onClick={() => setGlobal(false)}>{t("tables.thisCampaign")}</Button>
-      <Button variant="ghost" icon="world" aria-pressed={global} onClick={() => setGlobal(true)}>{t("tables.global")}</Button>
+      <Button variant="ghost" aria-pressed={global} onClick={() => setGlobal(true)}>{t("tables.global")}</Button>
     </div>}
     <TableWorkspace key={campaignId ?? "global"} campaignId={campaignId} manage={manage}
       history={history} onRoll={roll => setHistory(previous => [roll, ...previous].slice(0, 10))} />
@@ -49,11 +57,24 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
   const [confirmDialog, confirm] = useConfirm();
   const toast = useToast();
   const path = tablesPath(campaignId);
+  // `?fromDocument=<id>`: a new table filled in from the lines of that document.
+  const [params, setParams] = useSearchParams();
+  const documentId = manage && campaignId ? params.get("fromDocument") : null;
+  const source = useRequest<Entity>(documentId ? entitiesPath(campaignId!) + "/" + encodeURIComponent(documentId) : null);
+  const closeEditor = () => {
+    setEditing(null);
+    setError(undefined);
+    if (documentId) setParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete("fromDocument");
+      return next;
+    }, { replace: true });
+  };
   const list = useRequest<RandomTable[]>(path, revision, true, 0, true);
   const globals = useRequest<RandomTable[]>(manage && campaignId ? tablesPath(null) : null, revision, true);
   const zone = useRequest<ZoneTables>(zoneId ? path + "/zone/" + encodeURIComponent(zoneId) : null, revision);
   const items = zoneId ? zone?.data?.tables : list?.data && sortedByName(list.data);
-  const failure = error ?? zone?.error ?? list?.error;
+  const failure = error ?? source?.error ?? zone?.error ?? list?.error;
   const visible = items && (items.length > 8 ? items.filter(table => tableNameKey(table.name).includes(tableNameKey(filter))) : items);
   const library = sortedByName([...(list?.data ?? []), ...(globals?.data ?? [])]);
 
@@ -76,13 +97,13 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
     });
   }
 
-  function editor(table?: RandomTable) {
-    return <TableEditor key={table?.id ?? "new"} table={table} busy={busy} library={library}
-      onCancel={() => { setEditing(null); setError(undefined); }}
+  function editor(table?: RandomTable, initial?: TableContent) {
+    return <TableEditor key={table?.id ?? "new"} table={table} initial={initial} busy={busy} library={library}
+      onCancel={closeEditor}
       onSave={content => void perform(async () => {
         if (table) await save(path + "/" + table.id, { ...content, version: table.version }, true);
         else await save(path, { ...content, id: newUuid() });
-        setEditing(null);
+        closeEditor();
         setRevision(value => value + 1);
         toast.success(t("tables.saved"));
       })}
@@ -107,26 +128,28 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
     </div>}
     {failure && <p role="alert">{failure}</p>}
     {!items && !failure && <SkeletonCard />}
-    {items?.length === 0 && <EmptyState icon="dice" title={t("tables.first")}
-      action={manage ? <Button onClick={() => setEditing("new")}>{t("tables.create")}</Button>
+    {items?.length === 0 && !editing && !documentId && <EmptyState icon="dice" title={t("tables.first")}
+      action={manage ? <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>{t("tables.create")}</Button>
         : <Link to={manageUrl}>{t("tables.create")}</Link>} />}
-    {manage && Boolean(items?.length) && !editing && <Button icon="plus" onClick={() => setEditing("new")}>{t("tables.create")}</Button>}
+    {manage && Boolean(items?.length) && !editing && !documentId && <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>{t("tables.create")}</Button>}
     {editing === "new" && editor()}
+    {documentId && source?.data && editor(undefined, {
+      name: source.data.name, entries: documentEntries(source.data.body),
+    })}
     {Boolean(items && items.length > 8) && <label>{t("tables.filter")}<input type="search" value={filter}
       onChange={event => setFilter(event.target.value)} /></label>}
     <div className="tables-workspace">
-      <CardGrid>{visible?.map(table => <Card key={table.id} title={table.name} icon="dice"
+      <CardGrid>{visible?.map(table => <Card key={table.id} title={table.name}
         className={typeof editing === "object" && editing?.id === table.id ? "tables-editing-card" : undefined} footer={
         <div className="tables-actions">
-          <Badge>{table.entries.length} {t("tables.entries")}</Badge>
-          <Button icon="dice" variant="primary" disabled={busy || Boolean(editing)} onClick={() => roll(table)}>{t("tables.roll")}</Button>
-          {manage && <Button icon="edit" disabled={busy || Boolean(editing)} onClick={() => setEditing(table)}>{t("tables.edit")}</Button>}
+          <Button icon="dice" disabled={busy || Boolean(editing)} onClick={() => roll(table)}>{t("tables.roll")}</Button>
+          {manage && <IconButton icon="edit" label={t("tables.edit")} disabled={busy || Boolean(editing)} onClick={() => setEditing(table)} />}
         </div>}>
         {typeof editing === "object" && editing?.id === table.id && editor(editing)}
       </Card>)}</CardGrid>
       {history.length > 0 && <aside className={manage ? "tables-history" : "tables-history tables-history-table"} aria-label={t("tables.history")}>
         <details open>
-          <summary>{t("tables.history")} ({history.length})</summary>
+          <summary>{t("tables.history")}</summary>
           <div className="tables-history-list">{history.map(({ key, table, result }) => <Card key={key} className="anim-pop"
             title={table.name} footer={<div className="tables-actions">
               <IconButton icon="dice" label={t("tables.roll")} disabled={busy || Boolean(editing)}
@@ -137,9 +160,9 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
               }} />
             </div>}>
             <output>
-              {table.entries.length > 1 && <Badge>{tableDie(result.totalWeight)} → {result.roll}</Badge>}
+              {table.entries.length > 1 && <span className="world-muted">{tableDie(result.totalWeight)}: {result.roll}</span>}
               <strong>{result.entry.text}</strong>
-              {result.references?.map(({ name, roll }, index) => <Chip key={index}>{name} · {roll}</Chip>)}
+              {result.references?.map(({ name, roll }, index) => <Chip key={index}>{name}: {roll}</Chip>)}
               {result.issues?.map(issue => <Badge key={issue} tone="warning">{t(`tables.reference.${issue}`)}</Badge>)}
             </output>
           </Card>)}</div>
@@ -152,12 +175,12 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
 type EditorRow = TableContent["entries"][number] & { id: string };
 const editorRow = (entry = { text: "", weight: 1 }): EditorRow => ({ ...entry, id: newUuid() });
 
-function TableEditor({ table, busy, library, onSave, onCancel, onDelete }: {
-  table?: RandomTable; busy: boolean; library: RandomTable[];
+function TableEditor({ table, initial, busy, library, onSave, onCancel, onDelete }: {
+  table?: RandomTable; initial?: TableContent; busy: boolean; library: RandomTable[];
   onSave: (content: TableContent) => void; onCancel: () => void; onDelete?: () => void;
 }) {
-  const [name, setName] = useState(table?.name ?? "");
-  const [rows, setRows] = useState(() => (table?.entries ?? [{ text: "", weight: 1 }]).map(editorRow));
+  const [name, setName] = useState((table ?? initial)?.name ?? "");
+  const [rows, setRows] = useState(() => (table?.entries ?? (initial?.entries.length ? initial.entries : undefined) ?? [{ text: "", weight: 1 }]).map(editorRow));
   const [lines, setLines] = useState("");
   const [selectedRow, setSelectedRow] = useState<string>();
   const { ranges, total } = tableRanges(rows);
@@ -189,7 +212,7 @@ function TableEditor({ table, busy, library, onSave, onCancel, onDelete }: {
         const props = sortable.itemProps(entry, index);
         return <div key={entry.id} {...props} className={props.className + " tables-entry"}>
           <DragHandle {...sortable.handleProps(entry, index)} />
-          <span>{first <= last ? `${first}–${last}` : "—"}</span>
+          <span>{first === last ? first : first < last ? `${first}–${last}` : "—"}</span>
           <div>
             <textarea aria-label={t("tables.entry")} value={entry.text} required maxLength={4000}
               onFocus={() => setSelectedRow(entry.id)} onChange={event => update(entry.id, { text: event.target.value })} />
@@ -199,11 +222,10 @@ function TableEditor({ table, busy, library, onSave, onCancel, onDelete }: {
             required min={1} max={MAX_WEIGHT} step={1} onChange={event => update(entry.id, { weight: event.target.valueAsNumber })} />
           <IconButton label={t("world.remove")} icon="delete" disabled={rows.length === 1}
             onClick={() => setRows(previous => previous.filter(row => row.id !== entry.id))} />
-          <meter aria-label={t("tables.weight")} min={0} max={Math.max(1, total)} value={first <= last ? last - first + 1 : 0} />
         </div>;
       })}
       {sortable.status}
-      <Badge>{tableDie(total)}</Badge>
+      <p className="world-muted">{tableDie(total)}</p>
       {library.length > 0 && <label>{t("tables.insert")}<select value="" onChange={event => {
         const reference = library.find(row => row.id === event.target.value);
         const row = rows.find(row => row.id === selectedRow) ?? rows.at(-1);

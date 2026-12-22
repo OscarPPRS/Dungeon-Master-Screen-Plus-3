@@ -21,7 +21,7 @@ function challenge(value: unknown) {
   return typeof cr === "string" && cr ? t("combat.cr") + " " + cr : "";
 }
 
-const join = (...parts: unknown[]) => parts.filter(part => typeof part === "string" && part).join(" · ");
+const join = (...parts: unknown[]) => parts.filter(part => typeof part === "string" && part).join(", ");
 
 async function bookTemplate(ref: string, name?: string) {
   const { data } = await requestBook<BookRecord>(ROUTES.book + "/record?" + new URLSearchParams({ ref }));
@@ -79,7 +79,7 @@ export function QuickAdd({ encounter, monsters, apply }: { encounter: Encounter;
         template.hp ? t("combat.hp") + " " + template.hp : "") }];
   });
   const book: Option[] = (search?.data?.items ?? []).map(item => ({
-    key: "book:" + item.ref, name: item.name + (item.alias ? " · " + item.alias : ""),
+    key: "book:" + item.ref, name: item.name + (item.alias ? " (" + item.alias + ")" : ""),
     meta: join(challenge(item.facets?.cr), item.facets?.type, item.source), template: () => bookTemplate(item.ref),
   }));
 
@@ -102,7 +102,7 @@ export function QuickAdd({ encounter, monsters, apply }: { encounter: Encounter;
   }
 
   const list = (title: string, options: Option[]) => options.length > 0 && <section className="combat-quick-group" aria-label={title}>
-    <h3 className="combat-eyebrow">{title}</h3>
+    <h3>{title}</h3>
     <ul className="combat-quick-list">
       {options.map(option => {
         const quantity = Math.min(quantities[option.key] ?? 1, Math.max(1, room));
@@ -112,13 +112,13 @@ export function QuickAdd({ encounter, monsters, apply }: { encounter: Encounter;
             <strong>{option.name}</strong>
             <small>{option.meta}</small>
           </span>
-          <span className="combat-stepper" role="group" aria-label={t("combat.quantity") + " · " + option.name}>
+          <span className="combat-stepper" role="group" aria-label={t("combat.quantity") + " " + option.name}>
             <IconButton icon="minus" label={t("combat.fewer") + " " + option.name} disabled={quantity <= 1} onClick={() => set(quantity - 1)} />
-            <output aria-label={t("combat.quantity") + " · " + option.name}>{quantity}</output>
+            <output aria-label={t("combat.quantity") + " " + option.name}>{quantity}</output>
             <IconButton icon="plus" label={t("combat.more") + " " + option.name} disabled={quantity >= Math.min(20, room)}
               onClick={() => set(quantity + 1)} />
           </span>
-          <Button variant="primary" icon="plus" disabled={room < 1 || !!busy} aria-busy={busy === option.key || undefined}
+          <Button icon="plus" disabled={room < 1 || !!busy} aria-busy={busy === option.key || undefined}
             aria-label={t("combat.addNamed").replace("{name}", option.name)} onClick={() => void add(option)}>
             {t("combat.quickAdd")}</Button>
         </li>;

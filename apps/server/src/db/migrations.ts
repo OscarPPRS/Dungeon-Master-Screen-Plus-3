@@ -131,4 +131,9 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX map_markers_version ON map_markers(map_version_id);
   `,
   worldClockMigration,
+  // 8 - real-world scale of a map, for the distance ruler
+  `
+  ALTER TABLE maps ADD COLUMN scale_width REAL CHECK (scale_width > 0);
+  ALTER TABLE maps ADD COLUMN scale_unit TEXT NOT NULL DEFAULT 'mi' CHECK (scale_unit IN ('mi', 'km'));
+  `,
 ];

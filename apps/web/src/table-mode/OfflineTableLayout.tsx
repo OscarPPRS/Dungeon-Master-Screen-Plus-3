@@ -1,6 +1,6 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Badge, Icon } from "../core/ui/index.js";
+import { Button, Icon, IconButton } from "../core/ui/index.js";
 import { t } from "../core/i18n.js";
 import { TableLayout } from "../core/layouts.js";
 import { campaignKey } from "../features/world/requests.js";
@@ -26,7 +26,7 @@ function DataPreparation({ connected }: { connected: boolean }) {
   const provider = useContext(TableDataPreparationContext);
 
   return <section>
-    <strong>{t("tableOffline.data")}</strong>
+    <h3>{t("tableOffline.data")}</h3>
     {!provider && <p>{t("tableOffline.data.unavailable")}</p>}
     {!scope && <p>{t("tableOffline.data.noCampaign")}</p>}
     {scope && provider && <DataStatus key={JSON.stringify(scope)} scope={scope} connected={connected} provider={provider} />}
@@ -88,13 +88,27 @@ function DataStatus({ scope, connected, provider }: {
     <p>{t(scope.sessionId ? "tableOffline.data.session" : "tableOffline.data.campaign")}</p>
     <p role="status">{t(state === "ready" ? "tableOffline.data.savedNotes" : `tableOffline.data.${state}`)}</p>
     {state === "preparing" && <progress max={100} value={progress} aria-label={t("tableOffline.data.preparing")} />}
-    <button type="button" disabled={!connected || state === "checking" || state === "preparing"} onClick={() => void prepare()}>
+    <Button disabled={!connected || state === "checking" || state === "preparing"} onClick={() => void prepare()}>
       {t(scope.sessionId ? "tableOffline.prepareSession" : "tableOffline.prepareCampaign")}
-    </button>
+    </Button>
   </>;
 }
 
+function OfflineDialog({ close, children }: { close: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return <dialog ref={dialog} className="ui-dialog anim-dialog offline-table-dialog" aria-labelledby="offline-table-title"
+    onCancel={event => { event.preventDefault(); close(); }}>
+    <header className="ui-dialog-head">
+      <h2 id="offline-table-title">{t("tableOffline.title")}</h2>
+      <IconButton icon="close" label={t("combat.close")} onClick={close} />
+    </header>
+    {children}
+  </dialog>;
+}
+
 export function OfflineTableLayout() {
+  const [open, setOpen] = useState(false);
   const connection = useServerConnection();
   const [query] = useSearchParams();
   const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
@@ -108,31 +122,26 @@ export function OfflineTableLayout() {
   const { shell, preparing, installed, canInstall, prepareShell, clearInstall } = useTableShell();
   const canPrepare = shell === "missing" || shell === "error" || shell === "ready";
   return <TableDataPreparationContext.Provider value={campaignPreparation}><div className="offline-table">
-    <details className="offline-table-controls" data-connection={connection}>
-      <summary aria-label={t("tableOffline.title") + " · " + t(`tableOffline.connection.${connection}`)}>
-        <Icon name={connection === "online" ? "success" : connection === "checking" ? "info" : "warning"} />
-        <span className="offline-table-label">{t("tableOffline.title")}</span>
-        <span role="status"><Badge tone={connection === "online" || connection === "checking" ? "neutral" : "warning"}>
-          {t(`tableOffline.connection.${connection}`)}</Badge></span>
-      </summary>
-      <div className="offline-table-panel">
-        <section>
-          <strong>{t("tableOffline.app")}</strong>
-          <p role="status">{t(preparing ? "tableOffline.app.preparing" : `tableOffline.app.${shell}`)}</p>
-          {canPrepare && <button type="button" disabled={preparing || (shell !== "ready" && connection === "offline")}
-            onClick={() => void prepareShell()}>
-            {t(shell === "ready" ? "tableOffline.verifyApp" : "tableOffline.prepareApp")}
-          </button>}
-          {installed && <p>{t("tableOffline.installed")}</p>}
-          {!installed && canInstall && <button type="button" onClick={() => {
-            clearInstall();
-            void installTableApp().catch(() => undefined);
-          }}>{t("tableOffline.install")}</button>}
-          {!installed && !canInstall && canPrepare && <p>{t("tableOffline.installHint")}</p>}
-        </section>
-        <DataPreparation connected={connection === "online"} />
-      </div>
-    </details>
-    <TableLayout />
+    {(connection === "offline" || connection === "unreachable") && <button type="button" className="offline-table-status"
+      onClick={() => setOpen(true)}>
+      <Icon name="warning" /><span role="status">{t(`tableOffline.connection.${connection}`)}</span>
+    </button>}
+    {open && <OfflineDialog close={() => setOpen(false)}>
+      <section>
+        <h3>{t("tableOffline.app")}</h3>
+        <p role="status">{t(preparing ? "tableOffline.app.preparing" : `tableOffline.app.${shell}`)}</p>
+        {canPrepare && <Button disabled={preparing || (shell !== "ready" && connection === "offline")}
+          onClick={() => void prepareShell()}>
+          {t(shell === "ready" ? "tableOffline.verifyApp" : "tableOffline.prepareApp")}
+        </Button>}
+        {!installed && canInstall && <Button onClick={() => {
+          clearInstall();
+          void installTableApp().catch(() => undefined);
+        }}>{t("tableOffline.install")}</Button>}
+        {!installed && !canInstall && canPrepare && <p>{t("tableOffline.installHint")}</p>}
+      </section>
+      <DataPreparation connected={connection === "online"} />
+    </OfflineDialog>}
+    <TableLayout onOffline={() => setOpen(true)} />
   </div></TableDataPreparationContext.Provider>;
 }

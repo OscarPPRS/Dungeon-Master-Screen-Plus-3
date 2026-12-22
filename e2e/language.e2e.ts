@@ -13,10 +13,10 @@ test("switches the active page and remembers the language across routes and relo
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await expect(page.getByRole("heading", { name: "Prompts de IA" })).toBeVisible();
   await page.getByRole("link", { name: "Dirigir", exact: true }).click();
-  await expect(page.getByText("Preparación sin conexión", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Más opciones" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("combobox", { name: "Idioma" })).toHaveValue("es");
   await page.getByRole("combobox", { name: "Idioma" }).selectOption("en");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.getByText("Offline preparation", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "More options" })).toBeVisible();
 });

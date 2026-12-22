@@ -56,14 +56,14 @@ test("Table combat: group initiative, limited abilities, sides, reskins, bloodie
   await page.getByRole("button", { name: "Add party" }).tap();
   await page.getByRole("dialog", { name: "Enter party initiative" }).getByRole("button", { name: "Close" }).tap();
   // Level 5 party of one against two CR 2 drakes and the waiting goblin: 950 XP × 2.5 (three, party under three).
-  await expect(page.getByText("Deadly · 2375 adjusted XP (enemies only)")).toBeVisible();
+  await expect(page.getByText("Deadly: 2375 adjusted XP")).toBeVisible();
 
   // Limited abilities: spend the breath, then roll for it; spend a slot.
   await fighter("Ash drake 1").tap();
   const card = page.getByRole("region", { name: "Ash drake 1", exact: true });
   const abilities = card.getByRole("region", { name: "Limited abilities" });
-  await abilities.getByRole("button", { name: /Fire Breath · Recharge 5–6 · Available/ }).tap();
-  await expect(abilities.getByRole("button", { name: /Fire Breath · Recharge 5–6 · Used/ })).toBeVisible();
+  await abilities.getByRole("button", { name: /Fire Breath \(Recharge 5–6\): Available/ }).tap();
+  await expect(abilities.getByRole("button", { name: /Fire Breath \(Recharge 5–6\): Used/ })).toBeVisible();
   await expect.poll(async () => (await byName("Ash drake 1"))?.resources?.[1]?.used).toBe(1);
   await abilities.getByRole("button", { name: "Roll d6 for Fire Breath" }).tap();
   await expect.poll(async () => (await byName("Ash drake 1"))?.resources?.[1]?.lastRoll).toBeGreaterThanOrEqual(1);
@@ -75,7 +75,7 @@ test("Table combat: group initiative, limited abilities, sides, reskins, bloodie
   const secondCard = page.getByRole("region", { name: "Ash drake 2", exact: true });
   await secondCard.getByRole("group", { name: "Side" }).getByRole("button", { name: "Ally" }).tap();
   await expect(fighter("Ash drake 2", ".*Ally")).toBeVisible();
-  await expect(page.getByText("Hard · 1000 adjusted XP (enemies only)")).toBeVisible();
+  await expect(page.getByText("Hard: 1000 adjusted XP")).toBeVisible();
   await expect.poll(() => byName("Ash drake 2")).toMatchObject({ side: "ally" });
 
   // Quick reskin inside the encounter.

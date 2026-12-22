@@ -156,7 +156,7 @@ export default (async (app, { db }) => {
   function reachedText(items: ReachedDate[], language: "en" | "es") {
     const labels = kindLabels[language];
     return (language === "es" ? "Fechas alcanzadas: " : "Dates reached: ") + items.map(item =>
-      `${labels[item.kind as keyof typeof labels] ?? item.kind}${item.label ? " — " + item.label : ""} · ${item.entityName} (${item.date})`,
+      `${labels[item.kind as keyof typeof labels] ?? item.kind}${item.label ? " " + item.label : ""}, ${item.entityName} (${item.date})`,
     ).join("; ");
   }
   function travelRolls(campaignId: string, months: Months, start: string, minutes: number, zoneId: string,
@@ -178,7 +178,7 @@ export default (async (app, { db }) => {
       zoneId, weather: forecast,
       checks: checks ? { ...checks, total: rolls.length } : null,
       encounters: rolls.filter(check => check.encounter).map(({ day, watch, roll }) => ({
-        day, watch, roll, label: dateLabel(months, dayDate(day)) + " · " + watchName(watch, checks!.watches, language),
+        day, watch, roll, label: dateLabel(months, dayDate(day)) + ", " + watchName(watch, checks!.watches, language),
       })),
     };
   }
@@ -197,7 +197,7 @@ export default (async (app, { db }) => {
           + encounters.map(item => item.label).join("; ")
         : spanish ? "sin encuentros" : "no encounters"));
     }
-    return parts.join(" · ");
+    return parts.join(". ");
   }
   app.get(path + "/calendar/dates", request => {
     const { campaignId } = parse(Scope, request.params);
@@ -325,14 +325,13 @@ export default (async (app, { db }) => {
         const destination = place.get(campaignId, input.destinationId) as string | undefined;
         if (!origin || !destination) notFound();
         label = spanish ? `Viaje de ${origin} a ${destination}` : `Travel from ${origin} to ${destination}`;
-        if (input.pace) label += " · " + input.pace;
       }
       const travel = input.activity === "travel" && (weather || checks)
         ? travelRolls(campaignId, months, oldDate, input.minutes, zoneId ?? input.destinationId, weather, checks, language)
         : undefined;
       const amount = input.minutes / (unit === "day" ? 1440 : 60);
       const duration = new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "long" }).format(amount);
-      const text = [label, duration, input.note, travel && travelText(travel, language)].filter(Boolean).join(" · ");
+      const text = [label + " (" + [input.activity === "travel" && input.pace, duration].filter(Boolean).join(", ") + ")", input.note, travel && travelText(travel, language)].filter(Boolean).join(". ");
       const event = { campaignId, worldDate: after };
       const unique = new Map(selected.map(clock => [clock.id, clock.version]));
       const undoClocks = [];

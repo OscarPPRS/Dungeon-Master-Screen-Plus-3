@@ -34,13 +34,6 @@
 .combat :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .combat button:disabled { opacity: .55; cursor: default; }
 .combat-panel { display: grid; gap: var(--gap); min-inline-size: 0; }
-.combat-eyebrow {
-  color: var(--accent);
-  font-size: var(--font-tiny, .7rem);
-  font-weight: 700;
-  letter-spacing: var(--tracking-caps, .1em);
-  text-transform: uppercase;
-}
 
 /* Preparation cover */
 .combat-cover {
@@ -84,7 +77,7 @@
   background: var(--texture-page, none), var(--bg);
   border-bottom: 1px solid var(--border);
 }
-.combat-turns { display: grid; grid-template-columns: auto repeat(2, minmax(0, 1fr)); gap: var(--gap-sm); align-items: stretch; }
+.combat-turns { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--gap-sm); align-items: stretch; }
 .combat-round { align-self: center; padding-inline: var(--gap-sm); text-align: center; }
 .combat-round strong { display: block; color: var(--accent); font: 1.65rem/1 var(--combat-serif); }
 .combat-turn, .combat-add, .combat-card, .combat-actions {
@@ -143,9 +136,6 @@
   align-items: center;
   gap: var(--gap-sm);
   padding: var(--gap-xs) var(--gap-sm);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
 }
 .combat-quick-name { display: grid; min-width: 0; }
 .combat-quick-name small, .combat-muted { color: var(--text-muted); font-size: var(--font-small); }
@@ -155,7 +145,7 @@
 /* PC combat sheet (the DM's reference copy) */
 .combat-statblock { display: grid; gap: var(--gap-xs); padding-block: var(--gap-xs); border-top: 1px solid var(--border); }
 .combat-statblock dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--gap-xs) var(--gap); margin: 0; }
-.combat-statblock dt { color: var(--text-muted); font-size: var(--font-tiny); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.combat-statblock dt { color: var(--text-muted); font-size: var(--font-tiny); }
 .combat-statblock dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .combat-statblock-wide { grid-column: 1 / -1; }
 .combat-roster { display: grid; gap: var(--gap-xs); margin: 0; padding: 0; list-style: none; }
@@ -166,14 +156,11 @@
   gap: var(--gap-xs);
   padding: 2px var(--gap-xs) 2px 0;
   border: 1px solid var(--border);
-  border-inline-start: 4px solid var(--entity-monster);
   border-radius: var(--radius);
   background: var(--texture-surface), var(--surface);
   transition: opacity var(--dur-normal) var(--ease-out);
 }
-.combat-roster > li[data-kind="pc"] { border-inline-start-color: var(--entity-pc); }
-.combat-roster > li[data-kind="lair"] { border-inline-start-color: var(--entity-location); }
-.combat-roster > li[aria-current="step"] { border-color: var(--accent); background: var(--surface-2); box-shadow: var(--glow-accent); }
+.combat-roster > li[aria-current="step"] { border-color: var(--accent); background: var(--surface-2); }
 .combat-roster > li[data-targeted] { outline: 2px solid var(--danger); outline-offset: -2px; }
 .combat-roster > li.combat-defeated { opacity: .55; }
 .combat-score {
@@ -353,10 +340,8 @@ li[data-kind="pc"] .combat-portrait, .combat-portrait[data-kind="pc"] { color: v
 .combat-lists { display: grid; gap: var(--gap-sm); min-width: 0; }
 .combat-hp-track > .combat-hp-bloodied { background: var(--warning); }
 .combat-bloodied { color: var(--danger-text); }
-.combat-roster > li[data-hp-state="bloodied"] { border-inline-start-color: var(--danger); }
 .combat-roster > li[data-hp-state="bloodied"] .combat-hp-value { color: var(--danger-text); }
-.combat-roster > li[data-hp-state="down"] { border-inline-start-color: var(--danger-solid); background: var(--danger-bg); }
-.combat-roster > li[data-side="ally"]:not([data-kind="pc"]) { border-inline-start-style: double; }
+.combat-roster > li[data-hp-state="down"] { background: var(--danger-bg); }
 .combat-card[data-hp-state="bloodied"] { border-color: var(--danger); }
 .combat-card[data-hp-state="down"], .combat-card[data-hp-state="defeated"] { border-color: var(--danger-solid); }
 .combat-side-marker {
@@ -402,19 +387,16 @@ li[data-kind="pc"] .combat-portrait, .combat-portrait[data-kind="pc"] { color: v
   min-height: var(--hit);
   padding: 0 var(--gap-sm);
   border: 1px solid var(--border);
-  border-inline-start: 3px solid var(--entity-monster);
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--text);
   font-size: var(--font-small);
   white-space: nowrap;
 }
-.combat-strip-item[data-kind="pc"] { border-inline-start-color: var(--entity-pc); }
-.combat-strip-item[data-kind="lair"] { border-inline-start-color: var(--entity-location); }
 .combat-strip-item[data-active="true"] {
   border-color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: var(--glow-accent);
+ 
   font-weight: 700;
 }
 .combat-strip-item[data-selected="true"]:not([data-active="true"]) { border-color: var(--border-strong); background: var(--surface-2); }
@@ -443,7 +425,6 @@ li[data-kind="pc"] .combat-portrait, .combat-portrait[data-kind="pc"] { color: v
   gap: var(--gap-sm);
   padding: var(--gap-sm) var(--gap);
   border: 1px solid var(--warning);
-  border-inline-start: 4px solid var(--warning);
   border-radius: var(--radius);
   background: var(--warning-bg);
 }

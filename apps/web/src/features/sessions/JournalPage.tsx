@@ -22,7 +22,7 @@ const fieldLabel: Record<JournalField, MessageKey> = {
 const sources: LootEntry["source"][] = ["encounter", "location", "shop", "other"];
 
 function JournalPage({ table }: { table: boolean }) {
-  const { campaignId, campaign } = useCurrentCampaign();
+  const { campaignId } = useCurrentCampaign();
   const [query, setQuery] = useSearchParams();
   const view = query.get("view") === "loot" ? "loot" : "search";
   const set = (changes: Record<string, string>) => setQuery(previous => {
@@ -34,7 +34,7 @@ function JournalPage({ table }: { table: boolean }) {
     return next;
   }, { replace: true });
   return <section className={"world-feature sessions journal" + (table ? " is-table" : "")}>
-    <PageHeader icon="search" title={t("journal.title")} eyebrow={campaign?.name}
+    <PageHeader title={t("journal.title")}
       back={campaignId ? <Link to={(table ? "/table/notes?" : "/manage/sessions?") + new URLSearchParams({ campaign: campaignId })}>
         {t("nav.sessions")}</Link> : undefined} />
     <nav className="session-live-tabs" aria-label={t("journal.title")}>
@@ -53,7 +53,6 @@ function Journal({ campaignId, table, view, query, set }: {
   if (result.error) return <p role="alert">{result.error}</p>;
   if (!result.data) return <Skeleton />;
   return <>
-    {result.offline && <Badge tone="info" icon="info">{t("journal.offline")}</Badge>}
     {view === "search" ? <Search sessions={result.data} table={table} text={query.get("q") ?? ""} set={set} />
       : <Ledger campaignId={campaignId} sessions={result.data} table={table} query={query} set={set} />}
   </>;
@@ -77,9 +76,9 @@ function Search({ sessions, table, text, set }: {
     {deferred.trim() && <p role="status">{t("journal.results").replace("{count}", String(count)).replace("{sessions}", String(results.length))}</p>}
     {deferred.trim() && !results.length && <EmptyState compact icon="search" title={t("journal.noResults")} />}
     <ol className="journal-results">{results.map(({ session, hits }) => <li key={session.id}>
-      <h3><Link to={sessionLink(session, table)}>{session.name}</Link> <Badge>{t(`sessions.${session.status}`)}</Badge></h3>
+      <h3><Link to={sessionLink(session, table)}>{session.name}</Link></h3>
       <ul>{hits.map((hit, index) => <li key={index}>
-        <span className="journal-field">{t(fieldLabel[hit.field])}{hit.at && <> · <time dateTime={hit.at}>{formatLogTime(hit.at)}</time></>}</span>
+        <span className="journal-field">{t(fieldLabel[hit.field])}{hit.at && <> <time dateTime={hit.at}>{formatLogTime(hit.at)}</time></>}</span>
         <span><Highlight text={hit.text} ranges={hit.ranges} /></span>
       </li>)}</ul>
     </li>)}</ol>
@@ -133,10 +132,10 @@ function Ledger({ campaignId, sessions, table, query, set }: {
           return <tr key={entry.id}>
             <td><MentionText text={entry.item} campaignId={campaignId} table={table} />{entry.quantity > 1 && <> × {entry.quantity}</>}</td>
             <td className="journal-number">{entry.valueCp === null ? "—" : formatCp(entry.valueCp, language)}</td>
-            <td>{t(`loot.source.${entry.source}`)}{entry.sourceLabel && <> · {href ? <Link to={href}>{entry.sourceLabel}</Link> : entry.sourceLabel}</>}</td>
+            <td>{t(`loot.source.${entry.source}`)}{entry.sourceLabel && <>: {href ? <Link to={href}>{entry.sourceLabel}</Link> : entry.sourceLabel}</>}</td>
             <td>{entry.recipient ? <MentionText text={entry.recipient} campaignId={campaignId} table={table} /> : t("loot.party")}</td>
             <td><Link to={sessionLink({ id: session.id, campaignId }, table)}>{session.name}</Link>
-              {" · "}<time dateTime={entry.at}>{date.format(new Date(entry.at))}</time></td>
+              {", "}<time dateTime={entry.at}>{date.format(new Date(entry.at))}</time></td>
           </tr>;
         })}</tbody>
       </table>

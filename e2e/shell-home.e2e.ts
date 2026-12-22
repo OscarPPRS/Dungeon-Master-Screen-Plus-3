@@ -11,7 +11,6 @@ test("campaign home shows the world date, entries and quick add; Table asks befo
 
   await page.goto(`/manage?campaign=${campaign.id}`);
   await expect(page.getByText("15 Brumario 1492")).toBeVisible();
-  await expect(page.getByText("Entries: 2")).toBeVisible();
   const recent = page.getByRole("region", { name: "Recently edited" });
   await expect(recent.getByRole("link", { name: "Old Lighthouse" })).toBeVisible();
   await page.getByRole("link", { name: "New NPC" }).click();
@@ -22,12 +21,23 @@ test("campaign home shows the world date, entries and quick add; Table asks befo
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
   // Touch path for re-parenting: Move to… → top level.
-  const directory = page.getByRole("region", { name: "World directory" });
-  await directory.getByRole("button", { name: "Tree" }).click();
-  await directory.getByRole("button", { name: "Move “Old Lighthouse” to…" }).tap();
-  await directory.getByRole("button", { name: "Top level (no parent)" }).tap();
-  await expect(page.getByText("Moved Old Lighthouse to Top level (no parent)")).toBeVisible();
+  await page.goto(`/manage/tree?campaign=${campaign.id}`);
+  const tree = page.getByRole("tree", { name: "Campaign tree" });
+  await tree.getByRole("button", { name: "Move “Old Lighthouse” to…" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Top level (no parent)" }).tap();
+  await expect(page.getByText(/^Moved Old Lighthouse to/)).toBeVisible();
   await expect.poll(async () => (await send<Entity>(scope + "/entities/" + lighthouse.id)).parentId).toBeNull();
+
+  // Several at once: tag both, with one undo.
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tree.getByRole("treeitem", { name: "Saltmarsh" }).click();
+  await tree.getByRole("treeitem", { name: "Old Lighthouse" }).click();
+  await page.getByRole("textbox", { name: "Tag" }).fill("coast");
+  await page.getByRole("button", { name: "Add tag" }).click();
+  const tags = async () => (await Promise.all([place.id, lighthouse.id].map(id => send<Entity>(scope + "/entities/" + id)))).map(row => row.tags);
+  await expect.poll(tags).toEqual([["coast"], ["coast"]]);
+  await page.locator(".ui-toast").filter({ hasText: "Tag added: coast" }).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(tags).toEqual([[], []]);
 
   await page.getByRole("link", { name: "Run", exact: true }).click();
   await expect(page).toHaveURL(/\/table\/home/);

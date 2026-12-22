@@ -334,7 +334,7 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
                     setLocked(new Set([...locked].flatMap(field => field === index ? [] : [typeof field === "number" && field > index ? field - 1 : field])));
                   }} />
                 </div>}
-                {item.priceCp !== null && <Badge>{formatCoins(item.priceCp, getLanguage())}</Badge>}
+                {item.priceCp !== null && <span>{formatCoins(item.priceCp, getLanguage())}</span>}
               </div>;
             })}
             <Button icon="plus" onClick={() => updateInventory([...draft.data.inventory, blankItem])}>{t("generate.addItem")}</Button>
@@ -342,7 +342,7 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
         </fieldset>
         <div className="generator-controls">
           {saved ? <>
-            <Badge tone="ok">{t("generate.world.saved")}</Badge>
+            <span role="status">{t("generate.world.saved")}</span>
             <Link to={worldUrl(campaignId, saved.id, table)}>{t("generate.open")}</Link>
             <Button icon="dice" disabled={mutation.busy || !ready} onClick={() => void generate()}>{t("generate.another")}</Button>
           </> : <>

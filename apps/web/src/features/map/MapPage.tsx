@@ -1,20 +1,26 @@
-﻿import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+﻿import { useEffect, useMemo, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { API_BASE, type CampaignMap, type Entity, type MapMarker, type MapVersion } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
-import { t } from "../../core/i18n.js";
+import { getLanguage, t } from "../../core/i18n.js";
 import { MapCanvas, pinIcon } from "./MapCanvas.js";
 import { MarkerPanel } from "./MarkerPanel.js";
 import { TableWorldEntry } from "../world/TableWorldEntry.js";
 import { errorText, freshRecord, listAll, paths, save, uploadAsset } from "./requests.js";
 import { AtlasPanel } from "./AtlasPanel.js";
 import { atlasText, markerName } from "./atlas-text.js";
-import { Button, EmptyState, Icon, IconButton, PageHeader, Skeleton, useConfirm, useToast } from "../../core/ui/index.js";
+import { Button, Chip, EmptyState, Icon, IconButton, PageHeader, Skeleton, useConfirm, useToast } from "../../core/ui/index.js";
 import { entitiesPath, useRequest } from "../world/requests.js";
 import { readMapView } from "./view-state.js";
+import { RulerPanel } from "./RulerPanel.js";
+import type { Point } from "./measure.js";
 import "./map.css";
 
 const bySort = (a: CampaignMap | MapVersion, b: CampaignMap | MapVersion) => a.sort - b.sort || a.name.localeCompare(b.name);
+const pinFilters = ["linked", "submap", "hidden"] as const;
+type PinFilter = typeof pinFilters[number];
+const matchesPin = (marker: MapMarker, filter?: PinFilter) => !filter ||
+  (filter === "linked" ? Boolean(marker.entityId) : filter === "submap" ? Boolean(marker.childMapId) : marker.hidden);
 const deleteRecord = (path: string, version: number) =>
   api(path, { method: "DELETE", body: JSON.stringify({ version }) });
 
@@ -34,6 +40,8 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
   const [confirmDialog, confirm] = useConfirm();
   const [revision, retry] = useState(0);
   const [maps, setMaps] = useState<CampaignMap[]>([]);
+  const [query, setQuery] = useSearchParams();
+  const requested = useRef(query.get("map"));
   const [trail, setTrail] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,7 +54,8 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
       if (controller.signal.aborted) return;
       const sorted = result.sort(bySort);
       setMaps(sorted);
-      setTrail(sorted[0] ? [sorted[0].id] : []);
+      const first = sorted.find(record => record.id === requested.current) ?? sorted[0];
+      setTrail(first ? [first.id] : []);
       setLoading(false);
     }, reason => {
       if (controller.signal.aborted) return;
@@ -63,7 +72,7 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
     setBusy(true);
     try {
       const record = await save<CampaignMap>(path, "POST", {
-        ...freshRecord(), campaignId, name: name.trim(), locationEntityId: null, sort: 0,
+        ...freshRecord(), campaignId, name: name.trim(), locationEntityId: null, sort: 0, scaleWidth: null, scaleUnit: getLanguage() === "es" ? "km" : "mi",
       });
       setMaps(previous => [...previous, record].sort(bySort));
       setTrail([record.id]);
@@ -83,6 +92,15 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
   }
 
   const map = maps.find(record => record.id === trail.at(-1));
+  const mapId = map?.id;
+  useEffect(() => {
+    if (!mapId) return;
+    setQuery(previous => {
+      const next = new URLSearchParams(previous);
+      next.set("map", mapId);
+      return next;
+    }, { replace: true });
+  }, [mapId, setQuery]);
   async function deleteMap(record: CampaignMap) {
     if (busy || !await confirm({ title: t("map.deleteMap"), message: t("map.confirmDeleteMap") + " " + record.name, tone: "danger" })) return;
     setError("");
@@ -123,7 +141,7 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
     </form>
   </>;
   return <section className={map ? "map-feature atlas-open" : "map-feature"}>
-    {!map && <PageHeader icon="map" title={t("nav.map")} />}
+    {!map && <PageHeader title={t("nav.map")} />}
     {confirmDialog}
     {error && <EmptyState compact title={error} icon="warning" action={<Button onClick={() => {
       setLoading(true);
@@ -134,11 +152,13 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
     {!loading && !error && !map && <EmptyState title={t(table ? "map.tableEmpty" : "map.manageEmpty")}
       icon="map" action={!table && management} />}
     {map && <MapDetail key={map.id} map={map} maps={maps} table={table} openMap={openMap}
+      onChange={record => setMaps(previous => previous.map(item => item.id === record.id ? record : item))}
       switcher={switcher} management={management} />}
   </section>;
 }
 
-function MapDetail({ map, maps, table, openMap, switcher, management }: {
+function MapDetail({ map, maps, table, openMap, switcher, management, onChange }: {
+  onChange: (map: CampaignMap) => void;
   switcher: ReactNode; management: ReactNode;
   map: CampaignMap; maps: CampaignMap[]; table: boolean; openMap: (id: string) => void;
 }) {
@@ -151,6 +171,15 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
   const viewKey = `dmsp.map.view.${campaignId}.${map.id}`;
   const [drawer, setDrawer] = useState<"manage" | "places">();
   const [placeQuery, setPlaceQuery] = useState("");
+  const [query, setQuery] = useSearchParams();
+  const pinFilter = pinFilters.find(key => key === query.get("pins"));
+  const setPinFilter = (value?: PinFilter) => setQuery(previous => {
+    const next = new URLSearchParams(previous);
+    if (value) next.set("pins", value);
+    else next.delete("pins");
+    return next;
+  }, { replace: true });
+  const [route, setRoute] = useState<Point[]>();
   const [target, setTarget] = useState<{ marker: MapMarker }>();
   const [moving, setMoving] = useState(false);
   const [draftPosition, setDraftPosition] = useState<Pick<MapMarker, "x" | "y">>();
@@ -178,7 +207,7 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
-    if (!placing && !drawer && !partyTarget && !partyMode) return;
+    if (!placing && !drawer && !partyTarget && !partyMode && !route) return;
     function cancel(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       setDrawer(undefined);
@@ -186,10 +215,11 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
       setPartyTarget(undefined);
       setPartyMode(undefined);
       setPlacing(false);
+      setRoute(undefined);
     }
     window.addEventListener("keydown", cancel);
     return () => window.removeEventListener("keydown", cancel);
-  }, [placing, drawer, partyTarget, partyMode]);
+  }, [placing, drawer, partyTarget, partyMode, route]);
 
   const entitySearch = useRequest<Entity[]>(draftPosition
     ? entitiesPath(campaignId) + "?" + new URLSearchParams({ q: draftEntity.trim() }) : null, 0, true, 120);
@@ -306,7 +336,7 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
       const path = markersPath + "/" + marker.id;
       const updated = await save(path, "PUT", { ...marker, ...position });
       setMarkers(previous => previous.map(record => record.id === updated.id ? updated : record));
-      if (marker.kind === "party") toast.success(t("map.partyMoved"), { action: { label: t("map.undo"), onClick: () => {
+      toast.success(t(marker.kind === "party" ? "map.partyMoved" : "map.pinMoved"), { action: { label: t("map.undo"), onClick: () => {
         void save(path, "PUT", { ...updated, x: marker.x, y: marker.y }).then(
           restored => setMarkers(previous => previous.map(record => record.id === restored.id ? restored : record)),
           reason => toast.error(errorText(reason)),
@@ -364,9 +394,25 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
   }
   const selected = markers.find(record => record.id === selectedId &&
     (record.mapVersionId == null || record.mapVersionId === versionId) && (!table || !record.hidden));
-  const visible = markers.filter(marker => (marker.mapVersionId == null || marker.mapVersionId === versionId) &&
+  // Stable while nothing changes: MapCanvas redraws its pins (and drops their focus) when this array changes.
+  const shown = useMemo(() => markers.filter(marker => marker.kind === "party" || matchesPin(marker, pinFilter)), [markers, pinFilter]);
+  const visible = shown.filter(marker => (marker.mapVersionId == null || marker.mapVersionId === versionId) &&
     (!table || !marker.hidden));
   const largeImage = version && Math.max(version.width, version.height) > 4096;
+  function saveScale(scaleWidth: number, scaleUnit: CampaignMap["scaleUnit"]) {
+    void run(async () => {
+      onChange(await save<CampaignMap>(mapPath + "/" + map.id, "PUT", { ...map, scaleWidth, scaleUnit }));
+    });
+  }
+  /** One map tool at a time: placing a pin, moving pins, measuring or placing the party. */
+  function stopTools() {
+    setPlacing(false);
+    setMoving(false);
+    setRoute(undefined);
+    setDraftPosition(undefined);
+    setPartyMode(undefined);
+    setPartyTarget(undefined);
+  }
   const groups = visible.filter(marker => marker.kind === "party")
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const party = groups.find(marker => marker.id === partyId) ?? groups[0];
@@ -430,7 +476,8 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
     {confirmDialog}
     <div ref={canvasArea} className="atlas-map" tabIndex={-1}>
       {version && <MapCanvas imageUrl={API_BASE + assets + "/" + version.assetId} version={version}
-        markers={markers} table={table} placing={placing || Boolean(partyMode)} moving={moving} busy={busy} add={table ? placeParty : addMarker}
+        markers={shown} table={table} placing={placing || Boolean(partyMode) || Boolean(route)} moving={moving} busy={busy}
+        add={route ? point => setRoute([...route, point]) : table ? placeParty : addMarker} route={route}
         entities={entities} viewKey={viewKey} move={moveMarker} select={select} target={target}
         places={() => setDrawer(drawer === "places" ? undefined : "places")}
         partyTarget={position => { if (!partyMode) setPartyTarget(position); }}
@@ -450,24 +497,27 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
             {groups.map(marker => <option key={marker.id} value={marker.id}>{nameOf(marker)}</option>)}
           </select>}
           <Button icon="users" disabled={busy} aria-pressed={partyMode === "move"} onClick={() => {
-            setPartyMode(partyMode === "move" ? undefined : "move");
-            setPartyTarget(undefined);
+            stopTools();
+            if (partyMode !== "move") setPartyMode("move");
             setPartyLabel("");
           }}>{t("map.moveParty")}</Button>
           {party && <Button disabled={busy} aria-pressed={partyMode === "split"} onClick={() => {
-            setPartyMode(partyMode === "split" ? undefined : "split");
-            setPartyTarget(undefined);
+            stopTools();
+            if (partyMode !== "split") setPartyMode("split");
           }}>{t("map.splitParty")}</Button>}
           {groups.length > 1 && <Button disabled={busy} onClick={() => void regroup()}>{t("map.regroup")}</Button>}
         </>}
+        {!table && version && <Button icon="pin" disabled={busy} aria-pressed={placing}
+          onClick={() => { stopTools(); setPlacing(!placing); setDrawer(undefined); }}>{t("map.addMarker")}</Button>}
+        {!table && version && <Button icon="drag-handle" aria-pressed={moving}
+          onClick={() => { stopTools(); setMoving(!moving); }}>{t("map.movePins")}</Button>}
+        {version && <Button icon="ruler" aria-pressed={Boolean(route)}
+          onClick={() => { stopTools(); if (!route) { setRoute([]); setDrawer(undefined); } }}>{t("map.measure")}</Button>}
         {!table && <IconButton icon="settings" label={t("map.manage")} aria-expanded={drawer === "manage"}
           onClick={() => setDrawer(drawer === "manage" ? undefined : "manage")} />}
-        {!table && version && <IconButton icon="pin" label={t("map.addMarker")} disabled={busy} pressed={placing}
-          onClick={() => { setPlacing(!placing); setMoving(false); setDraftPosition(undefined); setDrawer(undefined); }} />}
-        {!table && version && <IconButton icon="drag-handle" label={t("map.movePins")} pressed={moving}
-          onClick={() => { setMoving(!moving); setPlacing(false); setDraftPosition(undefined); }} />}
+        {pinFilter && <Chip selected onRemove={() => setPinFilter()}>{t(`map.pins.${pinFilter}`)}</Chip>}
       </div>
-      {(error || imageError || !version || placing || partyMode || partyTarget || largeImage) && <div className="atlas-status atlas-surface">
+      {(error || imageError || !version || placing || partyMode || partyTarget || route || largeImage) && <div className="atlas-status atlas-surface">
         {error && <EmptyState compact title={error} icon="warning" action={!version && <Button onClick={() => {
           setLoading(true);
           setError("");
@@ -477,8 +527,10 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
         {loading && <Skeleton />}
         {!loading && !error && !version && <EmptyState icon="map" title={t("map.noVersions")}
           action={!table && <Button onClick={() => setDrawer("manage")}>{t("map.upload")}</Button>} />}
-        {largeImage && !placing && <p role="status">{t("map.largeImage")}</p>}
+        {largeImage && !placing && !route && <p role="status">{t("map.largeImage")}</p>}
         {placing && <p role="status">{t("map.placeMarker")}</p>}
+        {route && version && <RulerPanel map={map} version={version} route={route} busy={busy}
+          undo={() => setRoute(route.slice(0, -1))} clear={() => setRoute([])} setScale={saveScale} />}
         {partyMode && <p role="status">{t("map.placeParty")}</p>}
         {partyMode === "split" && <label>{t("map.partyName")}
           <input value={partyLabel} maxLength={120} onChange={event => setPartyLabel(event.target.value)} />
@@ -523,6 +575,11 @@ function MapDetail({ map, maps, table, openMap, switcher, management }: {
         </> : <>
           <input type="search" autoFocus aria-label={t("map.searchPlaces")} placeholder={t("map.searchPlaces")}
             value={placeQuery} onChange={event => setPlaceQuery(event.target.value)} />
+          <div className="world-type-strip" role="group" aria-label={t("map.pins")}>
+            <Chip selected={!pinFilter} onClick={() => setPinFilter()}>{t("world.all")}</Chip>
+            {pinFilters.filter(key => key !== "hidden" || !table).map(key => <Chip key={key} selected={pinFilter === key}
+              onClick={() => setPinFilter(key)}>{t(`map.pins.${key}`)}</Chip>)}
+          </div>
           <ul className="atlas-place-list">{visible.filter(marker => nameOf(marker).toLocaleLowerCase().includes(placeQuery.toLocaleLowerCase()))
             .sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map(marker => <li key={marker.id}>
               <Button icon={pinIcon(marker, entities.get(marker.entityId ?? ""))} onClick={() => {

@@ -148,6 +148,8 @@ export interface PlacementFields {
   parentId: string | null;
   homeLocationId?: string | null;
   holderId?: string | null;
+  /** Set only by the batch "Add tag" action; saved through the same queue as moves. */
+  tags?: string[];
 }
 
 export function placementFields(entity: Entity): PlacementFields {
@@ -156,7 +158,8 @@ export function placementFields(entity: Entity): PlacementFields {
   return { parentId: entity.parentId };
 }
 
-export function withPlacementFields(entity: Entity, fields: PlacementFields): Entity {
+export function withPlacementFields(base: Entity, fields: PlacementFields): Entity {
+  const entity = fields.tags ? { ...base, tags: fields.tags } : base;
   if (entity.type === "npc") {
     return { ...entity, parentId: fields.parentId, data: { ...entity.data, homeLocationId: fields.homeLocationId ?? null } };
   }

@@ -38,8 +38,7 @@ test("campaign selection isolates World and rejects foreign records over HTTP", 
   ] as const) {
     await page.goto("/manage/campaigns");
     const row = page.getByRole("listitem").filter({ hasText: campaign.name });
-    await row.getByRole("button", { name: "Set current" }).click();
-    await row.getByRole("link", { name: "Open world" }).click();
+    await row.getByRole("link", { name: campaign.name }).click();
     await expect(page.getByText(visible, { exact: true }).first()).toBeVisible();
     await expect(page.getByText(absent, { exact: true })).toHaveCount(0);
   }

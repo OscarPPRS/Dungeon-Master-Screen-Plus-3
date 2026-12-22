@@ -36,7 +36,7 @@ export default function SessionClosure({ session, path, disabled, changed, reloa
       <Suspense fallback={null}>
         {session.outcome && <>
           <h4>{t("sessions.outcome")}</h4>{preview(session.outcome.summary)}
-          <p>{t("sessions.partyXp")} · {session.outcome.xp} {session.outcome.xpNote}</p>
+          <p>{t("sessions.partyXp")}: {session.outcome.xp} {session.outcome.xpNote}</p>
           {session.outcome.treasure && <><h4>{t("sessions.treasure")}</h4>{preview(session.outcome.treasure)}</>}
           {session.outcome.consequences && <><h4>{t("sessions.consequences")}</h4>{preview(session.outcome.consequences)}</>}
         </>}

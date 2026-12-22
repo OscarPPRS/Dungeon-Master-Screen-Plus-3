@@ -10,8 +10,8 @@ describe("combat summary used on screen and in the session log", () => {
     await loadLanguage(language);
     setLanguage(language);
     try {
-      expect(summaryText({ rounds: 1, xp: 14, perPc: 7, defeated: [] })).toContain(singular + " \u00b7");
-      expect(summaryText({ rounds: 2, xp: 14, perPc: 7, defeated: [] })).toContain(plural + " \u00b7");
+      expect(summaryText({ rounds: 1, xp: 14, perPc: 7, defeated: [] })).toContain(singular + ",");
+      expect(summaryText({ rounds: 2, xp: 14, perPc: 7, defeated: [] })).toContain(plural + ",");
       expect(summaryText({ rounds: 2, xp: 14, perPc: 7, defeated: [] })).toContain(award);
       expect(summaryText({ rounds: 2, xp: 14, perPc: undefined, defeated: [] })).not.toContain(award);
     } finally {

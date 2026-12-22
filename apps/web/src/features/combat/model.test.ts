@@ -390,7 +390,7 @@ it("starts a prepared combat in one tap: rolls monsters, waits for missing PC in
 
 it("summarises a roster by creature name without PCs or lair", () => {
   expect(rosterSummary([row("Goblin 1", 0), row("Goblin 2", 0), row("Bugbear", 0), { ...row("Hero", 0), kind: "pc" },
-    { ...row("Lair", 20), kind: "lair" }])).toBe("Goblin ×2 · Bugbear");
+    { ...row("Lair", 20), kind: "lair" }])).toBe("Goblin ×2, Bugbear");
 });
 
 it("preserves waiting reinforcements when reordering active combatants", () => {

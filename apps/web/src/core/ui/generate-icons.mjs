@@ -8,8 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const icons = {
   // Navigation and areas
-  home: "house", campaigns: "library-big", world: "globe", map: "map", sessions: "calendar-days",
-  generators: "wand-sparkles", reference: "book-open", ai: "sparkles", combat: "swords", notes: "notebook-pen",
+  ruler: "ruler", star: "star", "star-off": "star-off", crosshair: "crosshair", archive: "archive", image: "image", home: "house", campaigns: "library-big", world: "globe", map: "map", sessions: "calendar-days",
+  generators: "dice-5", reference: "book-open", ai: "message-square-text", combat: "swords", notes: "notebook-pen",
   prepare: "feather", run: "dices", outline: "list-tree",
   // Actions
   search: "search", plus: "plus", edit: "pencil", delete: "trash", save: "save", close: "x", back: "arrow-left",

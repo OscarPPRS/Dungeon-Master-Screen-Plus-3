@@ -44,7 +44,7 @@ const Combatant = z.object({
   tempHp: Points.optional(),
   defeated: z.boolean().optional(),
   deathSaves: z.object({ successes: Points.max(3), failures: Points.max(3) }).optional(),
-  legendary: z.object({ max: Points.max(20), used: Points.max(20) }).optional(),
+  legendary: z.object({ max: Points.max(20), used: Points.max(20) }).refine(row => row.used <= row.max).optional(),
   reactionUsed: z.boolean().optional(),
   concentration: z.object({ spell: Name, dc: Points.optional() }).optional(),
   ref: z.string().max(512).refine(ref => parseBookRef(ref)?.kind === "creature").optional(),
@@ -112,6 +112,7 @@ const combatRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     WHERE campaign_id = ? AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT ?`);
   const insert = db.prepare(`INSERT INTO combats (id, campaign_id, created_at, updated_at, version, data)
     VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(id) DO NOTHING`);
+  const softDelete = db.prepare("UPDATE combats SET deleted_at = ?, updated_at = ?, version = ? WHERE id = ?");
   const update = db.prepare("UPDATE combats SET data = ?, version = ?, updated_at = ? WHERE id = ?");
 
   function requireCampaign(campaignId: string) {
@@ -164,6 +165,19 @@ const combatRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
       update.run(JSON.stringify(state), version + 1, new Date().toISOString(), id);
       recordChange(db, "combats", id, version + 1);
       return requireCombat(campaignId, id);
+    }).immediate();
+  });
+
+  app.delete(path + "/:id", request => {
+    const { campaignId, id } = parse(Params, request.params);
+    const { version } = parse(z.object({ version: z.coerce.number().pipe(Version) }), request.query);
+    return db.transaction(() => {
+      const current = requireCombat(campaignId, id);
+      if (current.version !== version) fail(409, "version_conflict", "Encounter version has changed.");
+      const now = new Date().toISOString();
+      softDelete.run(now, now, version + 1, id);
+      recordChange(db, "combats", id, version + 1);
+      return { ...current, version: version + 1, updatedAt: now, deletedAt: now };
     }).immediate();
   });
 };

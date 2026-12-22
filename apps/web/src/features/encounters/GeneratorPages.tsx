@@ -48,7 +48,7 @@ function EncounterPage({ manage }: { manage: boolean }) {
   const scope = query.get("campaign") ?? localStorage.getItem(campaignKey);
   const selected = result?.data?.find(row => row.id === scope) ?? (!scope ? result?.data?.[0] : undefined);
   return <section className="encounter-page">
-    <h2>{t("encounters.title")}</h2>
+    <h2 className="sr-only">{t("encounters.title")}</h2>
     {!result && <Skeleton />}
     {result?.error && <p role="alert">{result.error}</p>}
     {result?.data && !selected && <p>{t("campaigns.choose")}</p>}
@@ -280,9 +280,9 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
       {preview.kind === "encounter" ? <>
         <p>{t("encounters.approxCr")} {Number(preview.data.targetCr.toFixed(2))}</p>
         {preview.data.creature ? <>
-          <p>{preview.data.count} × {itemLink(preview.data.creature.ref, preview.data.creature.name)} · {t("reference.cr")} {preview.data.creature.cr}</p>
+          <p>{preview.data.count} × {itemLink(preview.data.creature.ref, preview.data.creature.name)}, {t("reference.cr")} {preview.data.creature.cr}</p>
           {difficulty && <Badge tone={difficulty.difficulty === "deadly" ? "danger" : difficulty.difficulty === "hard" ? "warning" : "neutral"}>
-            {t(`encounters.difficulty.${difficulty.difficulty}`)} · {difficulty.adjustedXp} {t("encounters.adjustedXp")}
+            {t(`encounters.difficulty.${difficulty.difficulty}`)}, {difficulty.adjustedXp} {t("encounters.adjustedXp")}
           </Badge>}
           {difficulty?.difficulty === "deadly" && <p role="alert" className="encounter-warning">
             <Icon name="warning" /> {t("encounters.deadlyWarning")}
@@ -300,7 +300,7 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
               {preview.data.creature.hp !== null && <small>{t("encounters.hpFromStatBlock")}</small>}
               <div className="encounter-groups">
                 {extraGroups.map(group => <fieldset key={group.id}>
-                  <legend>{itemLink(group.creature.ref, group.creature.name)} · {t("reference.cr")} {group.creature.cr}</legend>
+                  <legend>{itemLink(group.creature.ref, group.creature.name)}, {t("reference.cr")} {group.creature.cr}</legend>
                   {numberField("encounters.count", group.count, value => {
                     if (Number.isInteger(value) && value >= 1 && value <= 20) editGroup(group.id, { count: value });
                   }, 1, 20)}
@@ -317,15 +317,15 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
             </fieldset>
           </form>}
           {saved && extraGroups.map(group => <p key={group.id}>
-            {group.count} × {itemLink(group.creature.ref, group.creature.name)} · {t("reference.cr")} {group.creature.cr}
+            {group.count} × {itemLink(group.creature.ref, group.creature.name)}, {t("reference.cr")} {group.creature.cr}
           </p>)}
-          {saved && <p><Badge tone="ok">{t("encounters.sent")}</Badge> <Link to={combatUrl(saved)}>{t("encounters.open")}</Link></p>}
+          {saved && <p>{t("encounters.sent")} <Link to={combatUrl(saved)}>{t("encounters.open")}</Link></p>}
         </> : preview.data.bookAvailable && <p>{t("encounters.noCreature")}</p>}
       </> : <>
         <p>{t("encounters.coins")} {formatCoins(preview.data.gold * 100, getLanguage())}</p>
         {preview.data.item && <p>{itemLink(preview.data.item.ref, preview.data.item.name)}</p>}
       </>}
-      {preview.data.table && <p><strong>{preview.data.table.name}</strong> · {preview.data.table.entry.text}</p>}
+      {preview.data.table && <p><strong>{preview.data.table.name}</strong>: {preview.data.table.entry.text}</p>}
     </Card>}
   </>;
 }

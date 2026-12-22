@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ROUTES, type Campaign, type Entity, type EntityType, type NameCulture } from "@dmsp/shared";
-import { Button, Chip, PageHeader } from "../../core/ui/index.js";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ROUTES, newSyncFields, type Campaign, type Entity, type EntityType, type NameCulture } from "@dmsp/shared";
+import { Button, Chip, Icon, IconButton, PageHeader, useToast } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { RequestStatus, typeLabel, typeOrder } from "./controls.js";
+import { hasList } from "../tables/from-document.js";
+import { duplicateEntity } from "./duplicate.js";
 import { EntityEditor } from "./EntityEditor.js";
 import { NameCultures } from "./NameCultures.js";
 import { WorldDirectory } from "./WorldDirectory.js";
 import { RecentEntries } from "./RecentEntries.js";
 import { WorldEntry } from "./WorldEntry.js";
 import { CalendarPanel } from "../world-clock/CalendarPanel.js";
-import { sortedByName, campaignKey, culturesPath, entitiesPath, useRequest, worldUrl } from "./requests.js";
+import { sortedByName, campaignKey, culturesPath, entitiesPath, errorText, save, useRequest, worldUrl } from "./requests.js";
 import "./world.css";
 
 export default function WorldPage() {
@@ -24,7 +26,7 @@ export default function WorldPage() {
   }, [fromUrl, campaign]);
 
   return <section className="world-feature">
-    <PageHeader title={t("nav.world")} icon="world"
+    <PageHeader title={t("nav.world")}
       actions={campaign?.data && <CalendarPanel key={campaign.data.id} campaignId={campaign.data.id} compact />} />
     {campaignId ? <RequestStatus result={campaign} /> : <p>{t("world.noCampaign")}</p>}
     {campaign?.data && <CampaignWorld key={campaign.data.id} campaignId={campaign.data.id} />}
@@ -68,10 +70,11 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
   const quickAdd = query.get("new");
   useEffect(() => {
     if (!quickAdd) return;
-    if ((typeOrder as readonly string[]).includes(quickAdd)) { setParent(null); setCreating(quickAdd as EntityType); }
+    if ((typeOrder as readonly string[]).includes(quickAdd)) { setParent(query.get("parent")); setCreating(quickAdd as EntityType); }
     setQuery(previous => {
       const next = new URLSearchParams(previous);
       next.delete("new");
+      next.delete("parent");
       return next;
     }, { replace: true });
   }, [quickAdd, setQuery]);
@@ -93,7 +96,7 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
       {cultureRequest?.data && <NameCultures campaignId={campaignId} cultures={cultures} refresh={refreshCultures} />}
     </> : <div className="world-columns">
       <WorldDirectory campaignId={campaignId} current={creating ? undefined : entityId} revision={revision}
-        onCreate={creating || editing ? undefined : start} onMove={creating || editing ? undefined : refresh} />
+        onCreate={creating || editing ? undefined : start} />
       <div className="world-detail">
         {creating ? <>
           <EntityEditor {...editorContext} type={creating} parentId={parent}
@@ -103,21 +106,42 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
             </div>}
             onSave={entity => { refresh(); open(entity.id); }} onCancel={() => setCreating(null)} />
         </> : entityId ? <ManageEntry key={entityId} {...editorContext} entityId={entityId} revision={revision}
-          editing={editing} setEditing={setEditing} onAddHere={id => start("location", id)} readerCultures={cultureRequest?.data} refresh={refresh} onDelete={() => { refresh(); open(); }} />
-          : <RecentEntries campaignId={campaignId} revision={revision} onCreate={() => start("location")} />}
+          editing={editing} setEditing={setEditing} onAddHere={id => start("location", id)} open={open} readerCultures={cultureRequest?.data} refresh={refresh} onDelete={() => { refresh(); open(); }} />
+          : <RecentEntries campaignId={campaignId} revision={revision}/>}
       </div>
     </div>}
   </>;
 }
 
-function ManageEntry({ entityId, revision, readerCultures, refresh, onDelete, onAddHere, editing, setEditing, ...editor }: EntryEditorContext & {
-  entityId: string; revision: number; readerCultures?: NameCulture[]; editing: boolean; setEditing: (value: boolean) => void; onAddHere: (id: string) => void; refresh: () => void; onDelete: () => void;
+function ManageEntry({ entityId, revision, readerCultures, refresh, onDelete, onAddHere, editing, setEditing, open, ...editor }: EntryEditorContext & {
+  entityId: string; revision: number; readerCultures?: NameCulture[]; editing: boolean; setEditing: (value: boolean) => void; onAddHere: (id: string) => void; open: (id?: string) => void; refresh: () => void; onDelete: () => void;
 }) {
-  const record = useRequest<Entity>(entitiesPath(editor.campaignId) + "/" + encodeURIComponent(entityId), revision);
+  const path = entitiesPath(editor.campaignId);
+  const record = useRequest<Entity>(path + "/" + encodeURIComponent(entityId), revision);
+  const toast = useToast();
+  const [copying, setCopying] = useState(false);
   if (!record?.data) return <RequestStatus result={record} />;
   const entity = record.data;
+  async function duplicate() {
+    setCopying(true);
+    try {
+      const copy = await save<Entity>(path, duplicateEntity(entity, t("world.copyName").replace("{name}", entity.name)));
+      refresh();
+      open(copy.id);
+      toast.success(t("world.duplicated").replace("{name}", copy.name));
+    } catch (error) {
+      toast.error(errorText(error));
+    } finally {
+      setCopying(false);
+    }
+  }
   if (editing) return <EntityEditor key={entity.version} {...editor} type={entity.type} record={entity}
     onSave={() => { setEditing(false); refresh(); }} onCancel={() => setEditing(false)} onDelete={onDelete} reload={refresh} />;
   return <WorldEntry entity={entity} onAddHere={() => onAddHere(entity.id)} revision={revision} cultures={readerCultures}
-    action={<Button icon="edit" variant="primary" onClick={() => setEditing(true)}>{t("world.reader.edit")}</Button>} />;
+    action={<div className="world-row">
+      <Button icon="edit" onClick={() => setEditing(true)}>{t("world.reader.edit")}</Button>
+      <IconButton icon="copy" label={t("world.duplicate")} disabled={copying} onClick={() => void duplicate()} />
+      {entity.type === "document" && hasList(entity.body) && <Link className="ui-button ui-secondary" to={"/manage/generators?" +
+        new URLSearchParams({ campaign: entity.campaignId, fromDocument: entity.id })}><Icon name="dice" />{t("world.toTable")}</Link>}
+    </div>} />;
 }

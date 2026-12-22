@@ -215,7 +215,6 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
     {confirmDialog}
     <header className="world-heading">
       <h1>{current.name}</h1>
-      <Badge>{t(`sessions.${current.status}`)}</Badge>
       {pending > 0 && <Badge tone="warning" icon="warning">
         {t(pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(pending))}</Badge>}
       {issue && <Badge tone="danger" icon="warning">
@@ -258,9 +257,9 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
             <h3 id={"session-step-" + key} className="session-step-heading">
               <span>{t(`sessions.${key}`)}</span>
               {key === "discoveries" && allClues.length > 0 && (
-                <Badge tone={revealedClues === allClues.length ? "ok" : "neutral"}>
+                <span className="world-muted">
                   {t("session.clueProgress").replace("{revealed}", String(revealedClues)).replace("{total}", String(allClues.length))}
-                </Badge>
+                </span>
               )}
             </h3>
             {key === "discoveries" ? <SessionDiscoveries session={current} table onReveal={open ? toggleReveal : undefined} />
@@ -327,7 +326,7 @@ export function SessionDiscoveries({ session, table, onReveal }: {
           ? <Chip icon={revealed ? "check" : "eye"} selected={!!revealed} onClick={() => onReveal(item.id)}>
             {t(revealed ? "session.revealed" : "session.reveal")}
           </Chip>
-          : <Badge>{t(revealed ? "session.revealed" : "sessions.unrevealed")}</Badge>}
+          : <span className="world-muted">{t(revealed ? "session.revealed" : "sessions.unrevealed")}</span>}
         <MarkdownPreview campaignId={session.campaignId} body={item.text} table={table} />
         {revealed && <time dateTime={revealed.at}>{formatLogTime(revealed.at)}</time>}
       </li>;

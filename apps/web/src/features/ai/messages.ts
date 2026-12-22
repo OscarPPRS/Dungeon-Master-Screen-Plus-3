@@ -17,7 +17,6 @@ export const promptMessages = {
   "ai.prepare": "Prepare prompt",
   "ai.editor": "Edit prompt",
   "ai.review": "Review the full text before copying. You can remove or change any part.",
-  "ai.changeContext": "Start a new draft",
   "ai.copy": "Copy prompt",
   "ai.copied": "Prompt copied.",
   "ai.manual": "Automatic copying is unavailable. Use your device’s Copy command on the selected text.",

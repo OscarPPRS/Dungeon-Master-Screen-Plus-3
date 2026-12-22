@@ -1,6 +1,6 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { t, type MessageKey } from "../../../core/i18n.js";
-import { Badge, Button, Icon, IconButton } from "../../../core/ui/index.js";
+import { Badge, Button, IconButton } from "../../../core/ui/index.js";
 import { criticalDamage, rollExpression, type RollMode, type RollResult } from "./roll.js";
 import "./dice.css";
 
@@ -56,6 +56,13 @@ function renderDetail(detail: string) {
   });
 }
 
+/** Opens the tray; lives in the shell header so it never covers the page. */
+export function DiceButton() {
+  const { open, toggle } = useDice();
+  return <IconButton variant="secondary" icon="dice" label={t("dice.tray")} title={t("dice.trayShortcut")}
+    aria-expanded={open} aria-pressed={open} onClick={toggle} />;
+}
+
 export function DiceTray() {
   const { history, roll, clear, open, setOpen } = useDice();
   const [dismissed, setDismissed] = useState(0);
@@ -81,8 +88,8 @@ export function DiceTray() {
 
   function handleQuickRoll(faces: number) {
     const activeMode = faces === 20 ? mode : "normal";
-    const suffix = activeMode === "advantage" ? " · " + t("dice.mode.advShort")
-      : activeMode === "disadvantage" ? " · " + t("dice.mode.disShort") : "";
+    const suffix = activeMode === "advantage" ? " " + t("dice.mode.advShort")
+      : activeMode === "disadvantage" ? " " + t("dice.mode.disShort") : "";
     roll(`1d${faces}`, `d${faces}${suffix}`, undefined, activeMode);
     setInvalid(false);
   }
@@ -111,13 +118,10 @@ export function DiceTray() {
     }
   }
 
+  if (!panelOpen) return null;
   return <aside className="dice-tray" aria-label={t("dice.tray")}>
-    <IconButton className="dice-tray-fab" variant={open ? "primary" : "secondary"} icon="dice"
-      label={t("dice.tray")} title={t("dice.trayShortcut")} aria-expanded={open}
-      onClick={() => setOpen(!open)} />
-    {panelOpen && <div className="dice-tray-body anim-pop">
+    <div className="dice-tray-body anim-pop">
       <div className="dice-tray-header">
-        <Icon name="dice" />
         <strong>{t("dice.tray")}</strong>
         {history.length > 0 && <Button variant="ghost" onClick={clear}>{t("dice.clear")}</Button>}
         <IconButton icon="close" label={t("dice.dismiss")} onClick={() => {
@@ -144,7 +148,7 @@ export function DiceTray() {
       </div>}
       {(open ? history : latest ? [latest] : []).map(result => <div key={result.id} className="dice-result"
         role={result === latest ? "status" : undefined}>
-        <strong>{result.label} · <span className="dice-total" aria-hidden="true"
+        <strong>{result.label}: <span className="dice-total" aria-hidden="true"
           style={{ "--dice-count": result.total } as CSSProperties} /><span className="sr-only">{result.total}</span></strong>
         <span className="dice-detail">({renderDetail(result.detail)})</span>
         {result.natural === 20 && <Badge tone="warning">{t("dice.critical")}</Badge>}
@@ -156,9 +160,9 @@ export function DiceTray() {
         {result === latest && result.damage && result.natural !== 1 && <Button onClick={() => {
           const critical = result.natural === 20;
           roll(critical ? criticalDamage(result.damage!) : result.damage!,
-            result.label + " · " + t(critical ? "dice.critDamage" : "dice.damage"));
+            result.label + ": " + t(critical ? "dice.critDamage" : "dice.damage"));
         }}>{t(result.natural === 20 ? "dice.critDamage" : "dice.addDamage")}</Button>}
       </div>)}
-    </div>}
+    </div>
   </aside>;
 }

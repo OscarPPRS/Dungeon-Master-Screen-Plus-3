@@ -80,11 +80,8 @@
   --shadow: 0 14px 36px #00000073;
   --shadow-md: 0 6px 18px #00000080;
   --shadow-lg: 0 24px 60px #000000b3;
-  --glow-accent: 0 0 0 1px var(--accent), 0 0 18px #f5b84133;
+  --ring-accent: 0 0 0 1px var(--accent);
   --scrim: #05070ae0;
-  --vignette: transparent;
-  --glow: transparent;
-  --stitch: transparent;
 
   /* Type. System fonts only: the table works offline and the tablet must not wait for webfonts. */
   --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -96,7 +93,6 @@
   --font-heading: 1.45rem;
   --font-title: clamp(1.55rem, 2.5vw, 2.15rem);
   --font-hero: clamp(2.3rem, 4.8vw, 4.2rem);
-  --tracking-caps: .09em;
 
   /* Targets. --hit is the current minimum target: 44 px in Manage, 48 px inside the Table shell. */
   --touch: 48px;
@@ -181,21 +177,15 @@
   --shadow: 0 16px 40px #0004;
   --shadow-md: 0 6px 18px #0005, 0 1px 0 #ffffff0a inset;
   --shadow-lg: 0 24px 60px #000a;
-  --glow-accent: 0 0 0 1px var(--accent), 0 0 18px #e4b86f33;
+  --ring-accent: 0 0 0 1px var(--accent);
   --scrim: #0c0a08d9;
-  --vignette: #00000073;
-  --glow: #e4b86f14;
-  --stitch: #e4b86f2e;
 
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .93 0 0 0 0 .82 .16 0 0 0 -.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .018' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0 0 0 -.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
-  --texture-page:
-    radial-gradient(120% 70% at 50% -12%, var(--glow), transparent 62%),
-    radial-gradient(140% 110% at 50% 45%, transparent 58%, var(--vignette) 100%),
-    var(--grain), var(--mottle);
-  --texture-rail: linear-gradient(180deg, #ffffff07, transparent 30%, #00000026), var(--grain), var(--mottle);
-  --texture-surface: linear-gradient(180deg, #ffffff08, transparent 45%), var(--grain);
-  --texture-raised: linear-gradient(180deg, #ffffff10, transparent 55%), var(--grain);
+  --texture-page: var(--grain), var(--mottle);
+  --texture-rail: var(--grain), var(--mottle);
+  --texture-surface: var(--grain);
+  --texture-raised: var(--grain);
 }
 
 /* Light theme: aged parchment, iron-gall ink, dark brass. */
@@ -256,21 +246,15 @@
   --shadow: 0 14px 34px #4a321a2e;
   --shadow-md: 0 6px 16px #4a321a29;
   --shadow-lg: 0 22px 54px #4a321a40;
-  --glow-accent: 0 0 0 1px var(--accent), 0 0 14px #754a0a2e;
+  --ring-accent: 0 0 0 1px var(--accent);
   --scrim: #2a1d12a6;
-  --vignette: #6b4a2440;
-  --glow: #fff8e666;
-  --stitch: #754a0a40;
 
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .24 0 0 0 0 .12 .22 0 0 0 -.07'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .016' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .36 0 0 0 0 .14 .42 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
-  --texture-page:
-    radial-gradient(120% 70% at 50% -12%, var(--glow), transparent 62%),
-    radial-gradient(140% 110% at 50% 45%, transparent 58%, var(--vignette) 100%),
-    var(--grain), var(--mottle);
-  --texture-rail: linear-gradient(180deg, #fff8e840, transparent 40%, #6b4a2414), var(--grain), var(--mottle);
-  --texture-surface: linear-gradient(180deg, #fffaf04d, transparent 50%), var(--grain);
-  --texture-raised: linear-gradient(180deg, #fffaf080, transparent 60%), var(--grain);
+  --texture-page: var(--grain), var(--mottle);
+  --texture-rail: var(--grain), var(--mottle);
+  --texture-surface: var(--grain);
+  --texture-raised: var(--grain);
 }
 
 @media (prefers-reduced-motion: reduce) {

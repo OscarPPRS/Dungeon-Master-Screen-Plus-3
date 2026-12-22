@@ -185,7 +185,7 @@ export function EntityEditor({ campaignId, type, record, parentId, typePicker, c
         setValidation(result.error.issues.map(issue => {
           const key = [...issue.path].reverse().find(part => typeof part === "string");
           if (typeof key === "string") errors.set(key, issue.message);
-          return (typeof key === "string" ? fieldLabel(key) ?? key : t("world.invalidData")) + " · " + issue.message;
+          return (typeof key === "string" ? fieldLabel(key) ?? key : t("world.invalidData")) + ": " + issue.message;
         }).join("\n"));
         setFieldErrors(errors);
         return;

@@ -136,7 +136,26 @@ export function useLiveRecords<T extends LiveRecord>(campaignId: string, table: 
     return job;
   }
 
-  return { records, current, pending, status, issues, drafts, update, discard };
+  /** Deletes a record on the server and here. One the server never received is only dropped locally. */
+  async function erase(id: string, send: (row: T) => Promise<T>) {
+    const connection = active.current;
+    if (!connection) throw new Error("Live store unavailable.");
+    await connection.writes;
+    await connection.syncing;
+    const db = await connection.store;
+    const snapshot = await db.read();
+    const key = table + "/" + id;
+    const draft = snapshot.live?.[key] as LiveDraftState | undefined;
+    if (!draft?.create) {
+      const row = (snapshot.records[key]?.record ?? current.current[id]) as T | undefined;
+      if (row) await db.remember(table, [await send(row)]);
+    }
+    delete optimistic.current[id];
+    await db.discard(table, id);
+    await connection.refresh();
+  }
+
+  return { records, current, pending, status, issues, drafts, update, discard, erase };
 }
 
 /**

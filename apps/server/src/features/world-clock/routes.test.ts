@@ -168,7 +168,7 @@ it("advances rest hours across midnight and rolls back travel when a clock versi
   const rest = await post(action, { activity: "longRest", version: 1, sessionId, minutes: 480,
     language: "es", clocks: [{ id, version: 0 }] });
   expect(rest.statusCode, rest.body).toBe(200);
-  expect(rest.json()).toMatchObject({ currentDate: "2 Ember 7 · 08:00", version: 2 });
+  expect(rest.json()).toMatchObject({ currentDate: "2 Ember 7, 08:00", version: 2 });
   const places = await Promise.all(["Hill", "Bridge"].map(name =>
     post(campaignPath + "/entities", { type: "location", name, data: { kind: "landmark" } })));
   const [origin, destination] = places.map(response => response.json<Entity>());
@@ -178,11 +178,11 @@ it("advances rest hours across midnight and rolls back travel when a clock versi
   expect((await app.inject(calendar)).json()).toEqual(rest.json());
   const travelled = await post(action, { ...travel, clocks: [{ id, version: 1 }] });
   expect(travelled.statusCode, travelled.body).toBe(200);
-  expect(travelled.json()).toMatchObject({ currentDate: "1 Mist 7 · 01:00", version: 3 });
+  expect(travelled.json()).toMatchObject({ currentDate: "1 Mist 7, 01:00", version: 3 });
   expect((await app.inject(clocks)).json()).toMatchObject({ items: [{ id, filled: 2 }] });
   const session = (await app.inject(sessions + "/" + sessionId)).json();
   expect(session.log.map((entry: { text: string }) => entry.text)).toEqual([
-    "Descanso largo · 8 horas", "Travel from Hill to Bridge · 17 hours",
+    "Descanso largo (8 horas)", "Travel from Hill to Bridge (17 hours)",
   ]);
   const last = (await app.inject(world + "/events")).json().items[0];
   expect(last).toMatchObject({
@@ -190,7 +190,7 @@ it("advances rest hours across midnight and rolls back travel when a clock versi
   });
   const undone = await post(world + "/events/" + last.id + "/undo", {});
   expect(undone.statusCode, undone.body).toBe(200);
-  expect((await app.inject(calendar)).json()).toMatchObject({ currentDate: "2 Ember 7 · 08:00", version: 4 });
+  expect((await app.inject(calendar)).json()).toMatchObject({ currentDate: "2 Ember 7, 08:00", version: 4 });
   expect((await app.inject(clocks)).json()).toMatchObject({ items: [{ id, filled: 1 }] });
   expect((await app.inject(sessions + "/" + sessionId)).json().log).toEqual(session.log.slice(0, 1));
   expect((await post(world + "/events/" + last.id + "/undo", {})).statusCode).toBe(409);
@@ -220,13 +220,13 @@ it("rolls travel weather and watch checks, announces dated events once and undoe
   expect(result.travel.weather.map((day: { date: string }) => day.date)).toEqual(["1 Ember 7", "2 Ember 7"]);
   expect(result.travel.checks).toEqual({ watches: 4, chance: 6, die: 6, total: 8 });
   expect(result.travel.encounters).toHaveLength(8);
-  expect(result.travel.encounters[2].label).toBe("1 Ember 7 · first night watch");
+  expect(result.travel.encounters[2].label).toBe("1 Ember 7, first night watch");
   expect(result.reached).toEqual([expect.objectContaining({ entityName: "Leira", kind: "birth", date: "2 Ember 7" })]);
   const log = (await app.inject(campaignPath + "/sessions/" + sessionId)).json().log;
   expect(log).toHaveLength(2);
   expect(log[0].text).toContain("Weather: 1 Ember 7: ");
   expect(log[0].text).toContain("Watch checks (6 on d6, 8 rolls): 8 encounters");
-  expect(log[1].text).toBe("Dates reached: Birth · Leira (2 Ember 7)");
+  expect(log[1].text).toBe("Dates reached: Birth, Leira (2 Ember 7)");
   const dates = (await app.inject(calendar + "/dates")).json();
   expect(dates).toMatchObject({ today: 32, items: [{ entityName: "Leira", ordinal: 31, dateLabel: "2 Ember 7" }] });
   // Weather is deterministic per campaign and day.
@@ -245,6 +245,6 @@ it("rolls travel weather and watch checks, announces dated events once and undoe
   const manual = (await post(calendar, { action: "advance", days: 2, version: 5, language: "es" })).json();
   expect(manual.reached).toEqual([expect.objectContaining({ entityName: "Cult", label: "Ritual" })]);
   expect((await app.inject(campaignPath + "/sessions/" + sessionId)).json().log.at(-1).text)
-    .toBe("Fechas alcanzadas: Fecha límite — Ritual · Cult (3 Mist 7)");
+    .toBe("Fechas alcanzadas: Fecha límite Ritual, Cult (3 Mist 7)");
   expect((await app.inject(world + "/events")).json().items[0]).toMatchObject({ kind: "dates_reached" });
 });

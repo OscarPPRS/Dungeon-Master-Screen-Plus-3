@@ -259,7 +259,6 @@ function PromptEditor({ prompt, setPrompt, back, next }: {
       <textarea ref={editor} rows={16} aria-describedby="prompt-review" readOnly={pending}
         value={prompt} onChange={event => { setPrompt(event.target.value); setCopyState("idle"); }} />
     </label>
-    <Badge>{prompt.length} {t("ai.characters")}</Badge>
     <div className="prompt-actions">
       <Button variant="primary" icon={copyState === "copied" ? "check" : "scroll"} disabled={pending || !prompt.trim()}
         onClick={() => void copy()}>{t("ai.copy")}</Button>

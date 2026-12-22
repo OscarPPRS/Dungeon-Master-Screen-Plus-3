@@ -80,8 +80,8 @@ works in both themes. All text/background token pairs are WCAG AA.
 - Textures: `--texture-page`, `--texture-rail`, `--texture-surface`, `--texture-raised` — use as leading layers:
   `background: var(--texture-surface), var(--surface);`. Background colours stay plain colour tokens.
 - Shape/space: `--radius-sm|--radius|--radius-lg|--radius-pill`, `--gap`, `--gap-xs`, `--gap-sm`, `--space`, `--page-inset`, `--page-max`.
-- Depth: `--shadow-sm|--shadow|--shadow-md|--shadow-lg`, `--glow-accent`, `--scrim`.
-- Type: `--font`, `--font-display`, `--font-hero|--font-title|--font-heading|--font-small|--font-tiny`, `--tracking-caps`.
+- Depth: `--shadow-sm|--shadow|--shadow-md|--shadow-lg`, `--ring-accent`, `--scrim`.
+- Type: `--font`, `--font-display`, `--font-hero|--font-title|--font-heading|--font-small|--font-tiny`.
 - Targets: `--hit` (44 px in Manage, 48 px in the Table shell), `--control`, `--touch`.
 - Motion: `--ease-out|--ease-in|--ease-in-out|--ease-spring`, `--dur-fast|--dur-normal|--dur-slow`, `--stagger`.
 
@@ -91,13 +91,19 @@ shell), `Skeleton`/`SkeletonCard`, `Badge`/`Chip`, `ConfirmDialog`/`useConfirm()
 `ThemeToggle`/`useTheme`. Each file starts with a usage comment.
 
 **Rules.**
-- Use the primitives before writing new markup: one `PageHeader` per page (centred title), `EmptyState` for empty lists,
+- Use the primitives before writing new markup: one `PageHeader` per page (title and actions only), `EmptyState` for empty lists,
   `useConfirm` instead of `window.confirm`, `Toast` for transient confirmations (keep blocking errors inline).
 - No raw colours, shadows or durations in feature CSS: tokens only. Entity colour = `--entity-<type>`, icon = `entityIcon(type)`.
 - Icons only through `<Icon name=…>`; decorative by default, pass `label` when the icon is the only content. New icons:
   add a line to `core/ui/generate-icons.mjs` and rerun it (path data only, ~60 B gzip each; it ships in the initial bundle).
 - Motion: opacity/transform only, use the `anim-*` utilities or motion tokens; nothing animates continuously except
   loading skeletons; `prefers-reduced-motion: reduce` disables it all (handled globally in theme.css).
+- Text: only what the user acts on, each fact once per page. No sublabels, eyebrows, all caps or `·`/`|` separators;
+  secondary explanations go in `title`/tooltips. One term per concept (map "marker", world "entry").
+- One primary button per view. `Badge` only for an exception to notice; plain metadata is plain text. No counts in chips.
+- Borders are not nested: rows inside a panel have none. No coloured side borders, glows or decorative gradients.
+- Lists of links use `.ui-rows` or `Card interactive` + `.ui-card-link`: the whole row is the target.
+- Filters and tabs live in the URL (`map`, `pins`, `q`, `types`, `scope`). Dialogs are never opened from dialogs.
 - No `backdrop-filter`, no large images for decoration, no webfonts (tablet budget and offline table).
 - Interactive targets ≥ `var(--hit)`. Drag interactions must keep a keyboard path (`useSortable` provides one).
 - Initial JS budget for this redesign: ≤ 120 kB gzip (112 kB after UI v2).

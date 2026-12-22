@@ -52,7 +52,7 @@ test("Table quick-adds book creatures, campaign monsters and the party with its 
   const pcSheet = card.getByRole("region", { name: "Combat sheet" });
   await expect(pcSheet).toContainText("30 ft.");
   await expect(pcSheet).toContainText("Passive Perception14");
-  await expect(pcSheet).toContainText("Dex +5 · Wis +2");
+  await expect(pcSheet).toContainText("Dex +5, Wis +2");
   await expect(pcSheet).toContainText("Resists fire");
 
   // The book stat block is one tap away from a monster's card.

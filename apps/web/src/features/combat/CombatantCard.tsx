@@ -23,9 +23,9 @@ export function resourceLabel(entry: Resource) {
   if (entry.kind === "slot") return t("combat.slotLevel").replace("{level}", String(entry.level ?? 1));
   if (entry.kind === "recharge") {
     const from = entry.recharge ?? 6;
-    return entry.name + " · " + t("combat.recharge").replace("{range}", from < 6 ? from + "–6" : "6");
+    return entry.name + " (" + t("combat.recharge").replace("{range}", from < 6 ? from + "–6" : "6") + ")";
   }
-  return entry.name + " · " + entry.max + "×";
+  return entry.name + " ×" + entry.max;
 }
 
 /** Recharge abilities as available/used toggles with a d6 button; uses and slots as tappable pips. */
@@ -39,11 +39,11 @@ function ResourceList({ row, editable, update }: { row: Combatant; editable: boo
         return entry ? message(entry) : undefined;
       })());
   return <section className="combat-resources" aria-label={t("combat.resources")}>
-    <h3 className="combat-eyebrow">{t("combat.resources")}</h3>
+    <h3>{t("combat.resources")}</h3>
     {resources.map(entry => entry.kind === "recharge" ? <div className="combat-row combat-resource" key={entry.id}>
       <Chip icon="zap" selected={entry.used < entry.max}
         onClick={editable ? () => change(entry.id, current => ({ ...current, used: current.used ? 0 : 1 })) : undefined}>
-        {resourceLabel(entry)} · {t(entry.used < entry.max ? "combat.available" : "combat.spent")}
+        {resourceLabel(entry)}: {t(entry.used < entry.max ? "combat.available" : "combat.spent")}
       </Chip>
       {entry.lastRoll !== undefined && <small className="combat-muted">d6 {entry.lastRoll}</small>}
       {editable && entry.used >= entry.max && <Button icon="dice" onClick={() => {
@@ -140,7 +140,7 @@ export function PcStatblock({ row }: { row: Combatant }) {
   return <section className="combat-statblock" aria-label={t("combat.pcSheet")}>
     <dl>
       {shown.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-      {saves.length > 0 && <div className="combat-statblock-wide"><dt>{t("combat.saves")}</dt><dd>{saves.join(" · ")}</dd></div>}
+      {saves.length > 0 && <div className="combat-statblock-wide"><dt>{t("combat.saves")}</dt><dd>{saves.join(", ")}</dd></div>}
     </dl>
     {sheet.notes && <p>{sheet.notes}</p>}
   </section>;
@@ -162,7 +162,6 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
     <header className="combat-profile">
       <CombatPortrait row={row} />
       <div>
-        <p className="combat-eyebrow">{t(row.waiting ? "combat.waiting" : active ? "combat.active" : "combat.selected")}</p>
         <h2>{row.name}</h2>
         <span className="combat-fighter-status">
           <HpStateBadge row={row} />
@@ -179,7 +178,7 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
         <span>{t("combat.side")}</span>
         {sides.map(side => <Chip key={side} selected={sideOf(row) === side} onClick={() => {
           if (sideOf(row) !== side) void update(current => ({ ...current, side }),
-            row.name + " · " + t("combat.sideChanged").replace("{side}", t(`combat.side.${side}`)));
+            row.name + ": " + t("combat.sideChanged").replace("{side}", t(`combat.side.${side}`)));
         }}>{t(`combat.side.${side}`)}</Chip>)}
       </div>}
       {monsterLike && <ResourceList row={row} editable={editable} update={update} />}
@@ -230,7 +229,7 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
           <Button icon="dice" onClick={() => {
             const con = row.sheet?.saves?.con;
             const expr = con === undefined ? "1d20" : con >= 0 ? `1d20+${con}` : `1d20${con}`;
-            dice.roll(expr, `${row.name} · ${t("combat.concentrationSave").replace("{dc}", String(row.concentration!.dc))}`);
+            dice.roll(expr, `${row.name}: ${t("combat.concentrationSave").replace("{dc}", String(row.concentration!.dc))}`);
           }}>{t("combat.concentrationRoll")}</Button>
           <Button onClick={() => void update(current => ({ ...current,
             concentration: current.concentration ? { spell: current.concentration.spell } : undefined,
@@ -285,13 +284,13 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
 export function CombatInitiative({ row, update, compact }: { row: Combatant; compact?: boolean; update: (row: Combatant) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string>();
   const value = Number(draft);
-  const label = row.name + " · " + t("combat.initiative") + " " + row.initiative;
+  const label = row.name + ": " + t("combat.initiative") + " " + row.initiative;
   return <>
     {compact
       ? <button type="button" className="combat-score" aria-label={label} onClick={() => setDraft(String(row.initiative))}>{row.initiative}</button>
       : <Button onClick={() => setDraft(String(row.initiative))}>{label}</Button>}
-    {draft !== undefined && <CombatSheet title={row.name + " · " + t("combat.initiative")} close={() => setDraft(undefined)}>
-      <NumberPad value={draft} setValue={setDraft} max={999} signed label={row.name + " · " + t("combat.initiative")} />
+    {draft !== undefined && <CombatSheet title={row.name + ": " + t("combat.initiative")} close={() => setDraft(undefined)}>
+      <NumberPad value={draft} setValue={setDraft} max={999} signed label={row.name + ": " + t("combat.initiative")} />
       <Button variant="primary" disabled={!draft || !Number.isInteger(value) || Math.abs(value) > 999} onClick={() => {
         void update({ ...row, initiative: value });
         setDraft(undefined);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Encounter } from "../apps/web/src/features/combat/model.js";
 import { newSyncFields, type Campaign, type Entity, type MapMarker } from "@dmsp/shared";
-import { api, expect, test } from "./harness.js";
+import { api, expect, test, closeOffline, openOffline } from "./harness.js";
 
 test("Table sends a generated encounter to combat and persists damage and turn", async ({ page, request }) => {
   const send = api(request);
@@ -59,11 +59,12 @@ test("prepared session opens in Table and survives reload with the device offlin
   await expect(page.getByRole("heading", { name: "The synthetic bridge" })).toBeVisible();
   await expect(page.getByText("silver bridge", { exact: true })).toBeVisible();
 
-  await page.getByLabel("Offline preparation · Server connected").tap();
+  await openOffline(page);
   await page.getByRole("button", { name: "Prepare Table app" }).tap();
   await expect(page.getByText("App files verified. Table routes can open offline.")).toBeVisible();
   await page.getByRole("button", { name: "Prepare selected campaign and session" }).tap();
   await expect(page.getByText("Notes are saved on this device.", { exact: false })).toBeVisible();
+  await closeOffline(page);
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await context.setOffline(true);
   await page.reload();
@@ -89,7 +90,7 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 750, height: 1200
     const detailPath = path + "/" + encounter.id;
     await page.goto(`/table/combat?campaign=${campaign.id}&encounter=${encounter.id}`);
     await expect(page.getByRole("heading", { name: "Roster" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Scout · Initiative 20" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Scout: Initiative 20" })).toBeVisible();
     await page.getByRole("button", { name: "Start combat" }).tap();
     const next = page.getByRole("button", { name: "Next turn" });
     await expect(next).toBeInViewport();
@@ -137,16 +138,16 @@ test("Table reference opens prepared creatures and searches recent records and S
   await page.goto(reference + new URLSearchParams({ ref: "spell/fire-bolt|phb", campaign: campaign.id }));
   await expect(page.getByRole("heading", { name: "Fire Bolt" })).toBeVisible();
 
-  await page.getByLabel("Offline preparation · Server connected").tap();
+  await openOffline(page);
   await page.getByRole("button", { name: "Prepare Table app" }).tap();
   await expect(page.getByText("App files verified. Table routes can open offline.")).toBeVisible();
   await page.getByRole("button", { name: "Prepare selected campaign", exact: true }).tap();
   await expect(page.getByText(/Notes are saved on this device/)).toBeVisible();
+  await closeOffline(page);
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await page.getByRole("combobox", { name: "Language" }).selectOption("es");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await page.goto(reference + new URLSearchParams({ campaign: campaign.id }));
-  await expect(page.getByText(/Fichas \(4\).*Criaturas \(2\).*Estados \(1\)/)).toBeVisible();
   const bytes = await page.evaluate(async () => {
     const cache = await caches.open("dmsp-book-v1");
     return (await Promise.all((await cache.keys()).map(async key =>
@@ -158,7 +159,6 @@ test("Table reference opens prepared creatures and searches recent records and S
   await context.setOffline(true);
   await page.goto(reference + new URLSearchParams({ ref: "creature/hobgoblin|mm", campaign: campaign.id }));
   await expect(page.getByRole("heading", { name: "Hobgoblin" })).toBeVisible();
-  await expect(page.getByText("Disponible sin conexión", { exact: true }).last()).toBeVisible();
   await expect(page.getByText("Longsword", { exact: false }).first()).toBeVisible();
   await page.getByRole("button", { name: /Volver/ }).tap();
 
@@ -197,6 +197,7 @@ test("Table awards XP using active campaign PCs and accepts a PC with no HP", as
   await throttle.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await page.goto(`/table/combat?campaign=${campaign.id}&encounter=${encounter.id}&session=${session.id}`);
   await page.getByRole("combobox", { name: "Language" }).selectOption("es");
+  await page.locator("summary").filter({ hasText: /^Añadir combatiente$/ }).tap();
   await page.getByText("Combatiente personalizado o PJ", { exact: true }).tap();
   const isPc = page.getByRole("checkbox", { name: "Es un PJ" });
   await isPc.check();
@@ -216,11 +217,11 @@ test("Table awards XP using active campaign PCs and accepts a PC with no HP", as
   await page.getByRole("button", { name: "Iniciar combate" }).tap();
   await page.getByRole("button", { name: "Acciones del encuentro" }).tap();
   await page.getByRole("button", { name: "Terminar encuentro" }).tap();
-  const totals = "1 asalto \u00b7 90 PX en total \u00b7 30 PX por PJ";
+  const totals = "1 asalto, 90 PX en total, 30 PX por PJ";
   await expect(page.getByText(totals, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Anotar en la sesi\u00f3n" }).tap();
   await expect.poll(async () => (await send<{ log?: Array<{ text: string }> }>(path + "/sessions/" + session.id)).log)
-    .toMatchObject([{ text: encounter.name + " \u00b7 " + totals }]);
+    .toMatchObject([{ text: encounter.name + ": " + totals }]);
   expect(await send(path + "/entities/" + guest.id)).toEqual(guest);
 });
 
@@ -251,7 +252,7 @@ test("Manage closes a played session with its Table journal and carries an unrev
   await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Jugada" })).toBeVisible();
   await expect(page.getByText("Una llave (10 po)")).toBeVisible();
-  await expect(page.getByText("PX del grupo · 200")).toBeVisible();
+  await expect(page.getByText("PX del grupo: 200")).toBeVisible();
   await expect(page.getByLabel("Título de la sesión")).toHaveCount(0);
   const next = await send<{ items: { id: string; status: string }[] }>(sessions);
   const nextId = next.items.find(session => session.status === "draft")?.id;
@@ -297,11 +298,11 @@ test("Spanish party actions advance the world and a Table shop sale can be undon
   await page.getByRole("spinbutton", { name: "Duración", exact: true }).fill("2");
   await page.locator("form").getByRole("button", { name: "Viajar", exact: true }).click();
   await confirm();
-  await expect(page.getByText("Viaje de Mirador a Pinar · 2 horas")).toBeVisible();
+  await expect(page.getByText("Viaje de Mirador a Pinar (2 horas)")).toBeVisible();
   expect(await send<MapMarker>(markerPath + "/" + party.id)).toMatchObject({ x: 0.8, version: 1 });
 
   await page.goto(`/manage/world?campaign=${campaign.id}`);
-  await page.locator("summary").filter({ hasText: "1 Bruma 1 · 02:00" }).click();
+  await page.locator("summary").filter({ hasText: "1 Bruma 1, 02:00" }).click();
   await page.getByText("Historial", { exact: true }).click();
   await page.getByRole("button", { name: "Deshacer acción del grupo", exact: true }).click();
   await confirm();
@@ -313,8 +314,8 @@ test("Spanish party actions advance the world and a Table shop sale can be undon
   await page.getByRole("button", { name: "Descanso largo", exact: true }).click();
   await page.locator(".session-live form").getByRole("button", { name: "Descanso largo", exact: true }).click();
   await confirm();
-  await expect(page.getByText("Descanso largo · 8 horas")).toBeVisible();
-  expect(await send(calendar)).toMatchObject({ currentDate: "1 Bruma 1 · 08:00" });
+  await expect(page.getByText("Descanso largo (8 horas)")).toBeVisible();
+  expect(await send(calendar)).toMatchObject({ currentDate: "1 Bruma 1, 08:00" });
 
   const destinationUrl = `/world/${shop.id}?campaign=${campaign.id}`;
   await page.goto("/table" + destinationUrl);

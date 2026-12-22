@@ -2,7 +2,6 @@
 export const treeMessages = {
   "nav.tree": "Tree",
   "tree.title": "Campaign tree",
-  "tree.hint": "The whole campaign at a glance. Drag an entry onto a place to move it (long press on touch).",
   "tree.unplaced": "Unplaced",
   "tree.search": "Filter the tree",
   "tree.types": "Show types",
@@ -10,7 +9,6 @@ export const treeMessages = {
   "tree.collapseAll": "Collapse all",
   "tree.zoomIn": "Larger",
   "tree.zoomOut": "Smaller",
-  "tree.count": "{count} directly inside, {total} in total",
   "tree.matches": "{count} matches",
   "tree.noMatches": "Nothing matches the filter.",
   "tree.keys": "Arrow keys move, Enter opens, M moves the entry.",

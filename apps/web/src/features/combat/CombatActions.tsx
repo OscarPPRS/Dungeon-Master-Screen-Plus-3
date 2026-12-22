@@ -161,7 +161,7 @@ export function CombatActions({ selected, targetNames, hasHpTargets, amount, set
           onClick={() => update((row, state) => toggleCondition(row, state, kind), t(`combat.condition.${kind}`))}>{t(`combat.condition.${kind}`)}</Chip>)}
       </div>
       <div className="combat-exhaustion-row" role="group" aria-label={t("combat.condition.exhaustion")}>
-        <span className="combat-eyebrow">{t("combat.condition.exhaustion")}</span>
+        <span>{t("combat.condition.exhaustion")}</span>
         <div className="combat-row">
           {[1, 2, 3, 4, 5, 6].map(level => <Chip key={level}
             selected={!targetCount && currentExhaustion === level}
@@ -220,13 +220,13 @@ export function PartyInitiative({ rows, save, close, rollMissing }: {
         <button type="button" className="combat-party-row" aria-pressed={position === index}
           onClick={() => { if (row && draft !== "") save(row.id, value); setIndex(position); setDraft(""); }}>
           <span>{entry.name}{entry.sheet?.initiativeBonus !== undefined &&
-            <small> · {t("combat.initBonusShort")} {signed(entry.sheet.initiativeBonus)}</small>}</span>
+            <small> {t("combat.initBonusShort")} {signed(entry.sheet.initiativeBonus)}</small>}</span>
           <strong>{position === index && draft !== "" ? draft : entry.initiative}</strong>
         </button>
       </li>)}
     </ol>
     {row && <NumberPad key={row.id} value={draft} setValue={setDraft} max={999} signed
-      label={row.name + " · " + t("combat.initiative")} />}
+      label={row.name + ": " + t("combat.initiative")} />}
     <div className="combat-row">
       <Button variant="primary" disabled={!valid} onClick={next}>{t(last ? "combat.done" : "combat.nextPc")}</Button>
       {/* Players roll their own; this only fills PCs still at 0 (d20 + initiative bonus from the PC record). */}

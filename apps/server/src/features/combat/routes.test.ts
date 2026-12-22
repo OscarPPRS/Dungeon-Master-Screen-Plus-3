@@ -102,3 +102,24 @@ it("keeps sides, reinforcements, groups, notes and monster resources instead of 
   expect((await bad({ resources: [resources[0], { ...resources[2], id: "r0" }] })).statusCode).toBe(400);
   expect((await bad({ note: "x".repeat(201) })).statusCode).toBe(400);
 });
+
+it("deletes an encounter with the current version only", async () => {
+  const id = randomUUID();
+  await app.inject({ method: "POST", url: path, payload: { id, name: "Old fight", combatants: [] } });
+  const url = path + "/" + id;
+  expect((await app.inject({ method: "DELETE", url: url + "?version=3" })).statusCode).toBe(409);
+  const removed = await app.inject({ method: "DELETE", url: url + "?version=0" });
+  expect(removed.json()).toMatchObject({ id, version: 1, deletedAt: expect.any(String) });
+  expect((await app.inject(url)).statusCode).toBe(404);
+  expect((await app.inject(path)).json().items).toEqual([]);
+  expect(db.prepare("SELECT version FROM change_log WHERE record_id = ? ORDER BY seq").all(id)).toEqual([{ version: 0 }, { version: 1 }]);
+});
+
+it("rejects more spent legendary actions than the creature has", async () => {
+  const combatant = { id: randomUUID(), name: "Dragon", initiative: 1, hp: 9, maxHp: 9 };
+  const create = (used: number) => app.inject({ method: "POST", url: path, payload: {
+    id: randomUUID(), name: "Lair", combatants: [{ ...combatant, legendary: { max: 3, used } }],
+  } });
+  expect((await create(3)).statusCode).toBe(201);
+  expect((await create(4)).statusCode).toBe(400);
+});

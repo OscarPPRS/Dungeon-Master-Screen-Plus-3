@@ -41,7 +41,7 @@ export function DatesField({ campaignId, value, onChange }: {
         </select></Label>
         <NumberField label={t("clock.day")} max={months[row.date.month - 1]?.days ?? 1} value={row.date.day}
           change={day => edit(index, { date: { ...row.date, day } })} />
-        <IconButton icon="delete" label={t("world.remove") + " · " + name}
+        <IconButton icon="delete" label={t("world.remove") + " " + name}
           onClick={() => onChange(value.filter((_, position) => position !== index))} />
       </div>;
     })}
@@ -71,7 +71,7 @@ export function EntityDatesPanel({ campaignId, dates, npc }: { campaignId: strin
         const at = dayOrdinal(months, row.date);
         return <li key={row.id} className={at !== null && now !== null && at <= now ? "world-muted" : undefined}>
           <strong>{t(`dates.kind.${row.kind}`)}</strong>{row.label && " — " + row.label}
-          {" · "}{at === null ? t("dates.invalid") : formatCalendarDate(months, row.date)}
+          {": "}{at === null ? t("dates.invalid") : formatCalendarDate(months, row.date)}
         </li>;
       })}</ul>
   </section>;

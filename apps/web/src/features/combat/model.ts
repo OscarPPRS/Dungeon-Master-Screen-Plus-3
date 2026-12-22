@@ -685,7 +685,7 @@ export function startPrepared(encounter: Encounter, roll = Math.random): { encou
   return { encounter: nextTurn(rolled, roll), needsParty: false };
 }
 
-/** "Goblin ×3 · Bugbear": combatants grouped by name (numbered copies together), PCs excluded, in roster order. */
+/** "Goblin ×3, Bugbear": combatants grouped by name (numbered copies together), PCs excluded, in roster order. */
 export function rosterSummary(combatants: readonly Combatant[]) {
   const counts = new Map<string, number>();
   for (const row of combatants) {
@@ -693,5 +693,5 @@ export function rosterSummary(combatants: readonly Combatant[]) {
     const name = row.name.replace(/\s+\d+$/, "");
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  return [...counts].map(([name, count]) => count > 1 ? `${name} ×${count}` : name).join(" · ");
+  return [...counts].map(([name, count]) => count > 1 ? `${name} ×${count}` : name).join(", ");
 }

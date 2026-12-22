@@ -369,7 +369,7 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db; config?: { appDataDir?: s
     return {
       members: type === "faction" ? find("npc", "factionId") : [],
       owners: type === "npc" ? find("shop", "ownerId") : [],
-      carried: type === "npc" ? find("item", "holderId") : [],
+      carried: ["npc", "pc", "location"].includes(type) ? find("item", "holderId") : [],
       residents: type === "location" ? find("npc", "homeLocationId") : [],
     };
   });

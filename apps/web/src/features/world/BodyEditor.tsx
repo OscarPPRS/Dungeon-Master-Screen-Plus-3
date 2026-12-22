@@ -195,7 +195,7 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
                   {option.group === "entity" ? <>
                     <Icon name={entityIcon(option.entity.type)} /> {option.entity.name} <small>{typeLabel(option.entity.type)} {places?.data?.find(place => place.id === option.entity.parentId)?.name}</small>
                   </> : option.group === "book" ? <>
-                    <Icon name="book" /> {option.book.name} <small>{t(`world.bookKind.${option.book.kind as "spell"}`)} · {option.book.source}</small>
+                    <Icon name="book" /> {option.book.name} <small>{t(`world.bookKind.${option.book.kind as "spell"}`)}, {option.book.source}</small>
                   </> : option.group === "combat" ? <>
                     <Icon name="combat" /> {option.combat.name} <small>{t("world.mentionGroup.combat")}</small>
                   </> : <>

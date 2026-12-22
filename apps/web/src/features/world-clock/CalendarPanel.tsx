@@ -38,7 +38,7 @@ export function CalendarPanel({ campaignId, compact, table }: { campaignId: stri
   }
 
   return <details className={compact ? "world-calendar-compact" : "world-panel"}>
-    <summary><Badge key={calendar?.currentDate} className="anim-pop" icon="calendar">{calendar?.currentDate ?? t("clock.noDate")}</Badge></summary>
+    <summary>{calendar?.currentDate ?? t("clock.noDate")}</summary>
     <div className={compact ? "world-stack world-panel world-calendar-popover" : "world-stack"}>
       {calendar?.months && <div className="world-row">
         {[1, 7].map(days => <Button key={days} disabled={mutation.busy}
@@ -120,7 +120,7 @@ function CalendarSetup({ initialMonths, initialDate, busy, cancel, saveCalendar 
       <Label label={t("clock.monthName")}><input required maxLength={80} value={month.name}
         onChange={event => editMonth(index, { name: event.target.value })} /></Label>
       <NumberField label={t("clock.monthDays")} max={1000} value={month.days} change={days => editMonth(index, { days })} />
-      <IconButton icon="delete" label={t("world.remove") + (month.name ? " · " + month.name : "")}
+      <IconButton icon="delete" label={t("world.remove") + (month.name ? " " + month.name : "")}
         disabled={busy || months.length === 1} onClick={() => {
         const next = months.filter((_, position) => position !== index);
         const selected = Math.min(next.length, date.month - Number(index + 1 < date.month));

@@ -39,11 +39,11 @@ function HistoryPage({ path, cursor, onUndo }: { path: string; cursor?: string; 
     {page && (page.items.length ? <ul className="world-timeline">
       {page.items.map((event, index) => <li key={event.id}>
         <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString()}</time>
-        {" · "}{t(`clock.${event.kind}`)}{" · "}
+        {" "}{t(`clock.${event.kind}`)}{": "}
         {describe(event.detail.before)}{" → "}{describe(event.detail.after)}
         {index === 0 && onUndo && event.kind === "party_activity" && event.detail.undo &&
           <ActivityUndo path={path + "/events/" + event.id + "/undo"} onUndo={onUndo} />}
-        {event.kind.startsWith("clock_") && event.worldDate && <>{" · "}{event.worldDate}</>}
+        {event.kind.startsWith("clock_") && event.worldDate && <> ({event.worldDate})</>}
       </li>)}
     </ul> : <p>{t("clock.noHistory")}</p>)}
     {page?.nextCursor && (older ? <HistoryPage path={path} cursor={page.nextCursor} />

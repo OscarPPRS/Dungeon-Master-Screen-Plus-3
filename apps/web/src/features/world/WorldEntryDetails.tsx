@@ -71,7 +71,7 @@ export function EntryDetails({ entity, context, cultures, npcPart }: {
       const { ac, maxHp, initiativeBonus, speed, spellSaveDc, combatNotes } = entity.data;
       const bonus = (value: number) => (value < 0 ? "−" + Math.abs(value) : "+" + value);
       const saves = ABILITIES.flatMap(key => entity.data.saves?.[key] === undefined ? []
-        : [fieldLabel(key) + " " + bonus(entity.data.saves[key]!)]).join(" · ");
+        : [fieldLabel(key) + " " + bonus(entity.data.saves[key]!)]).join(", ");
       return <>
         <DetailPanel values={{ player, race, className, level, background, goals, skills: skills.join(", "), languages: languages.join(", ") }} />
         <DetailPanel title={t("combat.pcSheet")} values={{ ac, maxHp, speed, spellSaveDc,

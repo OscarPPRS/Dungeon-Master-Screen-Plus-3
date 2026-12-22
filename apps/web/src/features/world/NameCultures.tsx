@@ -30,10 +30,7 @@ export function NameCultures({ campaignId, cultures, refresh }: CultureProps) {
         <CardGrid as="ul" view="list">{cultures.map(culture => {
           const lists = Object.values(culture.lists);
           return <Card as="li" key={culture.id} icon="users" selected={selected === culture.id}
-            title={<Button onClick={() => select(culture.id)}>{culture.name}</Button>}
-            meta={<><Badge>{t("world.listCount").replace("{number}", String(lists.length))}</Badge>
-              <Badge>{t("world.usedCount").replace("{used}", String(culture.used.length))
-                .replace("{total}", String(new Set(lists.flat()).size))}</Badge></>} />;
+            title={<Button onClick={() => select(culture.id)}>{culture.name}</Button>} />;
         })}</CardGrid>
       </div>
       <div className="world-stack">

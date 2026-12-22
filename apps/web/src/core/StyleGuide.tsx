@@ -45,7 +45,7 @@ export default function StyleGuide() {
   const label = (type: EntityType) => t(`world.type.${type}`);
 
   return <div className="style-guide">
-    <PageHeader icon="palette" title={t("style.title")} subtitle={t("style.subtitle")} eyebrow="UI v2"
+    <PageHeader title={t("style.title")}
       actions={<>
         <div className="ui-segmented" role="group" aria-label={t("ui.theme.cycle")}>
           <IconButton icon="moon" label={t("ui.theme.toOled")} pressed={theme === "oled"} onClick={() => setTheme("oled")} />

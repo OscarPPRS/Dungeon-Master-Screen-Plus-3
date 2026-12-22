@@ -15,7 +15,7 @@
 }
 .style-section > h2 { display: flex; align-items: center; gap: var(--gap-sm); margin: 0; font: 600 var(--font-heading) var(--font-display); }
 .style-section > h2 .ui-icon { color: var(--accent); }
-.style-section > h3 { margin: var(--gap) 0 0; color: var(--text-muted); font-size: var(--font-small); text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+.style-section > h3 { margin: var(--gap) 0 0; color: var(--text-muted); font-size: var(--font-small); }
 .style-section code { font-size: var(--font-tiny); color: var(--text-muted); }
 .style-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
 .style-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--gap); margin: 0; padding: 0; list-style: none; }

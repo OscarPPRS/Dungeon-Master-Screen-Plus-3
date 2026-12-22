@@ -47,7 +47,7 @@ export default function ShopSale({ shop, index, changed, cancel }: {
         toast.success(t("shop.saleSaved"));
       });
     }}>
-      <h3>{t("shop.sell")} · {line.name}</h3>
+      <h3>{t("shop.sell")} {line.name}</h3>
       <fieldset className="world-plain world-stack" disabled={mutation.busy}>
         <div className="world-fields">
           <label className="world-field">{t("shop.quantity")}

@@ -11,7 +11,7 @@ import { BodyEditor } from "../world/BodyEditor.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { campaignKey, remove, save, sortedByName, useRequest } from "../world/requests.js";
 import { SessionDiscoveries, SessionLog, TableSession } from "./TableSession.js";
-import { Badge, Button, Chip, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
+import { Badge, Button, Chip, EmptyState, Icon, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
 import { discoveries } from "./discoveries.js";
 import { steps, type Step } from "./steps.js";
 import { LootForm, LootList } from "./LootForm.js";
@@ -30,7 +30,7 @@ export function sessionQuery(campaignId: string, sessionId: string) {
 }
 
 function SessionsPage({ table }: { table: boolean }) {
-  const [query, setQuery] = useSearchParams();
+  const [query] = useSearchParams();
   const [creating, setCreating] = useState(false);
   const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
   const saved = useSavedCampaign(table ? campaignId : null);
@@ -44,20 +44,9 @@ function SessionsPage({ table }: { table: boolean }) {
       <Link className="ui-button ui-secondary" to={(table ? "/table/journal?" : "/manage/journal?") + new URLSearchParams({ campaign: selected.id })}>
         {t("journal.title")}
       </Link>
-      {!table && <Button icon="plus" onClick={() => setCreating(true)}>{t("session.create")}</Button>}
+      {!table && <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>{t("session.create")}</Button>}
     </> : undefined} />
     <RequestStatus result={result} empty={!campaigns.length} />
-    {!table && campaigns.length > 0 && <label className="world-field">{t("sessions.campaign")}
-      <select value={selected?.id ?? ""} onChange={event => {
-        const id = event.target.value;
-        if (id) localStorage.setItem(campaignKey, id);
-        else localStorage.removeItem(campaignKey);
-        setQuery(id ? { campaign: id } : {});
-      }}>
-        <option value="">{t("sessions.pickCampaign")}</option>
-        {campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
-      </select>
-    </label>}
     {selected && <CampaignSessions key={selected.id} campaignId={selected.id} table={table}
       saved={cachedCampaign ? saved : undefined} creating={creating} closeCreate={() => setCreating(false)} />}
   </section>;
@@ -97,17 +86,24 @@ function CampaignSessions({ campaignId, table, saved, creating, closeCreate }: {
   return <>
     <RequestStatus result={result} />
     {result?.data && <>
-      {!sessions.length && <p>{t("sessions.empty")}</p>}
-      {sessions.length > 0 && <label className="world-field">{t("sessions.pickSession")}
+      {!sessions.length && <EmptyState icon="sessions" title={t("sessions.empty")} />}
+      {!table && !currentId && !creating && sessions.length > 0 && <ul className="ui-rows" aria-label={t("nav.sessions")}>
+        {sessions.map(row => <li key={row.id}><Link to={"/manage/sessions?" + sessionQuery(campaignId, row.id)}>
+          <span>{row.name}</span>
+          <span className="session-row-status">{t(`sessions.${row.status}`)}</span>
+          <Icon name="chevron-right" />
+        </Link></li>)}
+      </ul>}
+      {sessions.length > 0 && currentId && !creating && <label className="world-field">{t("sessions.pickSession")}
         <select value={sessions.some(row => row.id === currentId) ? currentId : ""} onChange={event => {
           const id = event.target.value;
           setQuery(id ? sessionQuery(campaignId, id) : { campaign: campaignId });
         }}>
           <option value="" disabled={table}>{t("sessions.selectSession")}</option>
-          {sessions.map(row => <option key={row.id} value={row.id}>{row.name} · {t(`sessions.${row.status}`)}</option>)}
+          {sessions.map(row => <option key={row.id} value={row.id}>{row.name} ({t(`sessions.${row.status}`).toLowerCase()})</option>)}
         </select>
       </label>}
-      {!table && (!currentId || creating) && <form className="world-row" onSubmit={event => {
+      {!table && (creating || (!currentId && !sessions.length)) && <form className="world-row" onSubmit={event => {
         event.preventDefault();
         if (!name.trim()) return;
         void creation.run(async () => {
@@ -122,8 +118,8 @@ function CampaignSessions({ campaignId, table, saved, creating, closeCreate }: {
         <label className="world-field">{t("sessions.name")}
           <input required maxLength={120} value={name} disabled={creation.busy} onChange={event => setName(event.target.value)} />
         </label>
-        <Button type="submit" disabled={creation.busy}>{t("sessions.create")}</Button>
-        {currentId && <Button onClick={closeCreate}>{t("ui.confirm.cancel")}</Button>}
+        <Button type="submit" variant="primary" disabled={creation.busy}>{t("sessions.create")}</Button>
+        {sessions.length > 0 && <Button onClick={closeCreate}>{t("ui.confirm.cancel")}</Button>}
       </form>}
       <MutationError error={creation.error} />
     </>}
@@ -222,9 +218,9 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
   }, [draft, dirty, mutation.busy, mutation.error]);
 
   const saveStatus = <span className="session-save-status" role="status" aria-live="polite">
-    {mutation.busy ? <Badge tone="info" icon="hourglass">{t("sessions.autosave.saving")}</Badge>
+    {mutation.busy ? <span className="world-muted">{t("sessions.autosave.saving")}</span>
       : dirty ? <Badge tone="warning" icon="edit">{t("sessions.autosave.unsaved")}</Badge>
-      : saved ? <Badge tone="ok" icon="check">{t("sessions.saved")}</Badge>
+      : saved ? <span className="world-muted">{t("sessions.saved")}</span>
       : null}
   </span>;
   const allClues = discoveries(draft.prep.discoveries);
@@ -306,7 +302,6 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
         {tooLong && <p role="alert">{t("sessions.tooLong")}</p>}
         <div className="world-row">
           <Button type="submit" variant="primary" disabled={tooLong}>{t("sessions.save")}</Button>
-          {saveStatus}
           <Link to={"/table/notes?" + sessionQuery(draft.campaignId, draft.id)}>{t("sessions.openTable")}</Link>
           <Button variant="danger" onClick={async () => {
             if (!await confirm({ title: t("sessions.confirmRemove"), tone: "danger" })) return;
@@ -326,9 +321,9 @@ function SessionEditor({ session, path, onSave, onRemove, reload }: {
       <SessionLog session={draft} />
       <h3 className="session-step-heading">
         <span>{t("sessions.discoveries")}</span>
-        {allClues.length > 0 && <Badge tone={revealedClues === allClues.length ? "ok" : "neutral"}>
+        {allClues.length > 0 && <span className="world-muted">
           {t("session.clueProgress").replace("{revealed}", String(revealedClues)).replace("{total}", String(allClues.length))}
-        </Badge>}
+        </span>}
       </h3>
       <SessionDiscoveries session={draft} />
     </section>

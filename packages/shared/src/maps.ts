@@ -10,6 +10,9 @@ export const CampaignMap = CampaignRecord.extend({
   name: z.string().trim().min(1),
   locationEntityId: Id.nullable().default(null),
   sort: Sort,
+  /** Real-world distance across the full width of the image, in `scaleUnit`; null until the DM sets it. */
+  scaleWidth: z.number().positive().nullable().default(null),
+  scaleUnit: z.enum(["mi", "km"]).default("mi"),
 });
 export type CampaignMap = z.infer<typeof CampaignMap>;
 

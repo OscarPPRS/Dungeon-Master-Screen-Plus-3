@@ -126,7 +126,7 @@ export function LootList({ entries, campaignId, table, onRemove }: {
         {entry.quantity > 1 && <> × {entry.quantity}</>}</span>
       {entry.valueCp !== null && <span className="loot-value">{formatCp(entry.valueCp, getLanguage())}</span>}
       <span className="loot-meta">
-        {t(`loot.source.${entry.source}`)}{entry.sourceLabel && <> · {href ? <Link to={href}>{entry.sourceLabel}</Link> : entry.sourceLabel}</>}
+        {t(`loot.source.${entry.source}`)}{entry.sourceLabel && <>: {href ? <Link to={href}>{entry.sourceLabel}</Link> : entry.sourceLabel}</>}
         {" → "}{entry.recipient ? <MentionText text={entry.recipient} campaignId={campaignId} table={table} /> : t("loot.party")}
       </span>
       {onRemove && <IconButton icon="delete" label={t("loot.remove").replace("{item}", entry.item)} onClick={() => onRemove(entry.id)} />}

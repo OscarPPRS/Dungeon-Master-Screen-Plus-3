@@ -88,9 +88,9 @@ export function searchJournal(sessions: readonly Session[], query: string): Jour
     add("treasure", session.outcome?.treasure);
     add("consequences", session.outcome?.consequences);
     for (const entry of session.loot ?? []) {
-      add("loot", [entry.item, entry.sourceLabel, entry.recipient].filter(Boolean).join(" · "), entry.at);
+      add("loot", [entry.item, entry.sourceLabel, entry.recipient].filter(Boolean).join(", "), entry.at);
     }
-    for (const npc of session.improvised ?? []) add("improvised", [npc.name, npc.line].filter(Boolean).join(" · "), npc.at);
+    for (const npc of session.improvised ?? []) add("improvised", [npc.name, npc.line].filter(Boolean).join(", "), npc.at);
     if (hits.length) results.push({ session, hits });
   }
   return results.sort((a, b) => b.session.createdAt.localeCompare(a.session.createdAt) || a.session.id.localeCompare(b.session.id));

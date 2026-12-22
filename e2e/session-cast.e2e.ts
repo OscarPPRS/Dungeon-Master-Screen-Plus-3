@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Encounter } from "../apps/web/src/features/combat/model.js";
 import type { Campaign, Entity } from "@dmsp/shared";
-import { api, expect, test } from "./harness.js";
+import { api, expect, test, closeOffline, openOffline } from "./harness.js";
 
 type Session = { id: string; version: number; cast?: string[]; combats?: string[]; prep: Record<string, string> };
 
@@ -58,11 +58,12 @@ test("session cast and a linked prepared combat open from the Table session, als
     `/table/combat?campaign=${campaign.id}&encounter=${combat.id}`);
 
   // Offline from the prepared snapshot: cast sheets and the prepared combat still open and start.
-  await page.getByLabel("Offline preparation · Server connected").tap();
+  await openOffline(page);
   await page.getByRole("button", { name: "Prepare Table app" }).tap();
   await expect(page.getByText("App files verified. Table routes can open offline.")).toBeVisible();
   await page.getByRole("button", { name: "Prepare selected campaign and session" }).tap();
   await expect(page.getByText("Notes are saved on this device.", { exact: false })).toBeVisible();
+  await closeOffline(page);
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await context.setOffline(true);
   await page.reload();

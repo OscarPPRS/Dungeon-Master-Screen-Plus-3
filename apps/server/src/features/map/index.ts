@@ -10,7 +10,7 @@ const Id = z.string().uuid();
 const Params = z.object({ campaignId: Id, mapId: Id.optional(), id: Id.optional() });
 const Pagination = z.object({
   cursor: Id.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
 type Table = "maps" | "map_versions" | "map_markers";
@@ -150,7 +150,7 @@ function registerCrud<T extends ScopedRecord>(
 const mapRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
   const { db } = deps;
   const path = API_BASE + ROUTES.maps;
-  registerCrud<CampaignMap>(app, db, "maps", path, CampaignMap, ["name", "location_entity_id", "sort"],
+  registerCrud<CampaignMap>(app, db, "maps", path, CampaignMap, ["name", "location_entity_id", "sort", "scale_width", "scale_unit"],
     map => checkEntity(db, map.campaignId, map.locationEntityId, true));
   registerCrud<MapVersion>(app, db, "map_versions", path + "/:mapId/versions", MapVersion,
     ["map_id", "name", "asset_id", "width", "height", "sort"], version => {

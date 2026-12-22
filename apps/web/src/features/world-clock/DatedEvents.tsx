@@ -10,7 +10,7 @@ type Row = DatedEvent & { entityId: string; entityName: string; entityType: stri
 
 export function reachedMessage(items: ReachedDate[]) {
   return t("dates.reached") + " " + items.map(item =>
-    `${t(`dates.kind.${item.kind}`)}${item.label ? " — " + item.label : ""} · ${item.entityName} (${item.date})`).join("; ");
+    `${t(`dates.kind.${item.kind}`)}${item.label ? " " + item.label : ""}, ${item.entityName} (${item.date})`).join("; ");
 }
 
 /** Announce dated entity events that an advance of time reached or passed (the server lists each once). */
@@ -30,7 +30,7 @@ export function DatedEvents({ campaignId, revision, table }: { campaignId: strin
   const upcoming = data.items.filter(row => row.ordinal > today).slice(0, 8);
   const past = data.items.filter(row => row.ordinal <= today).slice(-3).reverse();
   const row = (item: Row) => <li key={item.entityId + item.id}>
-    <strong>{item.dateLabel}</strong>{" · "}{t(`dates.kind.${item.kind}`)}{item.label && " — " + item.label}{" · "}
+    <strong>{item.dateLabel}</strong> {t(`dates.kind.${item.kind}`)}{item.label && ": " + item.label}{", "}
     <Link to={worldUrl(campaignId, item.entityId, table)}>{item.entityName}</Link>
   </li>;
   return <section className="world-stack" aria-label={t("dates.title")}>

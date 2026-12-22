@@ -22,7 +22,7 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
   const path = entitiesPath(campaignId) + "/" + encodeURIComponent(id);
   const ancestors = useRequest<Entity[]>(entity.parentId ? path + "/ancestors" : null, revision);
   const relations = useRequest<Record<"members" | "owners" | "carried" | "residents", Entity[]>>(
-    ["location", "npc", "faction"].includes(type) ? path + "/relations" : null, revision,
+    ["location", "npc", "pc", "faction"].includes(type) ? path + "/relations" : null, revision,
   );
   const backlinks = useRequest<{ entity: Entity; labels: string[] }[]>(path + "/backlinks", revision);
   const zone = useRequest<ZoneProfile>(type === "location" ? path + "/zone" : null, revision);
@@ -31,7 +31,7 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
     <header className="world-panel world-entry-header">
       <EntityPortrait entity={entity} thumbnail={!entity.imageAssetId} />
       <div className="world-entry-title">
-        <p className="world-entry-type">{typeLabel(type)}{type === "location" && " · " + optionLabel(entity.data.kind)}</p>
+        <p className="world-entry-type">{type === "location" ? optionLabel(entity.data.kind) : typeLabel(type)}</p>
         <h2>{entity.name}</h2>
         {entity.parentId ? <nav className="world-ancestry" aria-label={t("world.breadcrumb")}>
           <RequestStatus result={ancestors} />
@@ -39,7 +39,7 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
           {!!ancestors?.data?.length && <ol>{[...ancestors.data].reverse().map(place => <li key={place.id}>
             <Link to={worldUrl(campaignId, place.id, table)}>{place.name}</Link>
           </li>)}</ol>}
-        </nav> : ["location", "npc", "shop", "monster"].includes(type) && <p className="world-muted">{t("world.reader.missingLocation")}</p>}
+        </nav> : null}
         {entity.summary && <p className="world-entry-summary">{entity.summary}</p>}
         {!!entity.tags.length && <ul className="world-entry-tags" aria-label={t("world.reader.tags")}>{entity.tags.map((tag, index) =>
           <li className="world-chip" key={index}>{tag}</li>)}</ul>}
@@ -72,13 +72,13 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
       <ClocksPanel key={id} campaignId={campaignId} entityId={id} />}
     <div className="world-entry-relations">
       {type === "location" && <Here {...context} id={id} onAddHere={onAddHere} />}
-      {["location", "npc", "faction"].includes(type) && <RequestStatus result={relations} />}
+      {["location", "npc", "pc", "faction"].includes(type) && <RequestStatus result={relations} />}
       {([
         ["members", "world.members"], ["owners", "world.owns"], ["carried", "world.carries"], ["residents", "world.residents"],
       ] as const).map(([relation, key]) => {
         const entries = relations?.data?.[relation];
         return entries?.length ? <section key={relation} className="world-panel world-stack">
-          <h3>{t(key)}</h3>
+          <h3>{t(relation === "carried" && type === "location" ? "world.itemsHere" : key)}</h3>
           <CardGrid as="ul" min="10rem">{sortedByName(entries).map(entry => <RelatedCard key={entry.id} entity={entry} table={table} />)}</CardGrid>
         </section> : null;
       })}
@@ -99,7 +99,7 @@ function EntityRow({ entity, table, labels }: { entity: Entity; table?: boolean;
   return <li>
     <Link to={worldUrl(entity.campaignId, entity.id, table)} className="world-related-row">
       <EntityPortrait entity={entity} thumbnail />
-      <span>{entity.name}<small>{typeLabel(entity.type)}{labels?.length ? " · " + labels.map(label => t("world.backlinkLabel").replace("{label}", label)).join(", ") : ""}</small></span>
+      <span>{entity.name}<small>{typeLabel(entity.type)}{labels?.length ? ", " + labels.map(label => t("world.backlinkLabel").replace("{label}", label)).join(", ") : ""}</small></span>
     </Link>
   </li>;
 }
@@ -128,11 +128,11 @@ function Here({ campaignId, id, table, revision, onAddHere }: {
       <ViewToggle value={view} onChange={setView} options={["list", "cards"]} />
     </div>
     <div className="world-type-strip">
-      <Chip selected={!filter} onClick={() => setFilter(undefined)}>{t("world.all")} {items.length}</Chip>
+      <Chip selected={!filter} onClick={() => setFilter(undefined)}>{t("world.all")}</Chip>
       {typeOrder.map(type => {
         const count = items.filter(item => item.type === type).length;
         return count || filter === type ? <Chip key={type} entity={type} selected={filter === type}
-          onClick={() => setFilter(type)}>{typeGroup(type)} {count}</Chip> : null;
+          onClick={() => setFilter(type)}>{typeGroup(type)}</Chip> : null;
       })}
     </div>
     <RequestStatus result={children} empty={!filtered.length} />

@@ -30,7 +30,7 @@ test("Table travel rolls weather and watch checks, announces dated events and ro
 
   await page.goto(`/table/notes?campaign=${campaign.id}&session=${sessionId}`);
   await expect(page.getByRole("heading", { name: "The forest road" })).toBeVisible();
-  await page.getByRole("button", { name: "Roll · Road omens" }).tap();
+  await page.getByRole("button", { name: "Roll Road omens" }).tap();
   await expect(page.getByText("A crow circles")).toBeVisible();
   await page.getByRole("button", { name: "Add the result to the session journal" }).tap();
   await expect(page.getByText("Road omens: A crow circles")).toBeVisible();
@@ -49,7 +49,7 @@ test("Table travel rolls weather and watch checks, announces dated events and ro
   const results = page.getByRole("region", { name: "Travel results" });
   await expect(results.getByText("6 on d6: 4 rolls, 4 encounters.")).toBeVisible();
   await expect(results.getByText(/^1 Frostmoot 1490$/)).toBeVisible();
-  await expect(page.locator(".ui-toast").filter({ hasText: "Dates reached: Deadline — Ritual · Ash Cult (2 Frostmoot 1490)" })).toBeVisible();
+  await expect(page.locator(".ui-toast").filter({ hasText: "Dates reached: Deadline Ritual, Ash Cult (2 Frostmoot 1490)" })).toBeVisible();
   // Suggestions load one by one; wait for all of them so rows stop reflowing under the finger.
   await expect(results.getByRole("button", { name: "Prepare combat" })).toHaveCount(4);
   const first = results.getByRole("listitem").filter({ hasText: "morning" });
@@ -61,14 +61,15 @@ test("Table travel rolls weather and watch checks, announces dated events and ro
   await first.getByRole("button", { name: "Prepare combat" }).tap();
   await expect(first.getByRole("button", { name: "Open combat tracker" })).toBeVisible();
   const combats = await send<{ items: { name: string }[] }>(base + "/combats");
-  expect(combats.items.map(item => item.name)).toEqual([expect.stringMatching(/^(Hob)?goblin · 1 Frostmoot 1490 · morning$/i)]);
+  expect(combats.items.map(item => item.name)).toEqual([expect.stringMatching(/^(Hob)?goblin, 1 Frostmoot 1490, morning$/i)]);
   await results.getByRole("button", { name: "Done" }).tap();
 
   await expect(page.getByText(/Weather: 1 Frostmoot 1490: /)).toBeVisible();
-  await expect(page.getByText("Dates reached: Deadline — Ritual · Ash Cult (2 Frostmoot 1490)", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Dates reached: Deadline Ritual, Ash Cult (2 Frostmoot 1490)", { exact: true }).first()).toBeVisible();
   const { log } = await send<{ log: { text: string }[] }>(base + "/sessions/" + sessionId);
-  expect(log.map(entry => entry.text.split(" · ")[0])).toEqual([
-    "Road omens: A crow circles", "Travel from Dune Gate to Salt Well", "Dates reached: Deadline — Ritual",
+  expect(log.map(entry => entry.text)).toEqual([
+    expect.stringMatching(/^Road omens: A crow circles/), expect.stringMatching(/^Travel from Dune Gate to Salt Well/),
+    expect.stringMatching(/^Dates reached: Deadline Ritual/),
   ]);
 
   await page.goto(`/manage/world/${npc.id}?campaign=${campaign.id}`);

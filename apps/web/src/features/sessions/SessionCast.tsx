@@ -163,8 +163,8 @@ export function TableCombats({ ids, entities, campaignId }: {
           {difficulty && <Badge tone={difficulty.difficulty === "deadly" ? "danger" : difficulty.difficulty === "hard" ? "warning" : "neutral"}>
             {t(`encounters.difficulty.${difficulty.difficulty}`)}</Badge>}
           {running && <Badge tone="info">{t("sessions.combatRound").replace("{round}", String(combat.round))}</Badge>}
-          {combat.finished ? <Badge>{t("sessions.combatFinished")}</Badge>
-            : <Button variant="primary" icon="combat" aria-label={t(running ? "sessions.combatResume" : "sessions.combatStart").replace("{name}", combat.name)}
+          {combat.finished ? <span className="world-muted">{t("sessions.combatFinished")}</span>
+            : <Button icon="combat" aria-label={t(running ? "sessions.combatResume" : "sessions.combatStart").replace("{name}", combat.name)}
               onClick={() => navigate(combatUrl(campaignId, id, true, !running))}>
               {t(running ? "sessions.resume" : "combat.start")}
             </Button>}

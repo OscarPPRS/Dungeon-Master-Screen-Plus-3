@@ -183,3 +183,10 @@
   width: min(34rem, 94vw); max-width: none; overflow-y: auto; }
 .book-sheet .world-row { display: flex; flex-wrap: wrap; gap: var(--gap-sm); align-items: center; }
 .book-sheet .world-row > :is(a, button) { min-height: var(--hit); display: inline-flex; align-items: center; }
+.reference-pin { margin-inline-start: auto; }
+.reference-cheats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space); align-items: start; }
+.reference-cheats table { width: 100%; border-collapse: collapse; }
+.reference-cheats caption { text-align: start; font-weight: 650; padding-block-end: var(--gap-sm); }
+.reference-cheats :is(th, td) { text-align: start; vertical-align: baseline; padding: var(--gap-xs) var(--gap-sm) var(--gap-xs) 0; font-weight: 400; }
+.reference-cheats th { white-space: nowrap; overflow-wrap: normal; width: 1%; padding-inline-end: var(--gap); }
+.reference-cheats td { font-variant-numeric: tabular-nums; color: var(--text-muted); }

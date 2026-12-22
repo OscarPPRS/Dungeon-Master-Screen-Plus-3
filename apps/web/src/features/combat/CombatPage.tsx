@@ -8,7 +8,7 @@ import { useLiveRecords, useSettledPending } from "../../sync/use-live.js";
 import { t } from "../../core/i18n.js";
 import { freshRecord } from "../map/requests.js";
 import { useDice } from "../reference/dice/index.js";
-import { campaignKey, entitiesPath, useRequest } from "../world/requests.js";
+import { campaignKey, entitiesPath, errorText, remove, useRequest } from "../world/requests.js";
 import { CombatantCard, CombatHp, CombatInitiative, CombatPortrait, HpStateBadge } from "./CombatantCard.js";
 import { QuickAdd } from "./QuickAdd.js";
 import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, combatSeconds, duplicateEncounter, enemyXp, enterCombat, holdBack, hpState, initiativeOrder, isDefeated, nextTurn,
@@ -22,7 +22,7 @@ export default function CombatPage() {
   const [query, setQuery] = useSearchParams();
   const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
   return <section className="combat">
-    <PageHeader title={t("nav.combat")} icon="combat" />
+    <PageHeader title={t("nav.combat")} />
     {campaignId ? <CampaignCombat key={campaignId} campaignId={campaignId} setQuery={setQuery} />
       : <EmptyState title={t("combat.pickCampaign")} />}
   </section>;
@@ -31,11 +31,11 @@ export default function CombatPage() {
 function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery: ReturnType<typeof useSearchParams>[1] }) {
   const [query] = useSearchParams();
   const path = ROUTES.combats.replace(":campaignId", campaignId);
-  const [revision, setRevision] = useState(0);
-  const result = useRequest<Encounter[]>(path, revision, true);
+  const result = useRequest<Encounter[]>(path, 0, true);
   const live = useLiveRecords<Encounter>(campaignId, "combats", result?.data);
   const pending = useSettledPending(live.pending, live.status);
   const toast = useToast();
+  const [confirmDialog, confirm] = useConfirm();
   const notified = useRef(false);
   useEffect(() => {
     // One toast per connection loss: the background flush retries every few seconds.
@@ -67,8 +67,17 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
     }, { replace: true });
   }
 
-  const setup = <EncounterSetup encounters={encounters} current={current} select={select}
-    reload={() => setRevision(value => value + 1)} create={name => {
+  async function deleteEncounter(row: Encounter) {
+    if (!await confirm({ title: t("combat.deletePrompt").replace("{name}", row.name), tone: "danger", confirmLabel: t("combat.delete") })) return;
+    try {
+      await live.erase(row.id, latest => remove<Encounter>(path + "/" + row.id, latest.version));
+      select("");
+    } catch (error) {
+      toast.error(errorText(error));
+    }
+  }
+
+  const setup = <EncounterSetup encounters={encounters} current={current} select={select} create={name => {
       const row = { ...freshRecord(), campaignId, name, combatants: [], round: 0, activeId: null, acted: [], finished: false };
       void live.update(row, true).catch(() => {});
       select(row.id);
@@ -87,9 +96,11 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
   </>;
 
   return <>
+    {confirmDialog}
     {!current?.round || current.finished ? <details className="combat-setup" open={current ? undefined : true}>
       <summary>{t("combat.encounter")}</summary>
       {setup}
+      {current && <Button variant="danger" icon="delete" onClick={() => void deleteEncounter(current)}>{t("combat.delete")}</Button>}
     </details> : null}
     {!current && result?.error && live.status !== "error" && <p role="status">{t("combat.failed")}</p>}
     {!current && !result && <p role="status">{t("combat.loading")}</p>}
@@ -99,9 +110,9 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
   </>;
 }
 
-function EncounterSetup({ encounters, current, select, create, duplicate, reload }: {
+function EncounterSetup({ encounters, current, select, create, duplicate }: {
   encounters: Encounter[]; current?: Encounter; select: (id: string) => void; create: (name: string) => void;
-  duplicate?: () => void; reload: () => void;
+  duplicate?: () => void;
 }) {
   const [name, setName] = useState("");
   return <div className="combat-row">
@@ -122,8 +133,7 @@ function EncounterSetup({ encounters, current, select, create, duplicate, reload
       </label>
       <Button type="submit">{t("combat.create")}</Button>
     </form>
-    {duplicate && <Button icon="cards" onClick={duplicate}>{t("combat.duplicate")}</Button>}
-    <Button onClick={reload}>{t("combat.reload")}</Button>
+    {duplicate && <Button icon="copy" onClick={duplicate}>{t("combat.duplicate")}</Button>}
   </div>;
 }
 
@@ -150,6 +160,8 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
   const [amount, setAmount] = useState("1");
   const [targetIds, setTargets] = useState<string[]>([]);
   const targets = targetIds.filter(id => encounter.combatants.some(row => row.id === id && row.kind !== "lair" && !row.waiting && !isDefeated(row)));
+  // An empty encounter opens ready to add; one with a roster shows the roster first.
+  const [startsEmpty] = useState(!encounter.combatants.length);
   const [half, setHalf] = useState(false);
   const [sheet, setSheet] = useState<"party" | "menu">();
   const [concRolls, setConcRolls] = useState<Record<string, { total: number; dc: number; detail: string }>>({});
@@ -174,8 +186,6 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
     : encounter.combatants.filter(row => row.concentration?.dc !== undefined && row.concentration.dc > 0);
   const active = ordered.find(row => row.id === encounter.activeId);
   const running = encounter.round > 0 && !encounter.finished;
-  const upcoming = running && ordered.length ? nextTurn(encounter).activeId : null;
-  const next = ordered.find(row => row.id === upcoming);
   const waiting = encounter.combatants.filter(row => row.waiting);
   const selected = encounter.combatants.find(row => row.id === selection) ?? active ?? ordered[0] ?? waiting[0];
   // Party levels for the 2014 difficulty budget: PCs in this fight, else the active party.
@@ -242,10 +252,10 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
     const expired = before.combatants.flatMap(row => {
       const remaining = advanced.combatants.find(item => item.id === row.id)?.conditions ?? [];
       const names = row.conditions.filter(effect => !remaining.some(item => item.id === effect.id)).map(conditionLabel);
-      return names.length ? [row.name + " · " + names.join(", ")] : [];
+      return names.length ? [row.name + ": " + names.join(", ")] : [];
     });
     const turn = advanced.combatants.find(row => row.id === advanced.activeId)?.name;
-    const round = t("combat.round") + " " + advanced.round + (turn ? " · " + turn : "");
+    const round = t("combat.round") + " " + advanced.round + (turn ? ": " + turn : "");
     const message = [expired.length ? round + ". " + t("combat.expired") + " " + expired.join("; ") : round, ...recharges].join(". ");
     // The same rolls that built the message are saved (unless a newer change arrived meanwhile).
     void apply(current => current === before ? advanced : nextTurn(current), message);
@@ -274,7 +284,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
     if (!targets.length) return Promise.resolve(false);
     const names = targets.map(row => row.name).join(", ");
     return apply(before => applyHp(before, targets.map(row => row.id), delta),
-      names + " · " + (delta < 0 ? "−" : "+") + Math.abs(delta) + " " + t("combat.hp"));
+      names + ": " + (delta < 0 ? "−" : "+") + Math.abs(delta) + " " + t("combat.hp"));
   }
 
   function editRow(id: string, change: (row: Combatant, state: Encounter) => Combatant, message?: string) {
@@ -317,7 +327,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
 
   const encounterTools = <div className="combat-row">
     <Button icon="undo" disabled={!undoCount} onClick={restore}>{t("combat.undo")}</Button>
-    {!encounter.finished && <Button variant="danger" onClick={() => {
+    {running && <Button variant="danger" onClick={() => {
       setSheet(undefined);
       void apply(before => ({ ...before, finished: true, activeId: null, acted: [] }), t("combat.finished"));
     }}>{t("combat.finish")}</Button>}
@@ -326,26 +336,22 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
   return <div className="combat-panel" aria-label={encounter.name} role="group">
     {confirmDialog}
     {running ? <header className="combat-toolbar">
-      <h1 className="sr-only">{t("nav.combat")} · {encounter.name}</h1>
+      <h1 className="sr-only">{encounter.name}</h1>
       <div className="combat-turns" role="status">
         <div className="combat-round">
-          <span className="combat-eyebrow">{t("combat.round")}</span>
+          <span>{t("combat.round")}</span>
           <strong>{encounter.round}</strong>
           <small className="combat-elapsed">{formatCombatElapsed(encounter.round)}</small>
         </div>
         <div className="combat-turn combat-turn-active">
           {active && <CombatPortrait row={active} />}
-          <div><p className="combat-eyebrow">{t("combat.active")}</p><strong>{active?.name ?? "—"}</strong></div>
-        </div>
-        <div className="combat-turn">
-          {next && <CombatPortrait row={next} />}
-          <div><p className="combat-eyebrow">{t("combat.upNext")}</p><strong>{next?.name ?? "—"}</strong></div>
+          <strong><span className="sr-only">{t("combat.active")} </span>{active?.name ?? "—"}</strong>
         </div>
       </div>
       <div className="combat-sync">{status}</div>
       <IconButton icon="more" label={t("combat.menu")} onClick={() => setSheet("menu")} />
       <button className="combat-next" type="button" disabled={!ordered.some(row => !isDefeated(row))}
-        onClick={advance}>{t("combat.next")} <span aria-hidden="true">→</span></button>
+        onClick={advance}>{t("combat.next")}</button>
       {activeStrip.length > 0 && <nav ref={strip} className="combat-strip" aria-label={t("combat.initiativeStrip")}>
         {activeStrip.map(row => <button key={row.id} type="button" className="combat-strip-item"
           data-active={row.id === encounter.activeId || undefined}
@@ -363,14 +369,13 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
       </nav>}
     </header> : <header className="combat-cover">
       <div>
-        <p className="combat-eyebrow">{t(encounter.finished ? "combat.finished" : "combat.preparation")}</p>
         <h1>{encounter.name}</h1>
-        {!encounter.finished && <p>{t("combat.ready")}</p>}
+        {encounter.finished && <p>{t("combat.finished")}</p>}
         {!encounter.finished && difficultyBadge}
       </div>
       <div className="combat-sync">{status}</div>
       {!encounter.finished && <button className="combat-next" type="button" disabled={!ordered.some(row => !isDefeated(row))}
-        onClick={advance}>{t("combat.start")} <span aria-hidden="true">→</span></button>}
+        onClick={advance}>{t("combat.start")}</button>}
     </header>}
     {concentrationChecks.length > 0 && <section className="combat-conc-alerts" aria-label={t("combat.concentrationAlerts")}>
       {concentrationChecks.map(row => {
@@ -392,19 +397,19 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
             <Button icon="dice" onClick={() => {
               const con = row.sheet?.saves?.con;
               const expr = con === undefined ? "1d20" : con >= 0 ? `1d20+${con}` : `1d20${con}`;
-              const rolledResult = dice.roll(expr, `${row.name} · ${t("combat.concentrationCheck").replace("{dc}", String(dc))}`);
+              const rolledResult = dice.roll(expr, `${row.name}: ${t("combat.concentrationCheck").replace("{dc}", String(dc))}`);
               if (rolledResult) setConcRolls(prev => ({ ...prev, [row.id]: { total: rolledResult.total, dc, detail: rolledResult.detail } }));
             }}>{t("combat.concentrationRoll")}</Button>
             <Button onClick={() => {
               setConcRolls(prev => { const nextMap = { ...prev }; delete nextMap[row.id]; return nextMap; });
               void editRow(row.id, current => ({
                 ...current, concentration: current.concentration ? { spell: current.concentration.spell } : undefined,
-              }), `${row.name} · ${t("combat.kept")}`);
+              }), `${row.name}: ${t("combat.kept")}`);
             }}>{t("combat.concentrationKeep")}</Button>
             <Button variant="danger" onClick={() => {
               setConcRolls(prev => { const nextMap = { ...prev }; delete nextMap[row.id]; return nextMap; });
               void editRow(row.id, current => ({ ...current, concentration: undefined }),
-                `${row.name} · ${t("combat.lost")}`);
+                `${row.name}: ${t("combat.lost")}`);
             }}>{t("combat.concentrationBreak")}</Button>
           </div>
         </div>;
@@ -416,7 +421,10 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
         {encounterTools}
       </div>
       {rosterTools}
-      {!encounter.finished && <AddCombatants encounter={encounter} campaignPcs={campaignPcs} monsters={monsters} apply={apply} />}
+      {!encounter.finished && <details className="combat-add" open={startsEmpty}>
+        <summary>{t("combat.add")}</summary>
+        <AddCombatants encounter={encounter} campaignPcs={campaignPcs} monsters={monsters} apply={apply} />
+      </details>}
     </>}
     {sheet === "menu" && <CombatSheet title={t("combat.menu")} close={() => setSheet(undefined)}>
       <div className="combat-menu">
@@ -502,7 +510,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
       </ol>
       {sortable.status}
       {waiting.length > 0 && <section className="combat-waiting" aria-label={t("combat.reinforcements")}>
-        <h2 className="combat-eyebrow"><Icon name="hourglass" /> {t("combat.reinforcements")}</h2>
+        <h2>{t("combat.reinforcements")}</h2>
         <ul>
           {waiting.filter((row, index) => !row.group || waiting.findIndex(item => item.group === row.group) === index).map(row => {
             const ids = entering(row);
@@ -519,7 +527,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
                 </span>
                 <CombatHp row={row} />
               </button>
-              {!encounter.finished && <Button variant="primary" icon="forward"
+              {!encounter.finished && <Button icon="forward"
                 aria-label={t("combat.enterNamed").replace("{name}", name)} onClick={() => void enter(ids)}>{t("combat.enter")}</Button>}
             </li>;
           })}
@@ -538,7 +546,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
             const ids = new Set(rows.map(row => row.id));
             void apply(before => ({
               ...before, combatants: before.combatants.map(row => ids.has(row.id) ? change(row, before) : row),
-            }), message && rows.map(row => row.name).join(", ") + " · " + message);
+            }), message && rows.map(row => row.name).join(", ") + ": " + message);
           }} />}
         <CombatantCard key={selected.id} row={selected} active={selected.id === active?.id} campaignId={encounter.campaignId}
           monster={selected.entityId ? monsters.find(entry => entry.id === selected.entityId) : undefined}

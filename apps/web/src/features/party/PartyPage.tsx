@@ -20,7 +20,7 @@ function pcSubtitle(data: Pc["data"]) {
     data.player,
     [data.race, data.className].filter(Boolean).join(" "),
     data.className || data.race ? t("party.level").replace("{level}", String(data.level)) : "",
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(", ");
 }
 
 function outcomeTone(outcome: CheckOutcome) {
@@ -33,9 +33,9 @@ function outcomeLabel(outcome: CheckOutcome) {
 
 /** DM reference sheet of every active PC at a glance. Read-only: players keep their own sheets. */
 function PartyPage({ table }: { table: boolean }) {
-  const { campaignId, campaign } = useCurrentCampaign();
+  const { campaignId } = useCurrentCampaign();
   return <section className={"world-feature party" + (table ? " is-table" : "")}>
-    <PageHeader icon="users" title={t("party.title")} eyebrow={campaign?.name} subtitle={t("party.hint")} />
+    <PageHeader title={t("party.title")} />
     {campaignId ? <Party key={campaignId} campaignId={campaignId} table={table} />
       : <EmptyState icon="campaigns" title={t("campaigns.choose")} />}
   </section>;
@@ -70,7 +70,6 @@ function Party({ campaignId, table }: { campaignId: string; table: boolean }) {
         else next.set("sort", key);
         return next;
       }, { replace: true })}>{t(key === "name" ? "world.field.name" : "party.passivePerception")}</Chip>)}
-      {result.offline && <Badge tone="info" icon="info">{t("journal.offline")}</Badge>}
     </div>
     <section className="party-check" aria-label={t("party.groupCheck")}>
       <div className="party-check-row">
@@ -94,7 +93,7 @@ function Party({ campaignId, table }: { campaignId: string; table: boolean }) {
               aria-label={t("party.checkDc")} value={dcText} onChange={event => setDcText(event.target.value)} />
           </label>
           <Button variant="ghost" icon="dice" onClick={() => {
-            const rolled = dice.roll("1d20", `${t("party.groupCheck")} · ${t(`party.skill.${skill}`)}`);
+            const rolled = dice.roll("1d20", `${t("party.groupCheck")}: ${t(`party.skill.${skill}`)}`);
             if (rolled) setDcText(String(rolled.total));
           }}>{t("party.secretRoll")}</Button>
           {activeDc !== undefined && <Button variant="ghost" onClick={() => setDcText("")}>{t("party.checkClear")}</Button>}

@@ -28,11 +28,6 @@
   gap: var(--gap-xs);
 }
 
-.tables-entry meter {
-  grid-column: 2 / -1;
-  width: 100%;
-  accent-color: var(--accent);
-}
 
 .tables-page :is(input, select, textarea) {
   font: inherit;
@@ -95,3 +90,4 @@
 }
 .tables-zone > span { display: inline-flex; align-items: center; gap: var(--gap-xs); }
 .tables-zone > :nth-child(2) { flex: 0 1 24rem; }
+.tables-page > .ui-button { justify-self: start; }

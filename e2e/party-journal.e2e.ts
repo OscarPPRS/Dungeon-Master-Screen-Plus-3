@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Campaign, Entity } from "@dmsp/shared";
-import { api, expect, test } from "./harness.js";
+import { api, expect, test, closeOffline, openOffline } from "./harness.js";
 
 test("party panel shows every active PC's DM reference and sorts by passive Perception", async ({ page, request }) => {
   const send = api(request);
@@ -18,7 +18,7 @@ test("party panel shows every active PC's DM reference and sorts by passive Perc
   const rows = page.locator(".party-table tbody tr");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Arwen");
-  await expect(rows.first()).toContainText("Lucía · Ranger · level 5");
+  await expect(rows.first()).toContainText("Lucía, Ranger, level 5");
   await expect(rows.first()).toContainText("Dex +6");
   await expect(rows.first()).toContainText("Common, Elvish");
   await expect(rows.first()).toContainText("Sharpshooter");
@@ -104,12 +104,12 @@ test("Table saves an improvised NPC and loot with provenance, offline too, and t
   }]);
 
   // Offline: the NPC and the loot wait in the session queue and reach the server on reconnect.
-  await page.getByLabel("Offline preparation · Server connected").tap();
+  await openOffline(page);
   await page.getByRole("button", { name: "Prepare Table app" }).tap();
   await expect(page.getByText("App files verified. Table routes can open offline.")).toBeVisible();
   await page.getByRole("button", { name: "Prepare selected campaign and session" }).tap();
   await expect(page.getByText("Notes are saved on this device.", { exact: false })).toBeVisible();
-  await page.locator("details.offline-table-controls > summary").tap();
+  await closeOffline(page);
   await context.setOffline(true);
   await page.getByRole("button", { name: "Improvised NPC" }).tap();
   await page.getByLabel("Name", { exact: true }).fill("Odo");
@@ -133,13 +133,13 @@ test("Table saves an improvised NPC and loot with provenance, offline too, and t
   await page.getByRole("link", { name: "Campaign journal" }).tap();
   await expect(page).toHaveURL(/\/table\/journal\?/);
   await page.getByRole("searchbox", { name: "Search" }).fill("ferry");
-  await expect(page.getByText("Matches: 3 · Sessions: 2")).toBeVisible();
+  await expect(page.getByText("3 matches in 2 sessions")).toBeVisible();
   await expect(page.locator(".journal-results mark").first()).toHaveText(/ferry/i);
   await expect(page.locator(".journal-results").getByRole("link", { name: "Earlier session" })).toBeVisible();
   await page.getByRole("button", { name: "Loot ledger" }).tap();
   const ledger = page.locator(".journal-table tbody tr");
   await expect(ledger).toHaveCount(2);
-  await expect(page.getByText("Items: 2 · 25 gp")).toBeVisible();
+  await expect(page.getByText("2 items, 25 gp")).toBeVisible();
   await page.getByLabel("Source").selectOption("location");
   await expect(ledger).toHaveCount(1);
   await expect(ledger.first()).toContainText("Harbor");

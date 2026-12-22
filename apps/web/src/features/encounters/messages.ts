@@ -1,6 +1,5 @@
 export const encounterMessages = {
   "encounters.title": "Encounters & loot",
-  "encounters.campaign": "Campaign",
   "encounters.defaultZone": "No zone selected. Using the default zone profile.",
   "encounters.partySize": "Party size",
   "encounters.partyLevel": "Average party level",

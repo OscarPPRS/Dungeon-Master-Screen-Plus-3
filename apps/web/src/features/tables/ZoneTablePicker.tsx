@@ -28,7 +28,7 @@ export function ZoneTablePicker({ campaignId, value, onChange }: {
     }}>
       <option value="">{t(loading ? "world.loading" : "world.choose")}</option>
       {sortedByName(items).filter(table => !ids.includes(table.id)).map(table => <option key={table.id} value={table.id}>
-        {table.name}{table.campaignId === null ? " · " + t("tables.global") : ""}
+        {table.name}{table.campaignId === null ? " (" + t("tables.global").toLowerCase() + ")" : ""}
       </option>)}
     </select>
     {error && <span role="alert">{error}</span>}

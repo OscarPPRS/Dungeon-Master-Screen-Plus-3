@@ -66,9 +66,9 @@ function TableRollButton({ campaignId, tableId, onAppend, children }: {
     }
   }
   return <span className="world-roll" data-table-roll={tableId}>
-    <Button icon="dice" disabled={busy} onClick={() => void roll()} aria-label={t("tables.roll") + " · " + label}>{children}</Button>
+    <Button icon="dice" disabled={busy} onClick={() => void roll()} aria-label={t("tables.roll") + " " + label}>{children}</Button>
     {result && <span className="world-roll-result" role="status">
-      {result.totalWeight > 1 && <Badge>{tableDie(result.totalWeight)} → {result.roll}</Badge>} {result.entry.text}
+      {result.totalWeight > 1 && <span className="world-muted">{tableDie(result.totalWeight)}: {result.roll}</span>} {result.entry.text}
       {onAppend && <IconButton icon="notes" label={t("tables.addToJournal")} pressed={appended} disabled={appended}
         onClick={() => { onAppend(label + ": " + result.entry.text); setAppended(true); }} />}
     </span>}

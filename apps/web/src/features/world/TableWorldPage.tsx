@@ -19,7 +19,7 @@ export default function TableWorldPage() {
   const campaignId = (requested ? campaigns.find(campaign => campaign.id === requested) : campaigns[0])?.id;
 
   return <section className="world-feature world-stack world-table">
-    <PageHeader title={t("nav.world")} icon="world" className="world-table-header"
+    <PageHeader title={t("nav.world")} className="world-table-header"
       actions={campaignId && <>
         <Link className="ui-button ui-secondary" to={"/table/tree?campaign=" + encodeURIComponent(campaignId)}>
           <Icon name="outline" />{t("nav.tree")}

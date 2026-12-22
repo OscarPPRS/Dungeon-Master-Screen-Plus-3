@@ -1,4 +1,4 @@
-import { test as base, expect, type APIRequestContext } from "@playwright/test";
+import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -72,4 +72,14 @@ export function api(request: APIRequestContext) {
     expect(response.status(), `${method} ${path}: ${body}`).toBe(status);
     return JSON.parse(body);
   };
+}
+
+/** Opens "Offline preparation" from the Table menu; `close` leaves the page usable again. */
+export async function openOffline(page: Page) {
+  await page.getByRole("button", { name: "More options" }).tap();
+  await page.getByRole("button", { name: "Offline preparation" }).tap();
+}
+
+export async function closeOffline(page: Page) {
+  await page.getByRole("dialog", { name: "Offline preparation" }).getByRole("button", { name: "Close" }).tap();
 }

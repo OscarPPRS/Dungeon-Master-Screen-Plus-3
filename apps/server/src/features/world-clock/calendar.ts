@@ -55,7 +55,7 @@ export function dateLabel(months: Months | null, value: string | null) {
   const minute = minuteOfDay(value);
   if (!minute) return label;
   const pad = (part: number) => String(part).padStart(2, "0");
-  return label + " · " + pad(Math.floor(minute / 60)) + ":" + pad(minute % 60);
+  return label + ", " + pad(Math.floor(minute / 60)) + ":" + pad(minute % 60);
 }
 
 export function advanceDate(months: Months, date: WorldDate, days: number): WorldDate {

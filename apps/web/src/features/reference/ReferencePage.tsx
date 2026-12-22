@@ -4,7 +4,8 @@ import { ROUTES, type BookKind, type BookRecord } from "@dmsp/shared";
 import { useBookRequest } from "./useBookRequest.js";
 import { t } from "../../core/i18n.js";
 import { BookView } from "./BookView.js";
-import { Badge, Button, CardGrid, Chip, EmptyState, Icon, IconButton, PageHeader, Skeleton, type IconName } from "../../core/ui/index.js";
+import { CheatSheet } from "./CheatSheet.js";
+import { Button, CardGrid, Chip, EmptyState, Icon, IconButton, PageHeader, Skeleton } from "../../core/ui/index.js";
 import { DiceScope } from "./dice/index.js";
 import { chapterHeadings } from "./contents.js";
 import "./reference.css";
@@ -53,6 +54,16 @@ function findHeading(value: unknown, heading: string): Record<string, unknown> |
   }
 }
 
+function readLinks(list: "recent" | "pinned"): QuickLink[] {
+  try { return JSON.parse(localStorage.getItem("dmsp.reference." + list) ?? "[]"); }
+  catch { return []; }
+}
+
+function writeLinks(list: "recent" | "pinned", links: QuickLink[]) {
+  try { localStorage.setItem("dmsp.reference." + list, JSON.stringify(links)); }
+  catch { /* The current session can still show them. */ }
+}
+
 export function ManageReference() {
   return <DiceScope><ReferencePage table={false} /></DiceScope>;
 }
@@ -76,10 +87,8 @@ function ReferencePage({ table }: { table: boolean }) {
   const browser = useRef<HTMLDivElement>(null);
   const query = params.get("q")?.slice(0, 256) ?? "";
   const filter = filters.find(entry => entry.label === params.get("kind")) ?? filters[0]!;
-  const [recent, setRecent] = useState<QuickLink[]>(() => {
-    try { return JSON.parse(localStorage.getItem("dmsp.reference.recent") ?? "[]"); }
-    catch { return []; }
-  });
+  const [recent, setRecent] = useState(() => readLinks("recent"));
+  const [pinned, setPinned] = useState(() => readLinks("pinned"));
   const ref = params.get("ref");
   const heading = params.get("heading");
   const browse = Boolean(query.trim()) || filter.kinds.length > 0;
@@ -89,7 +98,7 @@ function ReferencePage({ table }: { table: boolean }) {
   const quick = useBookRequest<Quick>(browse ? null : ROUTES.book + "/quick");
   const detail = useBookRequest<BookRecord>(ref
     ? `${ROUTES.book}/record?${new URLSearchParams({ ref })}` : null);
-  const available = useBookRequest<{ records: number; creatures: number; conditions: number; rules: number; omitted: number }>(
+  const available = useBookRequest<{ records: number; omitted: number }>(
     table ? ROUTES.book + "/availability" : null)?.data;
   const record = detail?.data;
   const contents = record?.kind === "section"
@@ -103,8 +112,7 @@ function ReferencePage({ table }: { table: boolean }) {
     if (!record) return;
     setRecent(previous => {
       const next = [{ ref: record.ref, name: record.name }, ...previous.filter(link => link.ref !== record.ref)].slice(0, 8);
-      try { localStorage.setItem("dmsp.reference.recent", JSON.stringify(next)); }
-      catch { /* The current session can still show recent records. */ }
+      writeLinks("recent", next);
       return next;
     });
   }, [record]);
@@ -123,6 +131,16 @@ function ReferencePage({ table }: { table: boolean }) {
   }, [location.key, navigationType, ref]);
 
   useLayoutEffect(() => { setReading({ progress: 0, canGoUp: false }); }, [ref, heading]);
+
+  const isPinned = (link: QuickLink) => link.ref === ref && (link.heading ?? null) === (subsection ? heading : null);
+  const pinnedHere = pinned.some(isPinned);
+  function togglePin() {
+    if (!view || !ref) return;
+    const next = pinnedHere ? pinned.filter(link => !isPinned(link))
+      : [...pinned, { ref, name: view.name, ...(subsection && heading ? { heading } : {}) }];
+    setPinned(next);
+    writeLinks("pinned", next);
+  }
 
   function back() {
     if (location.state?.fromRecord || location.state?.fromBrowser) navigate(-1);
@@ -163,7 +181,7 @@ function ReferencePage({ table }: { table: boolean }) {
     return <section>
       <h2>{title}</h2>
       <CardGrid className="reference-quick" min="9rem">
-        {links.map(link => <button key={link.heading ?? link.ref} type="button"
+        {links.map(link => <button key={link.ref + (link.heading ?? "")} type="button"
           aria-current={link.ref === ref && (link.heading ?? null) === heading ? "true" : undefined}
           onClick={() => showRecord(link.ref, link.heading)}>{link.name}</button>)}
       </CardGrid>
@@ -172,7 +190,7 @@ function ReferencePage({ table }: { table: boolean }) {
 
   return (
     <section className={`reference${table ? " reference-table" : ""}`}>
-      {!table && <PageHeader title={t("nav.reference")} icon="book" />}
+      {!table && <PageHeader title={t("nav.reference")} />}
       <div className="reference-layout" data-reading={table && !!ref}>
         <div className="reference-browser" ref={browser}>
           <div className="reference-search-bar">
@@ -193,12 +211,9 @@ function ReferencePage({ table }: { table: boolean }) {
                 {t(`reference.${choice.label}`)}</Chip>)}
             </div>
           </div>
-          {table && available && <p className="reference-meta">
-            {available.records > 0 ? <Badge>{t("reference.offlineAvailable")}</Badge> : t("reference.offlineEmpty")}{" "}
-            {available.records > 0 && t("reference.offlineCounts").replace("{records}", String(available.records))
-              .replace("{creatures}", String(available.creatures)).replace("{conditions}", String(available.conditions))
-              .replace("{rules}", String(available.rules))}
-            {available.omitted > 0 && " " + t("reference.offlineOmitted").replace("{count}", String(available.omitted))}
+          {table && available && (!available.records || available.omitted > 0) && <p className="reference-meta">
+            {!available.records ? t("reference.offlineEmpty")
+              : t("reference.offlineOmitted").replace("{count}", String(available.omitted))}
           </p>}
           {browse && (!table || !ref) && <section aria-label={t("reference.results")} aria-busy={!search || search.stale}
             className={search?.stale ? "reference-stale" : undefined}>
@@ -208,19 +223,16 @@ function ReferencePage({ table }: { table: boolean }) {
               : <CardGrid as="ul" view="list" animate={false} className="reference-results">
                 {search.data.items.map(item => {
                   const keyFacet = facet(item);
-                  const icon: IconName = ({ creature: "skull", spell: "flame", condition: "shield", item: "gem" } as const)
-                    [item.kind as "creature" | "spell" | "condition" | "item"] ?? "book";
                   return <li key={item.ref}>
                     <Button aria-current={ref === item.ref && !heading ? "true" : undefined} onClick={() => showRecord(item.ref, item.heading)}>
                       <strong>{item.heading ?? item.name}</strong>
                       {item.alias && <span className="reference-meta">{item.alias}</span>}
-                      <Badge icon={icon} className={`reference-kind is-${item.kind}`}>{t(`reference.kind.${item.kind}`)}</Badge>
-                      <span className="reference-meta">{item.source}{keyFacet && ` · ${keyFacet}`}</span>
+                      <span className="reference-meta">{t(`reference.kind.${item.kind}`)}, {item.source}{keyFacet && `, ${keyFacet}`}</span>
                     </Button>
                     {!!item.alternatives?.length && <details className="reference-sources">
                       <summary>{t("reference.sources").replace("{count}", String(new Set(item.alternatives.map(other => other.source)).size))}</summary>
                       {item.alternatives.map(other => <Chip key={other.ref} selected={ref === other.ref}
-                        onClick={() => showRecord(other.ref, item.heading)}>{other.source} · {t(`reference.kind.${other.kind}`)}</Chip>)}
+                        onClick={() => showRecord(other.ref, item.heading)}>{other.source}, {t(`reference.kind.${other.kind}`)}</Chip>)}
                     </details>}
                   </li>;
                 })}
@@ -231,12 +243,14 @@ function ReferencePage({ table }: { table: boolean }) {
               <button type="button" disabled={search?.stale || !search?.data?.hasMore} onClick={() => showResults(offset + 50)}>{t("reference.next")}</button>
             </div>}
           </section>}
+          {!browse && (!table || !ref) && renderQuick(t("reference.pinned"), pinned)}
           {!browse && !table && renderQuick(t("reference.recent"), recent)}
           {!browse && (!table || !ref) && (quick?.error ? <EmptyState compact title={quick.error} icon="warning" />
             : !quick?.data ? <Skeleton />
             : <>
               {renderQuick(t("reference.conditions"), quick.data.conditions)}
               {renderQuick(t("reference.quickRules"), quick.data.rules)}
+              {table && <CheatSheet />}
               {!quick.data.conditions.length && !quick.data.rules.length && <p>{t("reference.noQuick")}</p>}
             </>)}
         </div>
@@ -260,8 +274,9 @@ function ReferencePage({ table }: { table: boolean }) {
           {ref && <h2 className="sr-only" ref={recordHeading} tabIndex={-1}>{t("reference.detail")}</h2>}
           {ref && <div className="reference-filters reference-record-tools">
             <IconButton icon="back" label={t("reference.back")} onClick={back} />
-            {detail?.offline && <Badge>{t("reference.offlineAvailable")}</Badge>}
             {view && <strong className="reference-record-title" aria-hidden="true">{view.name}</strong>}
+            {view && <IconButton className="reference-pin" icon={pinnedHere ? "star-off" : "star"} aria-pressed={pinnedHere}
+              label={t(pinnedHere ? "reference.unpin" : "reference.pin")} onClick={togglePin} />}
             {!!contents.length && <select aria-label={t("reference.contents")} value={heading ?? ""}
               onChange={event => showRecord(ref, event.target.value || undefined, true)}>
               <option value="">{t("reference.contents")}</option>
@@ -273,7 +288,7 @@ function ReferencePage({ table }: { table: boolean }) {
           </div>}
           {detail?.error ? <p role="alert">{detail.error}</p>
             : view ? <BookView record={view} onRef={target => showRecord(target, undefined, true)} />
-            : ref ? <Skeleton /> : <EmptyState compact title={t("reference.selectRecord")} icon="book" />}
+            : ref ? <Skeleton /> : <CheatSheet />}
           {reading.canGoUp && <IconButton className="reference-top" icon="chevron-up"
             label={t("reference.top")} onClick={() => detailPanel.current?.scrollTo({ top: 0 })} />}
         </section>

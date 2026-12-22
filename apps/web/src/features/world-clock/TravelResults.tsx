@@ -65,7 +65,7 @@ export default function TravelResults({ campaignId, travel, done }: { campaignId
       const id = freshRecord().id;
       const payload = encounterCombat(id, creature, count, creature.hp ?? 1, () => freshRecord().id);
       await save(combatPath, {
-        ...payload, name: (creature.name + " · " + encounter.label).slice(0, 120),
+        ...payload, name: (creature.name + ", " + encounter.label).slice(0, 120),
         combatants: [...payload.combatants, ...party.map(pcCombatant)],
       });
       update(index, { status: "accepted", data: suggestion.data, combatId: id });
@@ -80,7 +80,7 @@ export default function TravelResults({ campaignId, travel, done }: { campaignId
   return <section className="world-stack travel-results" aria-label={t("travel.results")}>
     {travel.weather.length > 0 && <>
       <h4>{t("travel.weather")}</h4>
-      <ul className="world-dates">{travel.weather.map(day => <li key={day.date}><strong>{day.date}</strong> · {day.text}</li>)}</ul>
+      <ul className="world-dates">{travel.weather.map(day => <li key={day.date}><strong>{day.date}</strong>: {day.text}</li>)}</ul>
     </>}
     {travel.checks && <>
       <h4>{t("travel.checks")}</h4>
@@ -91,8 +91,8 @@ export default function TravelResults({ campaignId, travel, done }: { campaignId
         const suggestion = suggestions[index]!;
         const creature = "data" in suggestion ? suggestion.data.creature : null;
         return <li key={index} className="world-row">
-          <Badge icon="dice">{encounter.roll}</Badge>
-          <span><strong>{encounter.label}</strong>{" · "}
+          <span className="world-muted">{encounter.roll}</span>
+          <span><strong>{encounter.label}</strong>{": "}
             {suggestion.status === "loading" ? t("world.loading")
               : suggestion.status === "error" ? suggestion.message
               : creature ? `${suggestion.data.count} × ${creature.name} (CR ${creature.cr})` : t("travel.noCreature")}

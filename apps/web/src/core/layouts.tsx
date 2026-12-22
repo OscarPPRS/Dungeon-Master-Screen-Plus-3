@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ROUTES, type Page } from "@dmsp/shared";
-import { DiceTray, DiceTrayProvider, useDice } from "../features/reference/dice/index.js";
+import { DiceButton, DiceTray, DiceTrayProvider, useDice } from "../features/reference/dice/index.js";
 import { campaignKey, useRequest } from "../features/world/requests.js";
 import { CampaignScope, scopedLink, useCampaignScope, type ShellMode } from "./campaign-scope.js";
 import { t, type MessageKey } from "./i18n.js";
@@ -30,18 +30,20 @@ const navigation: Record<ShellMode, Array<[string, MessageKey, IconName]>> = {
   ],
 };
 
-function CampaignShell({ mode }: { mode: ShellMode }) {
+function CampaignShell({ mode, onOffline }: { mode: ShellMode; onOffline?: () => void }) {
   const scope = useCampaignScope(mode === "table");
   return <CampaignScope.Provider value={scope}>
     <ToastProvider>
       <DiceTrayProvider>
-        <CampaignShellInner mode={mode} scope={scope} />
+        <CampaignShellInner mode={mode} scope={scope} onOffline={onOffline} />
       </DiceTrayProvider>
     </ToastProvider>
   </CampaignScope.Provider>;
 }
 
-function CampaignShellInner({ mode, scope }: { mode: ShellMode; scope: ReturnType<typeof useCampaignScope> }) {
+function CampaignShellInner({ mode, scope, onOffline }: {
+  mode: ShellMode; scope: ReturnType<typeof useCampaignScope>; onOffline?: () => void;
+}) {
   const table = mode === "table";
   const { campaigns, campaignId, loading, failed } = scope;
   const navigate = useNavigate();
@@ -141,8 +143,7 @@ function CampaignShellInner({ mode, scope }: { mode: ShellMode; scope: ReturnTyp
       <div className="shell-controls">
         <label className="shell-picker shell-campaign">
           <Icon name="campaigns" />
-          <span className="shell-picker-label">{t("campaigns.current")}</span>
-          <select value={campaignId ?? ""} onChange={event => {
+          <select aria-label={t("campaigns.current")} value={campaignId ?? ""} onChange={event => {
             const id = event.target.value;
             localStorage.setItem(campaignKey, id);
             navigate(scopedLink(home, { campaignId: id, sessionId: null }));
@@ -158,12 +159,13 @@ function CampaignShellInner({ mode, scope }: { mode: ShellMode; scope: ReturnTyp
           aria-haspopup="dialog" onClick={() => setSearchOpen(true)}>
           <Icon name="search" /><span>{t("shell.search")}</span><kbd aria-hidden="true">Ctrl K</kbd>
         </button>
+        <DiceButton />
         {table && wakeLock.active && <span className="shell-wake-badge" title={t("shell.wakeLockOn")}>
           <Icon name="zap" label={t("shell.wakeLockOn")} />
         </span>}
         <ThemeToggle />
         <LanguagePicker />
-        {table && <TableMenu wakeLock={wakeLock} onPrepare={() => navigate(scopedLink("/manage", scope))} />}
+        {table && <TableMenu wakeLock={wakeLock} onOffline={onOffline} onPrepare={() => navigate(scopedLink("/manage", scope))} />}
       </div>
     </header>
     <div className="shell-rail">
@@ -211,20 +213,21 @@ function CampaignShellInner({ mode, scope }: { mode: ShellMode; scope: ReturnTyp
 
 type ActiveCombatSummary = { id: string; name: string; round: number; finished?: boolean; updatedAt: string };
 
-/** Lightweight, offline-safe live pills in the header: current world date (off Home) + active combat jump. */
+/** World date and fight in progress, each hidden on the pages that already show it. */
 function LiveStatusStrip({ mode, scope }: { mode: ShellMode; scope: ReturnType<typeof useCampaignScope> }) {
   const { pathname } = useLocation();
   const campaignId = scope.campaignId;
   const isHome = pathname === "/manage" || pathname === "/manage/" || pathname === "/table/home" || pathname === "/table/home/";
-  const isCombat = pathname.includes("/combat");
+  const hideDate = isHome || pathname.includes("/world");
+  const hideCombat = isHome || pathname.includes("/combat");
   const calendar = useRequest<{ currentDate: string | null }>(
-    campaignId && !isHome ? ROUTES.world.replace(":campaignId", encodeURIComponent(campaignId)) + "/calendar" : null,
+    campaignId && !hideDate ? ROUTES.world.replace(":campaignId", encodeURIComponent(campaignId)) + "/calendar" : null,
   );
   const combats = useRequest<Page<ActiveCombatSummary>>(
-    campaignId && !isCombat ? ROUTES.combats.replace(":campaignId", encodeURIComponent(campaignId)) + "?limit=20" : null,
+    campaignId && !hideCombat ? ROUTES.combats.replace(":campaignId", encodeURIComponent(campaignId)) + "?limit=20" : null,
   );
-  const date = !isHome ? calendar?.data?.currentDate : null;
-  const activeCombat = !isCombat
+  const date = !hideDate ? calendar?.data?.currentDate : null;
+  const activeCombat = !hideCombat
     ? combats?.data?.items
       ?.filter(row => row.round > 0 && !row.finished)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
@@ -237,7 +240,7 @@ function LiveStatusStrip({ mode, scope }: { mode: ShellMode; scope: ReturnType<t
     {activeCombat && <Link className="shell-live-pill is-combat"
       to={scopedLink("/" + mode + "/combat", scope, { encounter: activeCombat.id })}
       title={t("shell.activeCombat")}>
-      <Icon name="combat" /><span>{activeCombat.name}</span><small>R{activeCombat.round}</small>
+      <Icon name="combat" /><span>{activeCombat.name}</span>
     </Link>}
   </div>;
 }
@@ -295,7 +298,7 @@ function useWakeLock(activeMode: boolean) {
 }
 
 /** Header overflow menu in Table mode: leaving the table asks first; Screen Wake Lock toggle when supported. */
-function TableMenu({ onPrepare, wakeLock }: { onPrepare: () => void; wakeLock: ReturnType<typeof useWakeLock> }) {
+function TableMenu({ onPrepare, onOffline, wakeLock }: { onPrepare: () => void; onOffline?: () => void; wakeLock: ReturnType<typeof useWakeLock> }) {
   const [open, setOpen] = useState(false);
   const [dialog, confirm] = useConfirm();
   const root = useRef<HTMLDivElement>(null);
@@ -326,6 +329,9 @@ function TableMenu({ onPrepare, wakeLock }: { onPrepare: () => void; wakeLock: R
         onClick={() => { wakeLock.toggle(); setOpen(false); }}>
         {t(wakeLock.enabled ? "shell.wakeLockOn" : "shell.wakeLockOff")}
       </Button>}
+      {onOffline && <Button variant="ghost" icon="save" onClick={() => { setOpen(false); onOffline(); }}>
+        {t("tableOffline.title")}
+      </Button>}
       <Button variant="ghost" icon="prepare" onClick={async () => {
         setOpen(false);
         if (await confirm({ title: t("shell.leaveTable"), message: t("shell.leaveTableMessage"), confirmLabel: t("shell.leave") })) onPrepare();
@@ -339,8 +345,9 @@ export function ManageLayout() {
   return <CampaignShell mode="manage" />;
 }
 
-export function TableLayout() {
-  return <CampaignShell mode="table" />;
+/** `onOffline` opens the panel that saves the campaign on this device. */
+export function TableLayout({ onOffline }: { onOffline?: () => void }) {
+  return <CampaignShell mode="table" onOffline={onOffline} />;
 }
 
 export function Placeholder({ title }: { title: MessageKey }) {

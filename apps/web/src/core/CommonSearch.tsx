@@ -221,7 +221,7 @@ export default function CommonSearch({
       }
     }}>
     <header>
-      <h2 id="shell-search-title"><Icon name="search" />{t("palette.title")}</h2>
+      <h2 id="shell-search-title">{t("palette.title")}</h2>
       <IconButton icon="close" label={t("shell.searchClose")} onClick={onClose} />
     </header>
     <div className="shell-search-field">
@@ -233,7 +233,7 @@ export default function CommonSearch({
     </div>
     <div id="shell-search-results" className="shell-search-results" role="listbox">
       {quickActions.length > 0 && <section>
-        <h3><Icon name="zap" />{t("palette.actions")}</h3>
+        <h3>{t("palette.actions")}</h3>
         <ul className="anim-list">{quickActions.map((action, index) => {
           const active = activeId === action.id;
           const idx = indexOf(action.id);
@@ -255,7 +255,7 @@ export default function CommonSearch({
       </section>}
 
       {entityPath && scope.campaignId && <section>
-        <h3><Icon name="world" />{t("world.entities")}</h3>
+        <h3>{t("world.entities")}</h3>
         <SearchStatus result={entities} />
         <ul className="anim-list">{entityHits.map((entity, index) => {
           const id = "entity:" + entity.id;
@@ -273,7 +273,7 @@ export default function CommonSearch({
       </section>}
 
       {sessionHits.length > 0 && <section>
-        <h3><Icon name="sessions" />{t("nav.sessions")}</h3>
+        <h3>{t("nav.sessions")}</h3>
         <ul className="anim-list">{sessionHits.map((session, index) => {
           const id = "session:" + session.id;
           const active = activeId === id;
@@ -291,7 +291,7 @@ export default function CommonSearch({
       </section>}
 
       {combatHits.length > 0 && <section>
-        <h3><Icon name="combat" />{t("nav.combat")}</h3>
+        <h3>{t("nav.combat")}</h3>
         <ul className="anim-list">{combatHits.map((combat, index) => {
           const id = "combat:" + combat.id;
           const active = activeId === id;
@@ -309,7 +309,7 @@ export default function CommonSearch({
       </section>}
 
       {tableHits.length > 0 && <section>
-        <h3><Icon name="dice" />{t("tables.title")}</h3>
+        <h3>{t("tables.title")}</h3>
         <ul className="anim-list">{tableHits.map((tbl, index) => {
           const id = "table:" + tbl.id;
           const active = activeId === id;
@@ -327,7 +327,7 @@ export default function CommonSearch({
       </section>}
 
       {bookPath && <section>
-        <h3><Icon name="reference" />{t("nav.reference")}</h3>
+        <h3>{t("nav.reference")}</h3>
         <SearchStatus result={books} />
         <ul className="anim-list">{bookHits.map((book, index) => {
           const id = "book:" + book.ref;
@@ -338,17 +338,12 @@ export default function CommonSearch({
             <Link ref={bindRef(id)} data-active={active || undefined}
               to={scopedLink("/" + mode + "/reference", scope, { ref: book.ref })}
               onMouseEnter={() => { if (idx >= 0) setActiveIndex(idx); }} onClick={onClose}>
-              <span><Icon name="book" />{book.name}</span><small>{t(`reference.kind.${book.kind}`)} · {book.source}</small>
+              <span><Icon name="book" />{book.name}</span><small>{t(`reference.kind.${book.kind}`)}, {book.source}</small>
             </Link>
           </li>;
         })}</ul>
       </section>}
     </div>
-    <footer className="shell-search-footer">
-      <span><kbd>↑</kbd> <kbd>↓</kbd> {t("palette.navigate")}</span>
-      <span><kbd>↵</kbd> {t("palette.activate")}</span>
-      <span><kbd>Esc</kbd> {t("combat.close")}</span>
-    </footer>
   </dialog>;
 }
 

@@ -219,7 +219,7 @@ function StockFields({ row, change }: { row: FormData; change: (row: FormData) =
   const [unit, setUnit] = useState(() => priceParts(row.priceCp as number | null).unit);
   const set = (key: string, value: unknown) => change({ ...row, [key]: value });
   const name = String(row.name ?? "");
-  const cell = (label: string) => name ? label + " · " + name : label;
+  const cell = (label: string) => name ? label + " " + name : label;
   return <>
     <input required aria-label={fieldLabel("name")} value={name} onChange={event => set("name", event.target.value)} />
     <BookPicker compact name="ref" label={cell(fieldLabel("ref"))} value={row.ref as string | null} onChange={value => set("ref", value)} />

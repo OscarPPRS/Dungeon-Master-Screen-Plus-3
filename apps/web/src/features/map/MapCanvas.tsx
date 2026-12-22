@@ -35,6 +35,8 @@ interface Props {
   selectedId?: string;
   /** Position of a pin being created; shown as a ghost until it is saved or cancelled. */
   draft?: Position;
+  /** Points of the route being measured. While set, clicks add points and no pin ghost follows the pointer. */
+  route?: Position[];
   imageError: () => void;
 }
 
@@ -70,18 +72,18 @@ export function MapCanvas(props: Props) {
       icon: L.divIcon({ className: "map-pin", html: ghostGlyph, iconSize: [32, 32] }),
     });
     map.on("mousemove", (event: L.LeafletMouseEvent) => {
-      const { placing, busy, version } = current.current;
+      const { placing, busy, version, route } = current.current;
       const { lat, lng } = event.latlng;
-      if (placing && !busy && lng >= 0 && lng <= version.width && lat <= 0 && -lat <= version.height) {
+      if (placing && !route && !busy && lng >= 0 && lng <= version.width && lat <= 0 && -lat <= version.height) {
         ghost.setLatLng(event.latlng).addTo(map);
       } else ghost.remove();
     });
     map.on("mouseout click hideghost", () => { ghost.remove(); });
     function offerParty(latlng: L.LatLng) {
-      const { table, version, busy, partyTarget } = current.current;
+      const { table, version, busy, partyTarget, route } = current.current;
       const x = latlng.lng / version.width;
       const y = -latlng.lat / version.height;
-      if (table && !busy && x >= 0 && x <= 1 && y >= 0 && y <= 1) partyTarget({ x, y });
+      if (table && !route && !busy && x >= 0 && x <= 1 && y >= 0 && y <= 1) partyTarget({ x, y });
     }
     map.on("contextmenu", (event: L.LeafletMouseEvent) => offerParty(event.latlng));
     // Touch browsers do not always turn a long press into contextmenu, so detect it directly.
@@ -132,6 +134,16 @@ export function MapCanvas(props: Props) {
     }).addTo(mapRef.current!);
     return () => { marker.remove(); };
   }, [draftX, draftY, width, height]);
+
+  useEffect(() => {
+    if (!props.route?.length) return;
+    const points = props.route.map((point): L.LatLngTuple => [-point.y * height, point.x * width]);
+    const layer = L.layerGroup([
+      L.polyline(points, { interactive: false, className: "atlas-route" }),
+      ...points.map(point => L.circleMarker(point, { radius: 5, interactive: false, className: "atlas-route-point" })),
+    ]).addTo(mapRef.current!);
+    return () => { layer.remove(); };
+  }, [props.route, width, height]);
 
   useEffect(() => {
     const map = mapRef.current!;
