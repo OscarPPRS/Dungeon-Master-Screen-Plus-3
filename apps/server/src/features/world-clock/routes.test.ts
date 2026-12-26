@@ -204,7 +204,7 @@ it("rolls travel weather and watch checks, announces dated events once and undoe
   const places = await Promise.all(["Hill", "Bridge"].map(name =>
     post(campaignPath + "/entities", { type: "location", name, data: { kind: "landmark", zone: { biome: "desert" } } })));
   const [origin, destination] = places.map(response => response.json<Entity>());
-  const npc = await post(campaignPath + "/entities", { type: "npc", name: "Leira", data: {
+  const npc = await post(campaignPath + "/entities", { type: "npc", name: "Quillwen", data: {
     dates: [{ id: randomUUID(), kind: "birth", label: "", date: { year: 7, month: 1, day: 2 } }],
   } });
   expect(npc.statusCode, npc.body).toBe(201);
@@ -221,14 +221,14 @@ it("rolls travel weather and watch checks, announces dated events once and undoe
   expect(result.travel.checks).toEqual({ watches: 4, chance: 6, die: 6, total: 8 });
   expect(result.travel.encounters).toHaveLength(8);
   expect(result.travel.encounters[2].label).toBe("1 Ember 7, first night watch");
-  expect(result.reached).toEqual([expect.objectContaining({ entityName: "Leira", kind: "birth", date: "2 Ember 7" })]);
+  expect(result.reached).toEqual([expect.objectContaining({ entityName: "Quillwen", kind: "birth", date: "2 Ember 7" })]);
   const log = (await app.inject(campaignPath + "/sessions/" + sessionId)).json().log;
   expect(log).toHaveLength(2);
   expect(log[0].text).toContain("Weather: 1 Ember 7: ");
   expect(log[0].text).toContain("Watch checks (6 on d6, 8 rolls): 8 encounters");
-  expect(log[1].text).toBe("Dates reached: Birth, Leira (2 Ember 7)");
+  expect(log[1].text).toBe("Dates reached: Birth, Quillwen (2 Ember 7)");
   const dates = (await app.inject(calendar + "/dates")).json();
-  expect(dates).toMatchObject({ today: 32, items: [{ entityName: "Leira", ordinal: 31, dateLabel: "2 Ember 7" }] });
+  expect(dates).toMatchObject({ today: 32, items: [{ entityName: "Quillwen", ordinal: 31, dateLabel: "2 Ember 7" }] });
   // Weather is deterministic per campaign and day.
   const last = (await app.inject(world + "/events")).json().items[0];
   expect((await post(world + "/events/" + last.id + "/undo", {})).statusCode).toBe(200);

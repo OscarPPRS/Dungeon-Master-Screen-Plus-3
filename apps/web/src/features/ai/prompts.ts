@@ -1,4 +1,4 @@
-import { extractMentions, formatMention, type Entity } from "@dmsp/shared";
+import { mentionLabels, type Entity } from "@dmsp/shared";
 
 export const promptTemplates = {
   npc: "Develop a memorable NPC for my tabletop campaign. Give me a name, a role, a motivation, a distinctive voice or mannerism, and one way the party could meet them.",
@@ -20,20 +20,15 @@ export function selectedContext(entities: readonly Entity[], selection: ContextS
     .map(entity => ({
       id: entity.id,
       type: entity.type,
-      name: mentionLabels(entity.name),
-      summary: mentionLabels(entity.summary),
+      name: readable(entity.name),
+      summary: readable(entity.summary),
       hasNotes: Boolean(entity.body.trim()),
-      notes: selection.get(entity.id) ? mentionLabels(entity.body) : "",
+      notes: selection.get(entity.id) ? readable(entity.body) : "",
     }));
 }
 
-function mentionLabels(text: string) {
-  // Keep the readable label without exporting internal references or resolving linked records.
-  for (const { label, target } of extractMentions(text)) {
-    text = text.replace(formatMention(label, target), () => label);
-  }
-  return text.trim();
-}
+/** Keeps the readable label without exporting internal references or resolving linked records. */
+const readable = (text: string) => mentionLabels(text).trim();
 
 export function preparePrompt(
   template: PromptTemplate,

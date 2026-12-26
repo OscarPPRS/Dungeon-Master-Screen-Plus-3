@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  Entity, SyncFields, bookRef, extractCombatLinks, extractMentions, formatCombatLink, formatMention, mentionedEntityIds, isAllowedSource, newSyncFields, newUuid, parseBookRef,
+  Entity, SyncFields, bookRef, extractCombatLinks, extractMentions, formatCombatLink, formatMention, mentionLabels, mentionedEntityIds, isAllowedSource, newSyncFields, newUuid, parseBookRef,
+  splitMentions,
   resolveZoneProfile,
 } from "./index.js";
 
@@ -24,6 +25,26 @@ describe("mentions", () => {
       { label: "Legiel", target: { kind: "entity", id } },
       { label: "Dagger", target: { kind: "book", ref: "item/dagger|phb" } },
     ]);
+  });
+});
+
+describe("mention edge cases", () => {
+  const id = "0b7cfe0e-7d3c-4c39-9e9f-2b1f3c1d2e4f";
+  it("does not read a label across lines", () => {
+    expect(extractMentions(`See @[draft\n\nTalk to @[Quillwen](entity:${id})`)).toEqual([{ label: "Quillwen", target: { kind: "entity", id } }]);
+  });
+  it("lower-cases entity ids", () => {
+    expect(mentionedEntityIds(`@[Quillwen](entity:${id.toUpperCase()})`)).toEqual([id]);
+  });
+  it("always writes a mention that can be read back", () => {
+    const target = { kind: "entity" as const, id };
+    expect(extractMentions(formatMention("[]", target))).toEqual([{ label: id, target }]);
+    expect(extractMentions(formatMention("Two\r\nlines\\", target))).toEqual([{ label: "Twolines", target }]);
+  });
+  it("splits a body into text and mentions", () => {
+    const body = `Ask @[Quillwen](entity:${id}) about @[Dagger](5e:item/dagger|phb)`;
+    expect(splitMentions(body).map(part => typeof part === "string" ? part : part.label)).toEqual(["Ask ", "Quillwen", " about ", "Dagger"]);
+    expect(mentionLabels(body)).toBe("Ask Quillwen about Dagger");
   });
 });
 

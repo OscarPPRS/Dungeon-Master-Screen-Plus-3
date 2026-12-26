@@ -40,9 +40,9 @@ describe("calendar dates", () => {
 describe("table embeds", () => {
   const id = "3f2a7c1e-1111-4222-8333-444455556666";
   it("parses table embeds without treating them as mentions", () => {
-    const body = `Weather: ${formatTableEmbed("Sky [today]", id)} and @[Leira](entity:${id}) @[Bad](table:nope)`;
+    const body = `Weather: ${formatTableEmbed("Sky [today]", id)} and @[Quillwen](entity:${id}) @[Bad](table:nope)`;
     expect(extractTableEmbeds(body)).toEqual([{ label: "Sky today", tableId: id, index: 9 }]);
-    expect(extractMentions(body).map(mention => mention.label)).toEqual(["Leira"]);
+    expect(extractMentions(body).map(mention => mention.label)).toEqual(["Quillwen"]);
     expect(extractTableEmbeds("@[A](table:" + id.toUpperCase() + ")")[0]?.tableId).toBe(id);
   });
 });
