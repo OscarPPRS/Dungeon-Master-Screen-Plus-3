@@ -3,7 +3,8 @@ import type { Entity, EntityIndexEntry, EntityType } from "@dmsp/shared";
 import { api } from "../../core/api.js";
 import { Icon, IconButton, entityIcon } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
-import { RequestStatus, typeLabel } from "./controls.js";
+import { RequestStatus } from "./controls.js";
+import { entityMeta } from "./EntityRow.js";
 import { byName, entitiesPath, entityIndexPath, useRequest } from "./requests.js";
 
 import "./world.css";
@@ -50,9 +51,9 @@ export function EntityPicker({ campaignId, value, onChange, types, label = t("wo
   }} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }}>
-    <div className="world-picker-input">
-      {selected?.data && <Icon name={entityIcon(selected.data.type)} />}
-      <label className="world-visually-hidden" htmlFor={id}>{label}</label>
+    <div className="world-picker-input" data-value={value ? "" : undefined}>
+      <Icon name={selected?.data ? entityIcon(selected.data.type) : "search"} style={selected?.data && { color: `var(--entity-${selected.data.type})` }} />
+      <label className="sr-only" htmlFor={id}>{label}</label>
       <input id={id} autoFocus={autoFocus} role="combobox" aria-expanded={open} aria-autocomplete="list"
         aria-controls={open ? id + "-options" : undefined}
         aria-activedescendant={open && options?.[active] ? id + "-" + active : undefined}
@@ -85,7 +86,7 @@ export function EntityPicker({ campaignId, value, onChange, types, label = t("wo
         {options?.map((entity, index) => <li id={id + "-" + index} role="option" aria-selected={index === active} key={entity.id}
           className={index === active ? "world-highlight" : undefined}
           onMouseDown={event => event.preventDefault()} onClick={() => choose(entity)}>
-          <Icon name={entityIcon(entity.type)} /> {entity.name} <small>{typeLabel(entity.type)} {entity.parentName}</small>
+          <Icon name={entityIcon(entity.type)} style={{ color: `var(--entity-${entity.type})` }} /><span>{entity.name}</span> <small>{entityMeta(entity.type, entity.parentName)}</small>
         </li>)}
       </ul>
     </div>}

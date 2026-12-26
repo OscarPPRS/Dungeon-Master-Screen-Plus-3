@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ROUTES, newSyncFields, type Campaign } from "@dmsp/shared";
+import { ROUTES, mentionLabels, newSyncFields, type Campaign } from "@dmsp/shared";
 import { useCurrentCampaign } from "../../core/campaign-scope.js";
 import { Button, Card, Icon, CardGrid, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
 import { api } from "../../core/api.js";
@@ -68,6 +68,11 @@ export default function CampaignsPage() {
   </section>;
 }
 
+/** The description as plain text: a card shows its first lines, not Markdown or link targets. */
+function excerpt(description: string) {
+  return mentionLabels(description).replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^#+\s*/gm, "").trim();
+}
+
 /** Every record of the campaign as JSON, exactly as the server stores it. Images are not included. */
 async function downloadBackup(campaign: Campaign) {
   const { items } = await api<{ items: unknown[] }>(ROUTES.sync + "/changes?campaignId=" + encodeURIComponent(campaign.id));
@@ -92,7 +97,7 @@ function CampaignRow({ campaign, forget, refresh, active }: {
   return <Card as="li" className="world-campaign-card" interactive selected={active}
     title={editing ? campaign.name : <Link className="ui-card-link" to={worldUrl(campaign.id)}>{campaign.name}</Link>}>
     {dialog}
-    {!editing && campaign.description && <p>{campaign.description}</p>}
+    {!editing && campaign.description && <p>{excerpt(campaign.description)}</p>}
     {editing ? <form className="world-row" onSubmit={event => {
       event.preventDefault();
       if (!name.trim()) return;
@@ -106,8 +111,9 @@ function CampaignRow({ campaign, forget, refresh, active }: {
         onChange={event => setDescription(event.target.value)} /></label>
       <Button type="submit" variant="primary" disabled={mutation.busy || !name.trim()}>{t("world.save")}</Button>
       <Button disabled={mutation.busy} onClick={() => { setEditing(false); setName(campaign.name); setDescription(campaign.description ?? ""); }}>{t("world.cancel")}</Button>
-    </form> :         <details className="world-overflow world-campaign-actions"><summary aria-label={t("world.actions")}><Icon name="more" /></summary>
-        <div className="world-panel world-editor-overflow">
+    </form> : <details className="world-overflow is-below world-campaign-actions is-menu is-actions">
+        <summary className="ui-button ui-ghost ui-icon-button" aria-label={t("world.actions")}><Icon name="more" /></summary>
+        <div className="world-editor-overflow">
         <Button variant="ghost" icon="edit" disabled={mutation.busy} onClick={() => setEditing(true)}>{t("campaigns.rename")}</Button>
         <Button variant="ghost" icon="archive" disabled={mutation.busy} title={t("campaigns.backupHint")}
           onClick={() => void mutation.run(() => downloadBackup(campaign))}>{t("campaigns.backup")}</Button>
@@ -129,8 +135,7 @@ function CampaignRow({ campaign, forget, refresh, active }: {
           });
         }}>{t("campaigns.delete")}</Button>
         </div>
-        </details>
-}
+      </details>}
     <MutationError error={mutation.error} reload={refresh} />
   </Card>;
 }

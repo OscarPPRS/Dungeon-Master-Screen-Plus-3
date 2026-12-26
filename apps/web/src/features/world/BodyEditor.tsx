@@ -2,11 +2,12 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, useSyncExternalStor
 import { ROUTES, formatCombatLink, type BookRecord, type Entity, type EntityIndexEntry, type Page } from "@dmsp/shared";
 import type { Encounter } from "../combat/model.js";
 import { useBookRequest } from "../reference/useBookRequest.js";
-import { Icon, IconButton, entityIcon, useToast } from "../../core/ui/index.js";
+import { Button, Icon, IconButton, entityIcon, useToast } from "../../core/ui/index.js";
 import { EntityPicker } from "./EntityPicker.js";
 import { TableEmbedPicker } from "./TableEmbedPicker.js";
 import { t } from "../../core/i18n.js";
-import { RequestStatus, typeLabel } from "./controls.js";
+import { entityMeta } from "./EntityRow.js";
+import { RequestStatus } from "./controls.js";
 import { insertBookMention, insertLink, insertMention, mentionQuery } from "./mentions.js";
 import { errorText, save, sortedByName, entitiesPath, useRequest } from "./requests.js";
 
@@ -133,9 +134,9 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
       {!preview && <IconButton icon="dice" label={t("tables.embed")} pressed={Boolean(tableAt)} onClick={() => setTableAt(tableAt ? undefined : {
         start: input.current?.selectionStart ?? body.length, end: input.current?.selectionEnd ?? body.length,
       })} />}
-      <button type="button" onClick={() => { setRange(null); setPreview(!preview); }}>
+      <Button variant="ghost" onClick={() => { setRange(null); setPreview(!preview); }}>
         {t(preview ? "world.editMarkdown" : "world.preview")}
-      </button>
+      </Button>
       {expandable && <IconButton icon={expanded ? "close" : "maximize"}
         label={t(expanded ? "world.exitFullscreen" : "world.fullscreen")}
         pressed={expanded}
@@ -189,16 +190,16 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
               {group !== "entity" && <h4>{t(`world.mentionGroup.${group}`)}</h4>}
               <ul className="world-links">{rows.map(({ option, index }) => <li key={option.key}>
                 <button type="button" disabled={option.group === "create" && creating}
-                  className={[index === active ? "world-highlight" : "", option.group === "create" ? "world-mention-create" : ""].filter(Boolean).join(" ")}
+                  className={index === active ? "world-highlight" : undefined}
                   onMouseDown={event => event.preventDefault()} onClick={() => chooseOption(option)}>
                   {option.group === "entity" ? <>
-                    <Icon name={entityIcon(option.entity.type)} /> {option.entity.name} <small>{typeLabel(option.entity.type)} {option.entity.parentName}</small>
+                    <Icon name={entityIcon(option.entity.type)} style={{ color: `var(--entity-${option.entity.type})` }} /><span>{option.entity.name}</span> <small>{entityMeta(option.entity.type, option.entity.parentName)}</small>
                   </> : option.group === "book" ? <>
-                    <Icon name="book" /> {option.book.name} <small>{t(`world.bookKind.${option.book.kind as "spell"}`)}, {option.book.source}</small>
+                    <Icon name="book" /><span>{option.book.name}</span> <small>{t(`world.bookKind.${option.book.kind as "spell"}`)}, {option.book.source}</small>
                   </> : option.group === "combat" ? <>
-                    <Icon name="combat" /> {option.combat.name} <small>{t("world.mentionGroup.combat")}</small>
+                    <Icon name="combat" /><span>{option.combat.name}</span> <small>{t("world.mentionGroup.combat")}</small>
                   </> : <>
-                    <Icon name={entityIcon(option.entityType)} /> {t(option.entityType === "npc" ? "world.mentionCreateNpc" : "world.mentionCreateLocation").replace("{name}", option.name)}
+                    <Icon name="plus" />{t(option.entityType === "npc" ? "world.mentionCreateNpc" : "world.mentionCreateLocation").replace("{name}", option.name)}
                   </>}
                 </button>
               </li>)}</ul>

@@ -48,7 +48,7 @@ export default function ShopSale({ shop, index, changed, cancel }: {
       });
     }}>
       <h3>{t("shop.sell")} {line.name}</h3>
-      <fieldset className="world-plain world-stack" disabled={mutation.busy}>
+      <fieldset className="world-stack" disabled={mutation.busy}>
         <div className="world-fields">
           <label className="world-field">{t("shop.quantity")}
             <input type="number" min={1} max={line.quantity ?? Number.MAX_SAFE_INTEGER} required value={quantity}

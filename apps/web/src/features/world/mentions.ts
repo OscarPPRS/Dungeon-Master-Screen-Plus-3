@@ -28,6 +28,10 @@ export function insertLink(body: string, range: { start: number; end: number }, 
   return { body: body.slice(0, range.start) + added + suffix, caret: range.start + added.length };
 }
 
+/** The text without one uploaded image, for readers that already show it as the entry's cover. */
+export const withoutImage = (body: string, assetId?: string | null) =>
+  assetId ? body.replace(new RegExp(`!\\[[^\\]]*\\]\\([^)\\s]*/assets/${assetId}[^)]*\\)`, "g"), "") : body;
+
 /** Roll-table embeds `@[Label](table:<uuid>)` become links to this fragment, rendered as roll buttons. */
 export const tableRollHref = (tableId: string) => "#roll-table-" + tableId;
 

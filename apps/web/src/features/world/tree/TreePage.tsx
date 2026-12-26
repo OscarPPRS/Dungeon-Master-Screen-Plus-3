@@ -324,8 +324,8 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
   const hoverName = drag.hover.target ? tree.nodes.get(drag.hover.target) : undefined;
 
   return <div className="tree-layout">
-    <div className="world-panel tree-toolbar" data-tree-sticky="">
-      <label className="tree-search">
+    <div className="tree-toolbar" data-tree-sticky="">
+      <label className="world-picker-input tree-search">
         <Icon name="search" />
         <input type="search" value={query} placeholder={t("tree.search")} aria-label={t("tree.search")}
           onChange={event => setParam("q", event.target.value)} />
@@ -333,7 +333,7 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
       <div className="tree-actions">
         <IconButton icon="chevron-down" label={t("tree.expandAll")} onClick={expandAll} />
         <IconButton icon="chevron-up" label={t("tree.collapseAll")} onClick={() => setOpenIds(new Set())} />
-        <span className="ui-segmented tree-zoom" role="group">
+        <span className="ui-segmented" role="group">
           <IconButton icon="minus" label={t("tree.zoomOut")} disabled={zoom === 0} onClick={() => changeZoom(-1)} />
           <IconButton icon="plus" label={t("tree.zoomIn")} disabled={zoom === 2} onClick={() => changeZoom(1)} />
         </span>
@@ -347,13 +347,13 @@ function CampaignTreeView({ campaignId, table }: { campaignId: string; table: bo
           {typeGroup(type)}
         </Chip>)}
       </div>
+      <p className="tree-status" role="status">
+        {dragged ? drag.hover.target ? drag.hover.ok
+          ? t("tree.dropInto").replace("{place}", hoverName ? nodeName(hoverName) : "")
+          : t(drag.hover.same ? "tree.alreadyHere" : "tree.cannotDrop") : dragged.name
+          : filter.visible ? <span className="sr-only">{t("tree.matches").replace("{count}", String(filter.matches.size))}</span> : ""}
+      </p>
     </div>
-    <p className="tree-status" role="status">
-      {dragged ? drag.hover.target ? drag.hover.ok
-        ? t("tree.dropInto").replace("{place}", hoverName ? nodeName(hoverName) : "")
-        : t(drag.hover.same ? "tree.alreadyHere" : "tree.cannotDrop") : dragged.name
-        : filter.visible ? <span className="sr-only">{t("tree.matches").replace("{count}", String(filter.matches.size))}</span> : ""}
-    </p>
     {filter.visible && filter.matches.size === 0 && <EmptyState icon="search" title={t("tree.noMatches")} />}
     <div ref={treeRef} hidden={filter.visible && filter.matches.size === 0} role="tree" aria-label={t("tree.title")} aria-describedby="tree-keys"
       aria-multiselectable={picked ? true : undefined}

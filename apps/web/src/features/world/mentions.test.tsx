@@ -1,9 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import { describe, expect, it } from "vitest";
-import { insertBookMention, insertMention, mentionQuery, remarkMentions } from "./mentions.js";
+import { insertBookMention, insertMention, mentionQuery, remarkMentions, withoutImage } from "./mentions.js";
 
 const entity = { id: "c0624497-412b-4b9e-88d5-977caf690a13", name: "Silver Coast" };
+
+describe("withoutImage", () => {
+  it("drops only the entry's own cover from its notes", () => {
+    const image = (id: string) => `![map](/api/v1/campaigns/c1/assets/${id})`;
+    expect(withoutImage(`## Look\n\n${image("a1")}\n\n${image("b2")} tall`, "a1")).toBe(`## Look\n\n\n\n${image("b2")} tall`);
+    expect(withoutImage(image("a1") + " tall", null)).toBe(image("a1") + " tall");
+  });
+});
 
 describe("mention autocomplete", () => {
   it("replaces only the active query and restores the caret", () => {

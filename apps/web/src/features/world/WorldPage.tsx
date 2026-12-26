@@ -9,7 +9,7 @@ import { duplicateEntity } from "./duplicate.js";
 import { EntityEditor } from "./EntityEditor.js";
 import { NameCultures } from "./NameCultures.js";
 import { WorldDirectory } from "./WorldDirectory.js";
-import { directoryFilter } from "./directory-filter.js";
+import { directoryFilter, filteredType } from "./directory-filter.js";
 import { RecentEntries } from "./RecentEntries.js";
 import { WorldEntry } from "./WorldEntry.js";
 import { CalendarPanel } from "../world-clock/CalendarPanel.js";
@@ -27,10 +27,10 @@ export default function WorldPage() {
   }, [fromUrl, campaign]);
 
   return <section className="world-feature">
-    <PageHeader title={t("nav.world")}
-      actions={campaign?.data && <CalendarPanel key={campaign.data.id} campaignId={campaign.data.id} compact />} />
-    {campaignId ? <RequestStatus result={campaign} /> : <p>{t("world.noCampaign")}</p>}
-    {campaign?.data && <CampaignWorld key={campaign.data.id} campaignId={campaign.data.id} />}
+    {campaign?.data ? <CampaignWorld key={campaign.data.id} campaignId={campaign.data.id} /> : <>
+      <PageHeader title={t("nav.world")} />
+      {campaignId ? <RequestStatus result={campaign} /> : <p>{t("world.noCampaign")}</p>}
+    </>}
   </section>;
 }
 
@@ -88,16 +88,21 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
   }
 
   return <>
-    <div className="ui-segmented world-section-tabs" role="group" aria-label={t("nav.world")}>
-      <Button variant="ghost" aria-pressed={!culturesTab} onClick={() => showCultures(false)}>{t("world.entities")}</Button>
-      <Button variant="ghost" aria-pressed={culturesTab} onClick={() => showCultures(true)}>{t("world.cultures")}</Button>
-    </div>
+    <PageHeader title={t("nav.world")}
+      tabs={<div className="ui-segmented" role="group" aria-label={t("nav.world")}>
+        <Button variant="ghost" aria-pressed={!culturesTab} onClick={() => showCultures(false)}>{t("world.entities")}</Button>
+        <Button variant="ghost" aria-pressed={culturesTab} onClick={() => showCultures(true)}>{t("world.cultures")}</Button>
+      </div>}
+      actions={<>
+        <CalendarPanel campaignId={campaignId} compact />
+        {!culturesTab && !creating && !editing && <Button variant="primary" icon="plus"
+          onClick={() => start(filteredType(query) ?? "location")}>{t("world.newEntry")}</Button>}
+      </>} />
     {culturesTab ? <>
       <RequestStatus result={cultureRequest} />
       {cultureRequest?.data && <NameCultures campaignId={campaignId} cultures={cultures} refresh={refreshCultures} />}
     </> : <div className="world-columns">
-      <WorldDirectory campaignId={campaignId} current={creating ? undefined : entityId} revision={revision}
-        onCreate={creating || editing ? undefined : start} />
+      <WorldDirectory campaignId={campaignId} current={creating ? undefined : entityId} revision={revision} />
       <div className="world-detail">
         {creating ? <>
           <EntityEditor {...editorContext} type={creating} parentId={parent}

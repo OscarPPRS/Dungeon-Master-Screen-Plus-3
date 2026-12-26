@@ -14,6 +14,11 @@ export function directoryFilter(params: URLSearchParams) {
   return kept.size ? "&" + kept : "";
 }
 
+const activeTypes = (params: URLSearchParams) => ENTITY_TYPES.filter(type => params.get("types")?.split(",").includes(type));
+
+/** The type the directory is filtered to, so a new entry starts as one of those. */
+export const filteredType = (params: URLSearchParams): EntityType | undefined => activeTypes(params)[0];
+
 /**
  * Search text and types of the World directory, kept in the URL like the campaign tree's `q` and `types`.
  * `current` is the open entry: links inside entries do not know the filter, so following one keeps it.
@@ -26,7 +31,7 @@ export function useDirectoryFilter(current: string | undefined) {
   const filter = inUrl || (followed ? last.current : "");
   const active = new URLSearchParams(filter);
   const query = active.get("q") ?? "";
-  const types = ENTITY_TYPES.filter(type => active.get("types")?.split(",").includes(type));
+  const types = activeTypes(active);
 
   function write(change: Partial<Record<(typeof names)[number], string>>) {
     setParams(previous => {

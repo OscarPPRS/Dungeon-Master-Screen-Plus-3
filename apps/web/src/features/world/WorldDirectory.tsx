@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
-import type { Entity, EntityIndexEntry, EntityType } from "@dmsp/shared";
+import type { Entity, EntityIndexEntry } from "@dmsp/shared";
 import { Link } from "react-router-dom";
 import { readStored, writeStored } from "../../core/ui/theme.js";
 import { t } from "../../core/i18n.js";
-import { Button, Card, CardGrid, Chip, ViewToggle, entityIcon, useViewMode } from "../../core/ui/index.js";
+import { Card, CardGrid, Chip, IconButton, ViewToggle, useViewMode } from "../../core/ui/index.js";
 import { useSavedCampaign } from "../../table-mode/campaign-data.js";
 import type { CampaignSyncState } from "../../sync/types.js";
 import { RequestStatus, typeGroup, typeOrder } from "./controls.js";
-import { EntityPortrait } from "./EntityPortrait.js";
+import { entityMark, entityMeta } from "./EntityRow.js";
 import { useDirectoryFilter } from "./directory-filter.js";
 import { entityIndexPath, sortedByName, useRequest, worldUrl } from "./requests.js";
 
@@ -16,7 +16,6 @@ interface DirectoryProps {
   current?: string;
   revision?: number;
   table?: boolean;
-  onCreate?: (type: EntityType) => void;
 }
 
 export const worldDragType = "application/x-dmsp-world-entry";
@@ -28,7 +27,7 @@ function savedIndex(saved: CampaignSyncState): EntityIndexEntry[] {
   return entities.map(entity => ({ ...entity, parentName: (entity.parentId && names.get(entity.parentId)) || null }));
 }
 
-export function WorldDirectory({ campaignId, current, revision, table, onCreate }: DirectoryProps) {
+export function WorldDirectory({ campaignId, current, revision, table }: DirectoryProps) {
   const { filter, query, types, search, setSearch, setTypes } = useDirectoryFilter(current);
   const [view, setView] = useViewMode(table ? "world.tableDirectory" : "world.directory", "list");
   const groupedKey = "dmsp.world.filter." + campaignId + ".grouped";
@@ -52,42 +51,40 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate 
       }}>{entity.name}</Link>;
   }
 
+  // In a list of one type the type is already said, so the second line is just the place.
+  const mixed = types.length !== 1 && !grouped;
   function cards(entries: EntityIndexEntry[]) {
-    return <CardGrid as="ul" view={view} min="10rem" className="world-directory-cards">{entries.map(entity => <Card
-      key={entity.id} as="li" entity={entity.type} interactive selected={current === entity.id}
-      icon={entityIcon(entity.type)} media={entity.imageAssetId && <EntityPortrait entity={entity} thumbnail />}
-      title={link(entity)} meta={entity.parentName}
+    return <CardGrid as="ul" view={view} min="9rem" animate={false} className="world-directory-cards">{entries.map(entity => <Card
+      key={entity.id} as="li" {...entityMark(entity)} cover={view === "cards"} interactive selected={current === entity.id}
+      title={link(entity)} meta={mixed ? entityMeta(entity.type, entity.parentName) : entity.parentName}
     />)}</CardGrid>;
   }
 
-  return <section className="world-panel world-browser" aria-label={t("world.reader.directory")}>
-    <header className="world-directory-heading">
-      <h2>{t("world.reader.directory")}</h2>
-      {onCreate && <Button variant="primary" icon="plus" onClick={() => onCreate(types[0] ?? "location")}>{t("world.newEntry")}</Button>}
-    </header>
-    <input aria-label={t("world.search")} placeholder={t("world.search")} type="search" value={search}
-      onChange={event => setSearch(event.target.value)} />
+  return <section className="world-browser" aria-label={t("world.reader.directory")}>
+    <div className="world-directory-tools">
+      <input aria-label={t("world.search")} placeholder={t("world.search")} type="search" value={search}
+        onChange={event => setSearch(event.target.value)} />
+      <IconButton icon="layers" label={t("world.groupByType")} pressed={grouped} onClick={() => {
+        setGrouped(!grouped);
+        writeStored(groupedKey, grouped ? "no" : "yes");
+      }} />
+      <ViewToggle value={view} onChange={setView} />
+    </div>
     <div className="world-type-strip" role="group" aria-label={t("world.filter")}>
       <Chip selected={!types.length} onClick={() => setTypes([])}>{t("world.all")}</Chip>
-      {typeOrder.map(option => <Chip key={option} entity={option} selected={types.includes(option)} onClick={() => setTypes([option])}>
+      {typeOrder.map(option => <Chip key={option} selected={types.includes(option)} onClick={() => setTypes([option])}>
         {typeGroup(option)}
       </Chip>)}
     </div>
-    <div className="world-row">
-      <ViewToggle value={view} onChange={setView} options={["list", "cards"]} />
-      {!types.length && <Chip selected={grouped} onClick={() => {
-        setGrouped(!grouped);
-        writeStored(groupedKey, grouped ? "no" : "yes");
-      }}>{t("world.groupByType")}</Chip>}
-    </div>
-    <RequestStatus result={result} empty={!entries.length} />
-    {entries.length > 0 && (grouped && !types.length ? typeOrder.map(category => {
+    <div className="world-directory-list">
+      <RequestStatus result={result} empty={!entries.length} />
+      {entries.length > 0 && (grouped && !types.length ? typeOrder.map(category => {
         const members = entries.filter(entry => entry.type === category);
         return members.length > 0 && <section className="world-directory-group" key={category}>
           <h3>{typeGroup(category)}</h3>
           {cards(members)}
         </section>;
       }) : cards(entries))}
-
+    </div>
   </section>;
 }
