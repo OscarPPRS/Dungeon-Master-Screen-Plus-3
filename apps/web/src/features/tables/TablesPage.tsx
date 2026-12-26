@@ -1,10 +1,10 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { MAX_ENTRIES, MAX_WEIGHT, tableDie, tableNameKey, tableRanges, type RandomTable, type TableContent, type TableRoll } from "@dmsp/generators";
 import { newUuid, type Entity, type ZoneProfile } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
 import {
-  arrayMove, Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, Icon, IconButton, SkeletonCard,
+  arrayMove, Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, IconButton, SkeletonCard,
   useConfirm, useSortable, useToast,
 } from "../../core/ui/index.js";
 import { biomeLabel } from "../generate/WorldGeneratorPage.js";
@@ -34,19 +34,19 @@ function TableLibraries({ activeCampaign, manage, global, setGlobal }: {
 }) {
   const [history, setHistory] = useState<HistoryRoll[]>([]);
   const campaignId = global ? null : activeCampaign || null;
-  return <section className="tables-page">
+  return <section className="world-stack">
     <h2 className="sr-only">{t("tables.title")}</h2>
-    {activeCampaign && <div className="ui-segmented tables-scope" role="group" aria-label={t("tables.scope")}>
-      <Button variant="ghost" aria-pressed={!global} onClick={() => setGlobal(false)}>{t("tables.thisCampaign")}</Button>
-      <Button variant="ghost" aria-pressed={global} onClick={() => setGlobal(true)}>{t("tables.global")}</Button>
-    </div>}
     <TableWorkspace key={campaignId ?? "global"} campaignId={campaignId} manage={manage}
+      scope={activeCampaign && <div className="ui-segmented" role="group" aria-label={t("tables.scope")}>
+        <Button variant="ghost" aria-pressed={!global} onClick={() => setGlobal(false)}>{t("tables.thisCampaign")}</Button>
+        <Button variant="ghost" aria-pressed={global} onClick={() => setGlobal(true)}>{t("tables.global")}</Button>
+      </div>}
       history={history} onRoll={roll => setHistory(previous => [roll, ...previous].slice(0, 10))} />
   </section>;
 }
 
-function TableWorkspace({ campaignId, manage, history, onRoll }: {
-  campaignId: string | null; manage: boolean; history: HistoryRoll[]; onRoll: (roll: HistoryRoll) => void;
+function TableWorkspace({ campaignId, manage, scope, history, onRoll }: {
+  campaignId: string | null; manage: boolean; scope: ReactNode; history: HistoryRoll[]; onRoll: (roll: HistoryRoll) => void;
 }) {
   const [zoneId, setZoneId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -120,52 +120,52 @@ function TableWorkspace({ campaignId, manage, history, onRoll }: {
   const manageUrl = "/manage/generators" + (campaignId ? "?campaign=" + encodeURIComponent(campaignId) : "");
   return <>
     {confirmDialog}
-    {campaignId && !manage && <div className="tables-zone">
-      <span><Icon name="pin" /> {t("tables.zone")}</span>
-      <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]}
-        label={t("tables.zone")} onChange={id => { setZoneId(id); setError(undefined); }} />
+    <div className="generator-bar">
+      {scope}
+      {Boolean(items && items.length > 8) && <input type="search" className="generator-zone" value={filter} aria-label={t("tables.filter")}
+        placeholder={t("tables.filter")} onChange={event => setFilter(event.target.value)} />}
+      {campaignId && !manage && <div className="ui-field generator-zone">
+        <span aria-hidden="true">{t("tables.zone")}</span>
+        <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]}
+          label={t("tables.zone")} onChange={id => { setZoneId(id); setError(undefined); }} />
+      </div>}
       {zone?.data && <Chip icon="pin">{biomeLabel(zone.data.profile.biome)}</Chip>}
-    </div>}
+      {manage && Boolean(items?.length) && !editing && !documentId &&
+        <Button className="tables-create" variant="primary" icon="plus" onClick={() => setEditing("new")}>{t("tables.create")}</Button>}
+    </div>
     {failure && <p role="alert">{failure}</p>}
     {!items && !failure && <SkeletonCard />}
     {items?.length === 0 && !editing && !documentId && <EmptyState icon="dice" title={t("tables.first")}
       action={manage ? <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>{t("tables.create")}</Button>
-        : <Link to={manageUrl}>{t("tables.create")}</Link>} />}
-    {manage && Boolean(items?.length) && !editing && !documentId && <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>{t("tables.create")}</Button>}
-    {editing === "new" && editor()}
-    {documentId && source?.data && editor(undefined, {
+        : <Link className="ui-button ui-secondary" to={manageUrl}>{t("tables.create")}</Link>} />}
+    {editing === "new" && <Card className="tables-editing">{editor()}</Card>}
+    {documentId && source?.data && <Card className="tables-editing">{editor(undefined, {
       name: source.data.name, entries: documentEntries(source.data.body),
-    })}
-    {Boolean(items && items.length > 8) && <label>{t("tables.filter")}<input type="search" value={filter}
-      onChange={event => setFilter(event.target.value)} /></label>}
+    })}</Card>}
     <div className="tables-workspace">
-      <CardGrid>{visible?.map(table => <Card key={table.id} title={table.name}
-        className={typeof editing === "object" && editing?.id === table.id ? "tables-editing-card" : undefined} footer={
-        <div className="tables-actions">
-          <Button icon="dice" disabled={busy || Boolean(editing)} onClick={() => roll(table)}>{t("tables.roll")}</Button>
+      <CardGrid min="19rem">{visible?.map(table => typeof editing === "object" && editing?.id === table.id
+        ? <Card key={table.id} className="tables-editing">{editor(editing)}</Card>
+        : <Card key={table.id} className="tables-card" title={table.name} footer={<>
           {manage && <IconButton icon="edit" label={t("tables.edit")} disabled={busy || Boolean(editing)} onClick={() => setEditing(table)} />}
-        </div>}>
-        {typeof editing === "object" && editing?.id === table.id && editor(editing)}
-      </Card>)}</CardGrid>
-      {history.length > 0 && <aside className={manage ? "tables-history" : "tables-history tables-history-table"} aria-label={t("tables.history")}>
+          <Button icon="dice" disabled={busy || Boolean(editing)} onClick={() => roll(table)}>{t("tables.roll")}</Button>
+        </>} />)}</CardGrid>
+      {history.length > 0 && <aside className={"world-panel tables-history" + (manage ? "" : " is-table")} aria-label={t("tables.history")}>
         <details open>
           <summary>{t("tables.history")}</summary>
-          <div className="tables-history-list">{history.map(({ key, table, result }) => <Card key={key} className="anim-pop"
-            title={table.name} footer={<div className="tables-actions">
-              <IconButton icon="dice" label={t("tables.roll")} disabled={busy || Boolean(editing)}
-                onClick={() => roll(items?.find(row => row.id === table.id) ?? table)} />
-              <IconButton icon="scroll" label={t("tables.copy")} onClick={() => {
-                void navigator.clipboard.writeText(result.entry.text).then(() => toast.success(t("tables.copied")),
-                  () => toast.error(t("tables.copyFailed")));
-              }} />
-            </div>}>
+          <ol>{history.map(({ key, table, result }) => <li key={key} className="anim-pop">
             <output>
-              {table.entries.length > 1 && <span className="world-muted">{tableDie(result.totalWeight)}: {result.roll}</span>}
+              <span className="world-muted">{table.name}{table.entries.length > 1 && `, ${tableDie(result.totalWeight)}: ${result.roll}`}</span>
               <strong>{result.entry.text}</strong>
               {result.references?.map(({ name, roll }, index) => <Chip key={index}>{name}: {roll}</Chip>)}
               {result.issues?.map(issue => <Badge key={issue} tone="warning">{t(`tables.reference.${issue}`)}</Badge>)}
             </output>
-          </Card>)}</div>
+            <IconButton icon="dice" label={t("tables.roll")} disabled={busy || Boolean(editing)}
+              onClick={() => roll(items?.find(row => row.id === table.id) ?? table)} />
+            <IconButton icon="copy" label={t("tables.copy")} onClick={() => {
+              void navigator.clipboard.writeText(result.entry.text).then(() => toast.success(t("tables.copied")),
+                () => toast.error(t("tables.copyFailed")));
+            }} />
+          </li>)}</ol>
         </details>
       </aside>}
     </div>
@@ -200,10 +200,10 @@ function TableEditor({ table, initial, busy, library, onSave, onCancel, onDelete
     event.preventDefault();
     onSave({ name, entries: rows.map(({ text, weight }) => ({ text, weight })) });
   }}>
-    <fieldset disabled={busy}>
+    <fieldset className="world-stack" disabled={busy}>
       <legend>{t(table ? "tables.edit" : "tables.create")}</legend>
-      <label>{t("tables.name")}<input value={name} required maxLength={200} onChange={event => setName(event.target.value)} /></label>
-      {duplicate && <Badge tone="warning">{t("tables.duplicate")}</Badge>}
+      <label className="ui-field"><span>{t("tables.name")}</span><input value={name} required maxLength={200} onChange={event => setName(event.target.value)} /></label>
+      {duplicate && <div><Badge tone="warning">{t("tables.duplicate")}</Badge></div>}
       <div className="tables-entry tables-entry-heading" aria-hidden="true">
         <span /><span>{t("tables.range")}</span><span>{t("tables.entry")}</span><span>{t("tables.weight")}</span>
       </div>
@@ -214,7 +214,7 @@ function TableEditor({ table, initial, busy, library, onSave, onCancel, onDelete
           <DragHandle {...sortable.handleProps(entry, index)} />
           <span>{first === last ? first : first < last ? `${first}–${last}` : "—"}</span>
           <div>
-            <textarea aria-label={t("tables.entry")} value={entry.text} required maxLength={4000}
+            <textarea rows={1} aria-label={t("tables.entry")} value={entry.text} required maxLength={4000}
               onFocus={() => setSelectedRow(entry.id)} onChange={event => update(entry.id, { text: event.target.value })} />
             {[...entry.text.matchAll(/\[\[([^\[\]\r\n]+)\]\]/g)].map((match, i) => <Chip key={i}>{match[1]}</Chip>)}
           </div>
@@ -225,8 +225,11 @@ function TableEditor({ table, initial, busy, library, onSave, onCancel, onDelete
         </div>;
       })}
       {sortable.status}
-      <p className="world-muted">{tableDie(total)}</p>
-      {library.length > 0 && <label>{t("tables.insert")}<select value="" onChange={event => {
+      <div className="world-row">
+        <Button icon="plus" disabled={rows.length >= MAX_ENTRIES} onClick={() => setRows(previous => [...previous, editorRow()])}>{t("world.addRow")}</Button>
+        <span className="world-muted">{tableDie(total)}</span>
+      </div>
+      {library.length > 0 && <label className="ui-field tables-insert"><span>{t("tables.insert")}</span><select value="" onChange={event => {
         const reference = library.find(row => row.id === event.target.value);
         const row = rows.find(row => row.id === selectedRow) ?? rows.at(-1);
         if (reference && row) update(row.id, { text: [row.text, `[[${reference.name}]]`].filter(Boolean).join(" ").slice(0, 4000) });
@@ -239,11 +242,10 @@ function TableEditor({ table, initial, busy, library, onSave, onCancel, onDelete
         <textarea aria-label={t("tables.paste")} value={lines} onChange={event => setLines(event.target.value)} />
         <Button onClick={paste} disabled={!lines.trim() || rows.length >= MAX_ENTRIES}>{t("tables.paste")}</Button>
       </details>
-      <div className="tables-actions">
-        <Button icon="plus" disabled={rows.length >= MAX_ENTRIES} onClick={() => setRows(previous => [...previous, editorRow()])}>{t("world.addRow")}</Button>
+      <div className="world-row">
         <Button type="submit" variant="primary" icon="save">{t("tables.save")}</Button>
-        <Button onClick={onCancel}>{t("tables.cancel")}</Button>
-        {onDelete && <Button variant="danger" icon="delete" onClick={() => void onDelete()}>{t("tables.delete")}</Button>}
+        <Button variant="ghost" onClick={onCancel}>{t("tables.cancel")}</Button>
+        {onDelete && <Button className="world-delete" variant="ghost" icon="delete" onClick={() => void onDelete()}>{t("tables.delete")}</Button>}
       </div>
     </fieldset>
   </form>;

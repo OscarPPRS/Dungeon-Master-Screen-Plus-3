@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ROUTES, type BookRecord, type Entity, type EntityOf } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
-import { IconButton } from "../../core/ui/index.js";
+import { Button, IconButton } from "../../core/ui/index.js";
 import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
 import { entitiesPath, useRequest, worldUrl } from "../world/requests.js";
 import { BookView } from "./BookView.js";
 import { useBookRequest } from "./useBookRequest.js";
+import "../world/world.css";
 import "./reference.css";
 
 /**
@@ -35,10 +36,8 @@ export default function BookSheet({ reference, label, table = false, close }: {
       <IconButton icon="close" label={t("combat.close")} onClick={close} />
     </header>
     <div className="world-row">
-      {trail.length > 1 && <button type="button" onClick={() => setTrail(previous => previous.slice(0, -1))}>
-        {t("reference.backToRecord")}
-      </button>}
-      <Link to={referencePath(current.ref, table)} onClick={close}>{t("reference.openFull")}</Link>
+      {trail.length > 1 && <Button icon="back" onClick={() => setTrail(previous => previous.slice(0, -1))}>{t("reference.backToRecord")}</Button>}
+      <Link className="ui-button ui-secondary" to={referencePath(current.ref, table)} onClick={close}>{t("reference.openFull")}</Link>
     </div>
     {result?.offline && <p className="world-muted">{t("reference.offlineCopy")}</p>}
     {result?.error ? <p role="alert">{result.error}</p>
@@ -61,8 +60,7 @@ function BookStats({ reference }: { reference: string }) {
   const [trail, setTrail] = useState([reference]);
   const result = useBookRequest<BookRecord>(ROUTES.book + "/record?" + new URLSearchParams({ ref: trail.at(-1)! }));
   return <>
-    {trail.length > 1 && <button type="button" onClick={() => setTrail(previous => previous.slice(0, -1))}>
-      {t("reference.backToRecord")}</button>}
+    {trail.length > 1 && <Button icon="back" onClick={() => setTrail(previous => previous.slice(0, -1))}>{t("reference.backToRecord")}</Button>}
     {result?.error ? <p role="alert">{result.error}</p>
       : result?.data ? <BookView key={trail.at(-1)} record={result.data} onRef={ref => setTrail(previous => [...previous, ref])} />
       : <p role="status">{t("reference.loading")}</p>}

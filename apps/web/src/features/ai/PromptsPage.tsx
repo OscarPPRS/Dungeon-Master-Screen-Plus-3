@@ -2,11 +2,13 @@ import { useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { DocumentData, LocationData, NpcData, ROUTES, newUuid, type Campaign, type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
-import { Badge, Button, Card, Chip, EmptyState, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
+import { Button, Card, Chip, EmptyState, PageHeader, entityIcon, useConfirm, useToast } from "../../core/ui/index.js";
 import { RequestStatus, fieldLabel, typeLabel } from "../world/controls.js";
 import { EntityPicker } from "../world/EntityPicker.js";
 import { campaignKey, entitiesPath, errorText, save, sortedByName, useRequest, worldUrl } from "../world/requests.js";
 import { answerFields, copyPrompt, parseAnswer, preparePrompt, promptTemplates, selectedContext, type Answer, type PromptTemplate } from "./prompts.js";
+import "../world/world.css";
+import "../generate/world-generator.css";
 import "./prompts.css";
 
 const templates = Object.keys(promptTemplates) as PromptTemplate[];
@@ -32,9 +34,8 @@ export default function PromptsPage() {
   const campaignId = query.get("campaign")?.trim() || localStorage.getItem(campaignKey);
   const campaign = useRequest<Campaign>(campaignId ? ROUTES.campaigns + "/" + encodeURIComponent(campaignId) : null);
 
-  return <section className="prompt-page">
-    <PageHeader title={t("nav.ai")} />
-    <p>{t("ai.intro")}</p>
+  return <section className="world-stack">
+    {!campaign?.data && <PageHeader title={t("nav.ai")} />}
     {campaignId ? <RequestStatus result={campaign} /> : <EmptyState icon="ai" title={t("ai.noCampaign")} />}
     {campaign?.data && <PromptComposer key={campaign.data.id + (query.get("entity") ?? "")}
       campaignId={campaign.data.id} initialEntity={query.get("entity")} table={table} />}
@@ -149,84 +150,86 @@ function PromptComposer({ campaignId, initialEntity, table }: { campaignId: stri
 
   return <>
     {dialog}
-    <nav className="prompt-actions" aria-label={t("nav.ai")}>
-      {steps.map((value, index) => <Button key={value} aria-current={step === value ? "step" : undefined}
-        variant={step === value ? "primary" : "secondary"} disabled={busy || (value !== "context" && !prompt)}
-        onClick={() => setStep(value)}>{index + 1} {t(`ai.step.${value}`)}</Button>)}
-    </nav>
+    <PageHeader title={t("nav.ai")} tabs={<nav className="ui-segmented" aria-label={t("nav.ai")}>
+      {steps.map((value, index) => <Button key={value} variant="ghost" aria-current={step === value ? "step" : undefined}
+        disabled={busy || (value !== "context" && !prompt)} onClick={() => setStep(value)}>{index + 1} {t(`ai.step.${value}`)}</Button>)}
+    </nav>} />
     {drafts.length > 0 && <details>
       <summary>{t("ai.drafts")} ({drafts.length})</summary>
-      <div className="prompt-actions">{drafts.map(row => <Button key={row.id} disabled={busy}
+      <div className="world-row">{drafts.map(row => <Button key={row.id} disabled={busy}
         onClick={() => { setDraftId(row.id); setStep("answer"); }}>{row.answer.name}</Button>)}</div>
     </details>}
-    {step === "context" && <form className="prompt-panel" onSubmit={event => { event.preventDefault(); void prepare(); }}>
-      <label className="prompt-field">{t("ai.template")}
-        <select value={template} onChange={event => setTemplate(event.target.value as PromptTemplate)}>
-          {templates.map(option => <option key={option} value={option}>{t(`ai.template.${option}`)}</option>)}
-        </select>
-      </label>
-      <label className="prompt-field">{t("ai.brief")}
-        <textarea rows={3} value={brief} onChange={event => setBrief(event.target.value)} />
-      </label>
-      {mentioned.length > 0 && <div>
-        <p>{t("ai.mentioned")}</p>
-        <div className="prompt-actions">{mentioned.map(entry =>
-          <Chip key={entry.id} entity={entry.type} onClick={() => choose(entry.id, false)}>{entry.name}</Chip>)}</div>
-      </div>}
-      <fieldset className="prompt-panel">
-        <legend>{t("ai.context")}</legend>
-        <p>{t("ai.contextHelp")}</p>
+    {step === "context" && <form className="prompt-context" onSubmit={event => { event.preventDefault(); void prepare(); }}>
+      <div className="world-stack">
+        <label className="ui-field"><span>{t("ai.template")}</span>
+          <select value={template} onChange={event => setTemplate(event.target.value as PromptTemplate)}>
+            {templates.map(option => <option key={option} value={option}>{t(`ai.template.${option}`)}</option>)}
+          </select>
+        </label>
+        <label className="ui-field"><span>{t("ai.brief")}</span>
+          <textarea rows={5} value={brief} onChange={event => setBrief(event.target.value)} />
+        </label>
+        {mentioned.length > 0 && <div className="ui-field">
+          <span>{t("ai.mentioned")}</span>
+          <div className="world-row">{mentioned.map(entry =>
+            <Chip key={entry.id} entity={entry.type} onClick={() => choose(entry.id, false)}>{entry.name}</Chip>)}</div>
+        </div>}
+        {context.length > 0 && <section>
+          <h2>{t("ai.selected")}</h2>
+          <ul className="prompt-selected">{context.map(entry => <li key={entry.id}>
+            <Chip entity={entry.type} onRemove={() => choose(entry.id, undefined)}>{entry.name}</Chip>
+            {entry.summary.trim() && <p>{entry.summary}</p>}
+            {entry.hasNotes && <label className="world-check">
+              <input type="checkbox" checked={selection.get(entry.id) === true} onChange={event => choose(entry.id, event.target.checked)} />
+              {t("ai.includeNotes")}
+            </label>}
+            {entry.notes.trim() && <p>{entry.notes}</p>}
+          </li>)}</ul>
+        </section>}
+        <div><Button type="submit" variant="primary">{t("ai.prepare")}</Button></div>
+      </div>
+      <fieldset className="world-panel world-stack">
+        <h2>{t("ai.context")}</h2>
         <RequestStatus result={request} />
         {request?.data && <>
-          <label className="prompt-field">{t("ai.search")}
-            <input type="search" value={search} onChange={event => setSearch(event.target.value)} />
-          </label>
+          <input type="search" aria-label={t("ai.search")} placeholder={t("ai.search")} value={search} onChange={event => setSearch(event.target.value)} />
           {matching.length ? <ul className="prompt-entries">
             {matching.map(entry => <li key={entry.id}><label>
               <input type="checkbox" checked={selection.has(entry.id)} onChange={event => choose(entry.id, event.target.checked ? false : undefined)} />
-              {entry.name} ({typeLabel(entry.type)})
+              <span>{entry.name}</span><small>{typeLabel(entry.type)}</small>
             </label></li>)}
           </ul> : <p>{t("ai.noResults")}</p>}
         </>}
-        <h2>{t("ai.selected")}</h2>
-        {context.length ? <ul className="prompt-selected">{context.map(entry => <li key={entry.id}>
-          <Chip entity={entry.type} onRemove={() => choose(entry.id, undefined)}>{entry.name}</Chip>
-          {entry.summary.trim() && <p>{entry.summary}</p>}
-          {entry.hasNotes && <label>
-            <input type="checkbox" checked={selection.get(entry.id) === true} onChange={event => choose(entry.id, event.target.checked)} />
-            {t("ai.includeNotes")}
-          </label>}
-          {entry.notes.trim() && <p>{entry.notes}</p>}
-        </li>)}</ul> : <p>{t("ai.noContext")}</p>}
       </fieldset>
-      <div><Button type="submit" variant="primary">{t("ai.prepare")}</Button></div>
     </form>}
     {step === "prompt" && <PromptEditor prompt={prompt} setPrompt={setPrompt} back={() => setStep("context")} next={() => setStep("answer")} />}
     {step === "answer" && <>
-      <Card title={t("ai.step.answer")} icon="ai">
-        <label className="prompt-field">{t("ai.pasteAnswer")}
+      <div className="world-panel world-stack">
+        <label className="ui-field"><span>{t("ai.pasteAnswer")}</span>
           <textarea rows={8} maxLength={100000} value={answerText} onChange={event => { setAnswerText(event.target.value); setParseError(undefined); }} />
         </label>
         {parseError && <p role="alert">{t(`ai.parse.${parseError}`)}</p>}
-        <Button icon="forward" disabled={busy || !answerText.trim()} onClick={importAnswer}>{t("ai.import")}</Button>
-      </Card>
-      {draft && <Card title={draft.answer.name || t("ai.drafts")} entity={kindFor[draft.template]} icon={
-        draft.template === "npc" ? "user" : draft.template === "location" ? "castle" : "scroll"}>
-        <form className="prompt-panel" onSubmit={event => { event.preventDefault(); void accept(); }}>
-          <fieldset className="prompt-panel" disabled={busy}>
-            {answerFields[draft.template].map(field => <label className="prompt-field" key={field}>{t(`ai.answer.${field}`)}
+        <div><Button variant={draft ? "secondary" : "primary"} disabled={busy || !answerText.trim()} onClick={importAnswer}>{t("ai.import")}</Button></div>
+      </div>
+      {draft && <Card className="generator-result" title={draft.answer.name || t("ai.drafts")} entity={kindFor[draft.template]} icon={entityIcon(kindFor[draft.template])}>
+        <form className="world-stack" onSubmit={event => { event.preventDefault(); void accept(); }}>
+          <fieldset className="world-stack" disabled={busy}>
+            {answerFields[draft.template].map(field => <label className="ui-field" key={field}><span>{t(`ai.answer.${field}`)}</span>
               {field === "name" ? <input required value={draft.answer.name} onChange={event =>
                 editDraft({ answer: { ...draft.answer, name: event.target.value } })} />
                 : <textarea rows={field === "body" ? 5 : 2} value={draft.answer[field] ?? ""} onChange={event =>
                   editDraft({ answer: { ...draft.answer, [field]: event.target.value } })} />}
             </label>)}
-            <EntityPicker campaignId={campaignId} types={["location"]} value={draft.parentId}
-              label={fieldLabel("parentId")} onChange={parentId => editDraft({ parentId })} />
+            <div className="ui-field">
+              <span aria-hidden="true">{fieldLabel("parentId")}</span>
+              <EntityPicker campaignId={campaignId} types={["location"]} value={draft.parentId}
+                label={fieldLabel("parentId")} onChange={parentId => editDraft({ parentId })} />
+            </div>
           </fieldset>
           {error && <p role="alert">{error}</p>}
-          <div className="prompt-actions">
+          <div className="world-row">
             <Button type="submit" variant="primary" icon="save" disabled={busy || !draft.answer.name.trim()}>{t("ai.accept")}</Button>
-            <Button variant="danger" disabled={busy} onClick={() => void discard()}>{t("ai.discard")}</Button>
+            <Button disabled={busy} onClick={() => void discard()}>{t("ai.discard")}</Button>
           </div>
         </form>
       </Card>}
@@ -253,14 +256,11 @@ function PromptEditor({ prompt, setPrompt, back, next }: {
     }
   }
 
-  return <div className="prompt-panel">
-    <p id="prompt-review">{t("ai.review")}</p>
-    <label className="prompt-field">{t("ai.editor")}
-      <textarea ref={editor} rows={16} aria-describedby="prompt-review" readOnly={pending}
-        value={prompt} onChange={event => { setPrompt(event.target.value); setCopyState("idle"); }} />
-    </label>
-    <div className="prompt-actions">
-      <Button variant="primary" icon={copyState === "copied" ? "check" : "scroll"} disabled={pending || !prompt.trim()}
+  return <div className="world-stack">
+    <textarea ref={editor} rows={18} aria-label={t("ai.editor")} readOnly={pending}
+      value={prompt} onChange={event => { setPrompt(event.target.value); setCopyState("idle"); }} />
+    <div className="world-row">
+      <Button variant="primary" icon={copyState === "copied" ? "check" : "copy"} disabled={pending || !prompt.trim()}
         onClick={() => void copy()}>{t("ai.copy")}</Button>
       <Button icon="back" onClick={back}>{t("ai.backToContext")}</Button>
       <Button iconEnd="forward" onClick={next}>{t("ai.step.answer")}</Button>

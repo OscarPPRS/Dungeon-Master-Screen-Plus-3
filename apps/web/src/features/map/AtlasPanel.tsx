@@ -83,7 +83,7 @@ export function AtlasPanel({ title, children, close, table }: {
         label={card ? atlasText("backToEntry", previousTitle) : atlasText("backToMap")} />
     </header>
     <div className="atlas-panel-scroll" hidden={!!card} onClickCapture={followReference}>{children}</div>
-    {cards.map(({ reference }, index) => <div key={index} className="atlas-panel-scroll reference-linked"
+    {cards.map(({ reference }, index) => <div key={index} className="atlas-panel-scroll"
       hidden={index !== cards.length - 1}>
       <LinkedRecord reference={reference} onRef={open} />
     </div>)}

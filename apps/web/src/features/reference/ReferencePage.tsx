@@ -5,9 +5,10 @@ import { useBookRequest } from "./useBookRequest.js";
 import { t } from "../../core/i18n.js";
 import { BookView } from "./BookView.js";
 import { CheatSheet } from "./CheatSheet.js";
-import { Button, CardGrid, Chip, EmptyState, Icon, IconButton, PageHeader, Skeleton } from "../../core/ui/index.js";
+import { Button, Chip, EmptyState, Icon, IconButton, PageHeader, Skeleton } from "../../core/ui/index.js";
 import { DiceScope } from "./dice/index.js";
 import { chapterHeadings } from "./contents.js";
+import "../world/world.css";
 import "./reference.css";
 
 type Summary = Pick<BookRecord, "ref" | "kind" | "name" | "source" | "facets">;
@@ -218,11 +219,11 @@ function ReferencePage({ table }: { table: boolean }) {
     if (!links.length) return null;
     return <section>
       <h2>{title}</h2>
-      <CardGrid className="reference-quick" min="9rem">
+      <div className="reference-quick">
         {links.map(link => <button key={link.ref + (link.heading ?? "")} type="button"
           aria-current={link.ref === ref && (link.heading ?? null) === heading ? "true" : undefined}
           onClick={() => showRecord(link.ref, link.heading)}>{link.name}</button>)}
-      </CardGrid>
+      </div>
     </section>;
   }
 
@@ -233,7 +234,7 @@ function ReferencePage({ table }: { table: boolean }) {
         <div className="reference-browser" ref={browser}>
           <div className="reference-search-bar">
             <label className="sr-only" htmlFor="reference-query">{t("reference.search")}</label>
-            <div className="reference-query">
+            <div className="world-picker-input" data-value={query || undefined}>
               <Icon name="search" />
               <input ref={searchInput} id="reference-query" type="search" value={query} maxLength={256}
                 placeholder={t("reference.search")} autoComplete="off"
@@ -243,13 +244,13 @@ function ReferencePage({ table }: { table: boolean }) {
                 searchInput.current?.focus();
               }} />}
             </div>
-            <div className="reference-filters reference-filter-strip" role="group" aria-label={t("reference.filters")}>
+            <div className="world-type-strip" role="group" aria-label={t("reference.filters")}>
               {filters.map(choice => <Chip key={choice.label} selected={choice === filter}
                 onClick={() => updateSearch({ kind: choice === filters[0] ? "" : choice.label, page: "" })}>
                 {t(`reference.${choice.label}`)}</Chip>)}
             </div>
           </div>
-          {table && available && (!available.records || available.omitted > 0) && <p className="reference-meta">
+          {table && available && (!available.records || available.omitted > 0) && <p className="world-muted">
             {!available.records ? t("reference.offlineEmpty")
               : t("reference.offlineOmitted").replace("{count}", String(available.omitted))}
           </p>}
@@ -258,15 +259,15 @@ function ReferencePage({ table }: { table: boolean }) {
             {search?.error ? <EmptyState compact title={search.error} icon="warning" />
               : !search?.data ? <Skeleton />
               : !search.data.items.length ? <EmptyState compact title={t("reference.noResults")} icon="search" />
-              : <CardGrid as="ul" view="list" animate={false} className="reference-results">
+              : <ul className="ui-rows">
                 {search.data.items.map(item => {
                   const keyFacet = facet(item);
                   return <li key={item.ref}>
-                    <Button aria-current={ref === item.ref && !heading ? "true" : undefined} onClick={() => showRecord(item.ref, item.heading)}>
-                      <strong>{item.heading ?? item.name}</strong>
-                      {item.alias && <span className="reference-meta">{item.alias}</span>}
-                      <span className="reference-meta">{t(`reference.kind.${item.kind}`)}, {item.source}{keyFacet && `, ${keyFacet}`}</span>
-                    </Button>
+                    <button type="button" aria-current={ref === item.ref && !heading ? "true" : undefined} onClick={() => showRecord(item.ref, item.heading)}>
+                      <span><strong>{item.heading ?? item.name}</strong>{item.alias && " " + item.alias}
+                        <small>{t(`reference.kind.${item.kind}`)}, {item.source}{keyFacet && `, ${keyFacet}`}</small></span>
+                      <Icon name="chevron-right" />
+                    </button>
                     {!!item.alternatives?.length && <details className="reference-sources">
                       <summary>{t("reference.sources").replace("{count}", String(new Set(item.alternatives.map(other => other.source)).size))}</summary>
                       {item.alternatives.map(other => <Chip key={other.ref} selected={ref === other.ref}
@@ -274,11 +275,11 @@ function ReferencePage({ table }: { table: boolean }) {
                     </details>}
                   </li>;
                 })}
-              </CardGrid>}
-            {(offset > 0 || search?.data?.hasMore) && <div className="reference-filters">
-              <button type="button" disabled={offset === 0} onClick={() => showResults(offset - 50)}>{t("reference.previous")}</button>
+              </ul>}
+            {(offset > 0 || search?.data?.hasMore) && <div className="world-row">
+              <Button disabled={offset === 0} onClick={() => showResults(offset - 50)}>{t("reference.previous")}</Button>
               <span>{t("reference.page")} {offset / 50 + 1}</span>
-              <button type="button" disabled={search?.stale || !search?.data?.hasMore} onClick={() => showResults(offset + 50)}>{t("reference.next")}</button>
+              <Button disabled={search?.stale || !search?.data?.hasMore} onClick={() => showResults(offset + 50)}>{t("reference.next")}</Button>
             </div>}
           </section>}
           {!browse && (!table || !ref) && renderQuick(t("reference.pinned"), pinned)}
@@ -302,7 +303,7 @@ function ReferencePage({ table }: { table: boolean }) {
             }
           }}>
           {ref && <h2 className="sr-only" ref={recordHeading} tabIndex={-1}>{t("reference.detail")}</h2>}
-          {ref && <div className="reference-filters reference-record-tools">
+          {ref && <div className="reference-record-tools">
             <IconButton icon="back" label={t("reference.back")} onClick={back} />
             {view && <strong className="reference-record-title" aria-hidden="true">{view.name}</strong>}
             {view && <IconButton className="reference-pin" icon={pinnedHere ? "star-off" : "star"} aria-pressed={pinnedHere}
@@ -313,7 +314,7 @@ function ReferencePage({ table }: { table: boolean }) {
               {contents.map(({ name, depth }) => <option key={name} value={name}>{" ".repeat(depth) + name}</option>)}
             </select>}
             {!!contents.length && <ReadingProgress panel={detailPanel} />}
-            {subsection && <button type="button" onClick={() => showRecord(ref, undefined, true)}>{t("reference.fullChapter")}</button>}
+            {subsection && <Button onClick={() => showRecord(ref, undefined, true)}>{t("reference.fullChapter")}</Button>}
           </div>}
           {detail?.error ? <p role="alert">{detail.error}</p>
             : view ? <BookView record={view} onRef={target => showRecord(target, undefined, true)} />

@@ -1,83 +1,28 @@
-.generator-world :is(input, select, textarea, button, summary, a) {
-  min-height: var(--hit);
-}
-.generator-world :is(input, select, textarea) {
-  box-sizing: border-box;
-  width: 100%;
-  padding: var(--gap-sm);
-  color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius);
-  font: inherit;
-}
-.generator-tile {
-  min-block-size: calc(1.5 * var(--hit));
-  justify-content: center;
-}
-.generator-zone,
-.generator-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-sm);
-}
-.generator-zone label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-xs);
-}
-.generator-field,
-.generator-stock {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--gap-sm);
-}
-.generator-stock {
-  border-block-end: 1px solid var(--border);
-  padding-block-end: var(--gap-sm);
-}
-.generator-field label,
-.generator-stock label,
-.generator-adjust label {
-  display: grid;
-  gap: var(--gap-xs);
-}
-.generator-field label,
-.generator-stock label:first-child {
-  flex: 1 1 12ch;
-}
-.generator-stock label:not(:first-child) {
-  max-inline-size: 8ch;
-}
-.generator-adjust summary {
-  align-content: center;
-  cursor: pointer;
-}
-.generator-adjust {
-  display: grid;
-  gap: var(--gap-sm);
-}
-.generator-adjust[open] {
-  padding: var(--gap-sm);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.generator-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-xs);
-  margin-block-end: var(--gap-sm);
-}
-.generator-chips-label {
-  min-inline-size: 12ch;
-  color: var(--text-muted);
-}
-.generator-chips output {
-  min-inline-size: 3ch;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.generator-adjust .generator-controls label { flex: 1 1 20ch; max-inline-size: 32rem; }
+/* One bar of settings with the button that uses them; the result opens below it. */
+.generator-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap) calc(var(--gap) * 1.5); }
+.generator-bar p { margin: 0; }
+.generator-zone { flex: 0 1 15rem; }
+.generator-more { flex-basis: 100%; }
+.generator-more[open] { display: grid; gap: var(--gap-sm); justify-items: start; }
+.generator-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
+.generator-chips > span:first-child { min-width: 11rem; color: var(--text-muted); font-size: var(--font-small); }
+.generator-tiles { flex-basis: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+.generator-tiles .ui-button { min-height: calc(var(--hit) * 2); }
+
+.generator-result { --chip-fill: var(--surface-3); }
+.generator-result > .ui-card-content { gap: calc(var(--gap) * 1.5); padding: calc(var(--gap) * 1.5); }
+.generator-result > .ui-card-content > .ui-card-body { color: var(--text); }
+.generator-result .ui-card-head .ui-card-title { font: 600 var(--font-heading)/1.25 var(--font-display); }
+.generator-result p { margin: 0; }
+.generator-answer { font-size: var(--font-title); font-weight: 600; font-variant-numeric: tabular-nums; }
+.generator-draft { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: calc(var(--gap) * 1.25) var(--space); }
+.generator-field, .generator-stock { display: flex; align-items: end; gap: var(--gap-xs); }
+.generator-field > label { flex: 1; }
+.generator-field:has(textarea) { align-items: start; }
+.generator-field:has(textarea) .generator-controls { margin-block-start: 1.5rem; }
+.generator-field :is(input, select, textarea), .generator-stock input { width: 100%; }
+.generator-controls { display: flex; flex: none; }
+.generator-stock > label { flex: 0 1 5.5rem; }
+.generator-stock > label:first-child { flex: 1 1 12rem; }
+@media (min-width: 40.01rem) { .generator-stock:not(:first-of-type) > .ui-field > span { display: none; } }
+@media (max-width: 40rem) { .generator-stock { flex-wrap: wrap; } }

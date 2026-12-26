@@ -27,9 +27,9 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
     if (await confirm({ title: t("map.deleteMarker"), message: t("map.confirmDelete"), tone: "danger" })) remove();
   }
   return (
-    <section className="map-panel" aria-label={t("map.marker")}>
+    <section className="world-stack" aria-label={t("map.marker")}>
       {confirmDialog}
-      <div className="map-row atlas-actions">
+      <div className="world-row">
         {marker.childMapId && <Button icon="layers" variant="primary" onClick={() => openMap(marker.childMapId!)}>{t("map.openChild")}</Button>}
         {!table && marker.entityId &&
           <Link to={worldUrl(marker.campaignId, marker.entityId)} target="_blank" rel="noopener" className="ui-button ui-secondary"><Icon name="external" />{t("map.openEntry")}</Link>}
@@ -41,9 +41,8 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
       </div>
       {!table && marker.mapVersionId && <Badge>{t("map.versionOnly")}</Badge>}
       {!table && editing && (
-        <div className="atlas-management anim-fade">
-          <form id="atlas-marker-form" aria-label={atlasText("editMarker")} onSubmit={event => { event.preventDefault(); save(draft); }}>
-            <fieldset className="map-row map-fields" disabled={busy}>
+          <form id="atlas-marker-form" className="anim-fade" aria-label={atlasText("editMarker")} onSubmit={event => { event.preventDefault(); save(draft); }}>
+            <fieldset className="map-fields" disabled={busy}>
               <label>{t("map.label")}
                 <input value={draft.label} onChange={event => setDraft({ ...draft, label: event.target.value })} />
               </label>
@@ -55,7 +54,7 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
                   {(["entity", "party", "note"] as const).map(kind => <option key={kind} value={kind}>{t(`map.kind.${kind}`)}</option>)}
                 </select>
               </label>
-              <div className="map-linked-entry">
+              <div className="ui-field">
                 <span>{t("map.linkedEntryShort")}</span>
                 <EntityPicker campaignId={marker.campaignId} value={draft.entityId} label={t("map.linkedEntryShort")}
                   onChange={entityId => setDraft(previous => ({ ...previous, entityId, kind: entityId ? "entity" : previous.kind === "entity" ? "note" : previous.kind }))} />
@@ -75,14 +74,13 @@ export function MarkerPanel({ marker, maps, versions, table, busy, save, remove,
                   {versions.map(version => <option key={version.id} value={version.id}>{version.name}</option>)}
                 </select>
               </label>
-              <label className="map-check">
+              <label className="world-check">
                 <input type="checkbox" checked={draft.hidden} onChange={event => setDraft({ ...draft, hidden: event.target.checked })} />
                 {t("map.hidePlayers")}
               </label>
               <Button type="submit" variant="primary" icon="save">{t("map.save")}</Button>
             </fieldset>
           </form>
-        </div>
       )}
     </section>
   );

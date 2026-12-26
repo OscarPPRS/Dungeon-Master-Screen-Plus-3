@@ -59,7 +59,7 @@ function renderDetail(detail: string) {
 /** Opens the tray; lives in the shell header so it never covers the page. */
 export function DiceButton() {
   const { open, toggle } = useDice();
-  return <IconButton variant="secondary" icon="dice" label={t("dice.tray")} title={t("dice.trayShortcut")}
+  return <IconButton icon="dice" label={t("dice.tray")} title={t("dice.trayShortcut")}
     aria-expanded={open} aria-pressed={open} onClick={toggle} />;
 }
 

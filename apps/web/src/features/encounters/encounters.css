@@ -1,76 +1,9 @@
-.encounter-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap);
-}
-.encounter-links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--hit);
-}
-.encounter-page fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap);
-  min-inline-size: 0;
-  margin-block: var(--gap);
-  padding: var(--gap);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.encounter-page label {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--gap);
-}
-.encounter-page :is(input:not([type="checkbox"]), select, button) {
-  min-height: var(--hit);
-  max-width: 100%;
-}
-.encounter-page :is(input:not([type="checkbox"]), select) {
-  font: inherit;
-  color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.encounter-stepper {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-xs);
-}
-.encounter-stepper input { width: 8ch; }
-.encounter-page summary { align-content: center; min-height: var(--hit); cursor: pointer; }
-.generator-tabs { flex-wrap: wrap; margin-block-end: var(--gap); }
-.generator-tabs [aria-current="page"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.encounter-groups { flex-basis: 100%; }
-.encounter-warning {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-xs);
-  color: var(--danger-text);
-  font-weight: 600;
-}
-.encounter-page input[type="checkbox"] {
-  inline-size: 1.4em;
-  block-size: 1.4em;
-  accent-color: var(--accent);
-}
-.encounter-page label:has(> input[type="checkbox"]) { min-height: var(--hit); cursor: pointer; }
-.encounter-advanced { flex-basis: 100%; }
-.encounter-advanced[open] { display: grid; gap: var(--gap-sm); }
-.encounter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-xs);
-}
+/* One line per kind of creature: name, how many, their HP and what to do with them. */
+.encounter-groups { display: grid; gap: var(--gap); }
+.encounter-group { display: grid; grid-template-columns: minmax(12rem, 20rem) auto 10rem minmax(0, 1fr); align-items: end; gap: var(--gap-sm) var(--gap); }
+.encounter-group input { width: 100%; }
+.encounter-group .ui-stepper input { width: 3.25rem; }
+.encounter-creature { align-self: center; font-size: var(--font-heading); font-weight: 600; }
+.encounter-creature small { display: block; color: var(--text-muted); font-size: var(--font-small); font-weight: 400; }
+.encounter-warning { margin: 0; color: var(--danger-text); font-weight: 600; }
+@media (max-width: 60rem) { .encounter-group { grid-template-columns: auto minmax(0, 1fr); } .encounter-creature { grid-column: 1 / -1; } }

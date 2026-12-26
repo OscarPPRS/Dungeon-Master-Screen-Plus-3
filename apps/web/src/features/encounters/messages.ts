@@ -1,6 +1,5 @@
 export const encounterMessages = {
   "encounters.title": "Encounters & loot",
-  "encounters.defaultZone": "No zone selected. Using the default zone profile.",
   "encounters.partySize": "Party size",
   "encounters.partyLevel": "Average party level",
   "encounters.count": "Number of enemies",
@@ -20,7 +19,6 @@ export const encounterMessages = {
   "encounters.hp": "Starting HP per enemy",
   "encounters.send": "Send to combat tracker",
   "encounters.open": "Open combat tracker",
-  "encounters.coins": "Gold pieces",
   "encounters.sendingFailed": "Could not create the combat. Try again.",
   "encounters.rollFailed": "Could not generate a result. Check the zone and table and try again.",
 } as const;

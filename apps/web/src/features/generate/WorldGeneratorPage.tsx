@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { coinParts, formatCoins, type WorldDraft, type WorldGenerator, type WorldParameters, type WorldPreview } from "@dmsp/generators";
+import { coinParts, type WorldDraft, type WorldGenerator, type WorldParameters, type WorldPreview } from "@dmsp/generators";
 import { BUILTIN_BIOMES, Civilization, DEFAULT_ZONE_PROFILE, ROUTES, Wealth, newUuid, type Campaign, type Entity, type ZoneProfile } from "@dmsp/shared";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { getLanguage, t } from "../../core/i18n.js";
 import {
-  Badge, Button, Card, CardGrid, Chip, EmptyState, Icon, IconButton, SkeletonCard, entityIcon, readStored, useConfirm, useToast, writeStored,
+  Badge, Button, Card, Chip, EmptyState, IconButton, SkeletonCard, Stepper, entityIcon, readStored, useConfirm, useToast, writeStored,
 } from "../../core/ui/index.js";
 import { tablesPath } from "../tables/requests.js";
 import { EntityPicker } from "../world/EntityPicker.js";
@@ -21,6 +21,7 @@ type Target = DraftField | number | "all" | "inventory";
 type InventoryItem = Extract<WorldDraft, { type: "shop" }>["data"]["inventory"][number];
 const commonFields = ["name", "summary", "body"] as const;
 const npcFields = ["profession", "motivation", "quirk", "voice"] as const;
+const longFields: DraftField[] = ["summary", "body"];
 const blankItem: InventoryItem = { ref: null, name: "", quantity: null, priceCp: null, hiddenDc: null, notes: "" };
 
 function getField(draft: WorldDraft, field: DraftField): string {
@@ -75,8 +76,8 @@ export default function WorldGeneratorPage({ table = false, quick = false }: { t
   const options = campaigns?.data ?? [];
   const campaignId = options.find(campaign => campaign.id === scope)?.id ?? (!scope ? options[0]?.id : undefined);
 
-  return <section className="world-stack generator-world">
-    <h2>{t(quick ? "generate.quick" : "generate.world.title")}</h2>
+  return <section className="world-stack">
+    <h2 className="sr-only">{t(quick ? "generate.quick" : "generate.world.title")}</h2>
     {campaigns?.error && <p role="alert">{campaigns.error}</p>}
     {!campaigns && <SkeletonCard />}
     {campaigns?.data && !campaignId && <EmptyState icon="dice" title={t("generate.world.noCampaign")} />}
@@ -191,7 +192,7 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
     return <span className="generator-controls">
       <IconButton icon="dice" label={t("generate.rerollField") + " " + label}
         disabled={locked.has(field) || !ready} onClick={() => void generate(kind, field)} />
-      <IconButton icon={locked.has(field) ? "lock" : "pin"} label={t("generate.lockField") + " " + label}
+      <IconButton icon="lock" label={t("generate.lockField") + " " + label}
         pressed={locked.has(field)} onClick={() => toggleLock(field)} />
     </span>;
   }
@@ -201,8 +202,8 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
     const label = field === "body" ? t("world.body") : fieldLabel(field);
     const value = getField(draft, field);
     const set = (next: string) => edit(setField(draft, field, next));
-    return <div key={field} className="generator-field">
-      <label>{label}
+    return <div key={field} className={"generator-field" + (longFields.includes(field) ? " world-full" : "")}>
+      <label className="ui-field"><span>{label}</span>
         {field === "civilization" ? <select value={value} onChange={event => set(event.target.value)}>
           {Civilization.options.map(option => <option value={option} key={option}>{t(`world.option.${option}`)}</option>)}
         </select> : field === "body" || field === "summary" ? <textarea rows={field === "body" ? 4 : 2}
@@ -229,65 +230,60 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
 
   return <>
     {dialog}
-    <fieldset className="world-plain world-stack" disabled={mutation.busy}>
-      <div className="generator-zone">
-        <span><Icon name="pin" /> {t("tables.zone")}</span>
-        {quick && zone.name ? <Chip icon="pin" onRemove={() => {
-          void replaceDraft().then(ok => { if (ok) { zone.set(null); setParameters({}); reset(); } });
-        }}>{zone.name}</Chip>
-          : <EntityPicker campaignId={campaignId} value={parentId} label={t("tables.zone")}
-            types={["location"]} onChange={id => {
-              void replaceDraft().then(ok => { if (ok) { zone.set(id); setParameters({}); reset(); } });
-            }} />}
+    <fieldset className="generator-bar" disabled={mutation.busy}>
+      {!quick && <div className="ui-segmented" role="group" aria-label={t("generate.world.kind")}>
+        {kinds.map(value => <Button variant="ghost" icon={entityIcon(entityKinds[value])} key={value} aria-pressed={kind === value}
+          onClick={() => void changeKind(value)}>{t(`generate.world.${value}`)}</Button>)}
+      </div>}
+      <div className="ui-field generator-zone">
+        <span aria-hidden="true">{t("tables.zone")}</span>
+        <EntityPicker campaignId={campaignId} value={parentId} label={t("tables.zone")}
+          types={["location"]} onChange={id => {
+            void replaceDraft().then(ok => { if (ok) { zone.set(id); setParameters({}); reset(); } });
+          }} />
       </div>
-      {!parentId && !quick && <small>{t("generate.world.root")}</small>}
-      {zoneProfile?.error && <p role="alert">{zoneProfile.error}</p>}
-      <CardGrid view="grid">
-        {(quick ? quickKinds : kinds).map(value => <Button icon={entityIcon(entityKinds[value])} key={value}
-          className="generator-tile" variant={kind === value && !quick ? "primary" : "secondary"}
-          aria-pressed={!quick ? kind === value : undefined} disabled={quick && !ready}
-          onClick={() => void (quick ? generate(value) : changeKind(value))}>{t(`generate.world.${value}`)}</Button>)}
-        {quick && <Button className="generator-tile" icon="combat" disabled={!ready}
+      {zoneProfile?.error && <p role="alert" className="generator-more">{zoneProfile.error}</p>}
+      {quick ? <div className="generator-tiles">
+        {quickKinds.map(value => <Button icon={entityIcon(entityKinds[value])} key={value} disabled={!ready}
+          onClick={() => void generate(value)}>{t(`generate.world.${value}`)}</Button>)}
+        <Button icon="combat" disabled={!ready}
           onClick={() => void replaceDraft().then(ok => { if (ok) navigate("/table/generators/encounters?" + encounterParams); })}>
           {t("encounters.kind.encounter")}
-        </Button>}
-      </CardGrid>
-      {!quick && <>
-        <details className="generator-adjust">
+        </Button>
+      </div> : <>
+        {!preview && <Button variant="primary" icon="dice" disabled={!ready}
+          onClick={() => void generate()}>{t("generate.world.preview")}</Button>}
+        <details className="generator-more">
           <summary>{t("generate.adjust")}</summary>
           <div className="generator-chips" role="group" aria-label={fieldLabel("wealth")}>
-            <span className="generator-chips-label">{fieldLabel("wealth")}</span>
+            <span>{fieldLabel("wealth")}</span>
             {Wealth.options.map(value => <Chip key={value} selected={(parameters.wealth ?? profile.wealth) === value}
               onClick={() => setParameters({ ...parameters, wealth: value })}>{t(`world.option.${value}`)}</Chip>)}
           </div>
           <div className="generator-chips" role="group" aria-label={fieldLabel("civilization")}>
-            <span className="generator-chips-label">{fieldLabel("civilization")}</span>
+            <span>{fieldLabel("civilization")}</span>
             {Civilization.options.map(value => <Chip key={value} selected={(parameters.civilization ?? profile.civilization) === value}
               onClick={() => setParameters({ ...parameters, civilization: value })}>{t(`world.option.${value}`)}</Chip>)}
           </div>
-          {kind === "shop" && <div className="generator-controls">
-            <label>{fieldLabel("businessType")}<input value={parameters.businessType ?? ""} placeholder={t("generate.randomBusiness")}
-              maxLength={120} onChange={event => setParameters({ ...parameters, businessType: event.target.value })} /></label>
-            <div className="generator-chips" role="group" aria-label={t("generate.itemCount")}>
-              <span className="generator-chips-label">{t("generate.itemCount")}</span>
-              <IconButton icon="chevron-down" label={t("encounters.decrease")} disabled={itemCount <= 1}
-                onClick={() => setParameters({ ...parameters, itemCount: itemCount - 1 })} />
-              <output>{itemCount}</output>
-              <IconButton icon="chevron-up" label={t("encounters.increase")} disabled={itemCount >= 12}
-                onClick={() => setParameters({ ...parameters, itemCount: itemCount + 1 })} />
-            </div>
+          {kind === "shop" && <div className="world-row">
+            <label className="ui-field generator-zone"><span>{fieldLabel("businessType")}</span>
+              <input value={parameters.businessType ?? ""} placeholder={t("generate.randomBusiness")}
+                maxLength={120} onChange={event => setParameters({ ...parameters, businessType: event.target.value })} /></label>
+            <Stepper label={t("generate.itemCount")} value={itemCount} min={1} max={12}
+              onChange={value => setParameters({ ...parameters, itemCount: Number.isInteger(value) && value >= 1 && value <= 12 ? value : undefined })} />
           </div>}
           {(parameters.wealth || parameters.civilization || parameters.businessType || parameters.itemCount) &&
-            <Button icon="undo" onClick={() => setParameters({})}>{t("generate.useZone")}</Button>}
+            <Button variant="ghost" icon="undo" onClick={() => setParameters({})}>{t("generate.useZone")}</Button>}
         </details>
-        {!preview && <Button variant="primary" icon="dice" disabled={!ready}
-          onClick={() => void generate()}>{t("generate.world.preview")}</Button>}
       </>}
     </fieldset>
     {mutation.busy && !preview && <SkeletonCard />}
     <MutationError error={mutation.error} />
-    {preview && draft && <Card key={preview.id} className="anim-rise" entity={draft.type} icon={entityIcon(draft.type)}
-      title={saved?.name ?? t("generate.world.review")}>
+    {preview && draft && <Card key={preview.id} className="generator-result anim-rise" entity={draft.type} icon={entityIcon(draft.type)}
+      title={saved?.name ?? t("generate.world.review")} meta={[
+        biomeLabel(preview.profile.biome), t(`world.option.${preview.profile.danger}`), t(`world.option.${preview.profile.wealth}`),
+        t(`world.option.${preview.profile.civilization}`), ...preview.profile.tone,
+      ].join(", ")}>
       <form className="world-stack" onSubmit={event => {
         event.preventDefault();
         void mutation.run(async () => {
@@ -298,26 +294,21 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
           toast.success(t("generate.world.saved") + " " + entity.name, { action: { label: t("generate.open"), onClick: () => navigate(href) } });
         });
       }}>
-        <div className="generator-controls">
-          <Chip icon="pin">{biomeLabel(preview.profile.biome)}</Chip>
-          <Chip>{t(`world.option.${preview.profile.danger}`)}</Chip>
-          <Chip>{t(`world.option.${preview.profile.wealth}`)}</Chip>
-          <Chip>{t(`world.option.${preview.profile.civilization}`)}</Chip>
-          {preview.profile.tone.map(tone => <Chip key={tone}>{tone}</Chip>)}
-        </div>
-        <fieldset className="world-stack world-plain" disabled={mutation.busy || Boolean(saved)}>
-          {commonFields.map(renderField)}
+        <fieldset className="generator-draft" disabled={mutation.busy || Boolean(saved)}>
+          {renderField("name")}
           {draft.type === "location" && renderField("civilization")}
+          {draft.type === "shop" && renderField("businessType")}
           {draft.type === "npc" && npcFields.map(renderField)}
-          {draft.type === "shop" && <>
-            {renderField("businessType")}
+          {longFields.map(renderField)}
+          {draft.type === "shop" && <div className="world-stack world-full">
             <h3>{fieldLabel("inventory")}</h3>
             {draft.data.inventory.map((item, index, inventory) => {
               const setItem = (patch: Partial<InventoryItem>) => updateInventory(inventory.map((row, i) => i === index ? { ...row, ...patch } : row));
               const coins = item.priceCp === null ? null : coinParts(item.priceCp);
               return <div key={index} className="generator-stock">
-                <label>{fieldLabel("name")}<input required value={item.name} onChange={event => setItem({ name: event.target.value, ref: null })} /></label>
-                {([100, 10, 1] as const).map((factor, coin) => <label key={factor}>{t(`generate.coin.${factor}`)}
+                <label className="ui-field"><span>{fieldLabel("name")}</span>
+                  <input required value={item.name} onChange={event => setItem({ name: event.target.value, ref: null })} /></label>
+                {([100, 10, 1] as const).map((factor, coin) => <label key={factor} className="ui-field"><span>{t(`generate.coin.${factor}`)}</span>
                   <input type="number" min={0} step={1} value={coins?.[coin] ?? ""} onChange={event => {
                     const value = event.target.valueAsNumber;
                     const others = (item.priceCp ?? 0) - (coins?.[coin] ?? 0) * factor;
@@ -325,7 +316,7 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
                     if (Number.isSafeInteger(price)) setItem({ priceCp: price || (Number.isNaN(value) ? null : 0) });
                   }} />
                 </label>)}
-                <label>{t("generate.quantity")}<input type="number" min={0} step={1} value={item.quantity ?? ""}
+                <label className="ui-field"><span>{t("generate.quantity")}</span><input type="number" min={0} step={1} value={item.quantity ?? ""}
                   placeholder="∞" title={t("generate.unlimited")} onChange={event => setItem({ quantity: event.target.value === "" ? null : event.target.valueAsNumber })} /></label>
                 {!saved && <div className="generator-controls">
                   {fieldControls(index, item.name)}
@@ -334,22 +325,21 @@ function Workspace({ campaignId, table, quick }: { campaignId: string; table: bo
                     setLocked(new Set([...locked].flatMap(field => field === index ? [] : [typeof field === "number" && field > index ? field - 1 : field])));
                   }} />
                 </div>}
-                {item.priceCp !== null && <span>{formatCoins(item.priceCp, getLanguage())}</span>}
               </div>;
             })}
-            <Button icon="plus" onClick={() => updateInventory([...draft.data.inventory, blankItem])}>{t("generate.addItem")}</Button>
-          </>}
+            {!saved && <div><Button icon="plus" onClick={() => updateInventory([...draft.data.inventory, blankItem])}>{t("generate.addItem")}</Button></div>}
+          </div>}
         </fieldset>
-        <div className="generator-controls">
+        <div className="world-row">
           {saved ? <>
             <span role="status">{t("generate.world.saved")}</span>
-            <Link to={worldUrl(campaignId, saved.id, table)}>{t("generate.open")}</Link>
+            <Link className="ui-button ui-secondary" to={worldUrl(campaignId, saved.id, table)}>{t("generate.open")}</Link>
             <Button icon="dice" disabled={mutation.busy || !ready} onClick={() => void generate()}>{t("generate.another")}</Button>
           </> : <>
-            <Button icon="dice" disabled={mutation.busy || !ready} onClick={() => void generate(kind, "all")}>{t("generate.rerollUnlocked")}</Button>
             <Button type="submit" variant="primary" icon="save" disabled={mutation.busy || !draft.name.trim()}>{t("generate.world.save")}</Button>
+            <Button icon="dice" disabled={mutation.busy || !ready} onClick={() => void generate(kind, "all")}>{t("generate.rerollUnlocked")}</Button>
           </>}
-          <Button icon="scroll" disabled={!draft.name.trim()} onClick={() => void copyName()}>{t("generate.copyName")}</Button>
+          <Button variant="ghost" icon="copy" disabled={!draft.name.trim()} onClick={() => void copyName()}>{t("generate.copyName")}</Button>
         </div>
       </form>
     </Card>}

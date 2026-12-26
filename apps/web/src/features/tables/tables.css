@@ -1,93 +1,31 @@
-.tables-page,
-.tables-page fieldset,
-.tables-page label,
-.tables-history-list,
-.tables-history output {
-  display: grid;
-  gap: var(--gap-sm);
-}
+.tables-create { margin-inline-start: auto; }
+.tables-workspace { display: grid; gap: var(--space); align-items: start; }
 
-.tables-page fieldset {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--gap);
-  min-inline-size: 0;
-}
+/* A table is its name and the button that rolls it, on one line. */
+.tables-card > .ui-card-content { grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: center; padding-block: var(--gap-sm); }
+.tables-card .ui-card-footer { margin: 0; padding: 0; flex-wrap: nowrap; gap: var(--gap-xs); }
+.tables-editing { grid-column: 1 / -1; }
+.tables-editing > .ui-card-content { padding: calc(var(--gap) * 1.5); }
+.tables-editing .ui-card-body { color: var(--text); }
+.tables-editing details[open] { display: grid; gap: var(--gap-sm); justify-items: start; }
+.tables-editing details textarea { width: 100%; min-height: 8rem; }
+.tables-entry { display: grid; grid-template-columns: var(--hit) 4rem minmax(0, 1fr) 5rem var(--hit); align-items: start; gap: var(--gap-xs); }
+.tables-entry > span { align-content: center; min-height: var(--hit); font-variant-numeric: tabular-nums; }
+.tables-entry textarea { width: 100%; field-sizing: content; }
+.tables-entry input { width: 100%; }
+.tables-entry-heading, .tables-entry-heading > span { min-height: 0; color: var(--text-muted); font-size: var(--font-small); }
+.tables-insert { max-width: 24rem; }
 
-.tables-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-sm);
-}
-
-.tables-entry {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) minmax(var(--hit), 8ch) auto;
-  align-items: center;
-  gap: var(--gap-xs);
-}
-
-
-.tables-page :is(input, select, textarea) {
-  font: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius);
-  min-height: var(--hit);
-  padding: var(--gap-sm);
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.tables-workspace {
-  display: grid;
-  gap: var(--gap);
-  align-items: start;
-}
+.tables-history summary { margin-block-start: calc(var(--gap) * -.5); }
+.tables-history ol { display: grid; max-height: 60dvh; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; list-style: none; }
+.tables-history li { display: flex; align-items: start; gap: var(--gap-xs); padding-block: var(--gap-sm); }
+.tables-history li + li { border-top: 1px solid var(--border); }
+.tables-history output { flex: 1; display: grid; gap: var(--gap-xs); justify-items: start; min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 64rem) {
-  .tables-workspace:has(.tables-history) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-  .tables-history {
-    position: sticky;
-    top: var(--gap);
-  }
-}
-.tables-history {
-  background: var(--surface);
-  border-radius: var(--radius);
-  padding: var(--gap);
-}
-.tables-history summary {
-  cursor: pointer;
-  min-height: var(--hit);
-  align-content: center;
-}
-.tables-history-list {
-  max-height: 55dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
+  .tables-workspace:has(.tables-history) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .tables-history { position: sticky; top: 0; }
 }
 @media (max-width: 63.99rem) {
-  .tables-history-table {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    box-shadow: var(--shadow);
-  }
-  .tables-history-table .tables-history-list { max-height: 22dvh; }
+  .tables-history.is-table { position: sticky; bottom: 0; z-index: 1; box-shadow: var(--shadow); }
+  .tables-history.is-table ol { max-height: 22dvh; }
 }
-.tables-editing-card { grid-column: 1 / -1; }
-.tables-history output { justify-items: start; }
-.tables-scope { width: fit-content; }
-.tables-zone {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-sm);
-}
-.tables-zone > span { display: inline-flex; align-items: center; gap: var(--gap-xs); }
-.tables-zone > :nth-child(2) { flex: 0 1 24rem; }
-.tables-page > .ui-button { justify-self: start; }

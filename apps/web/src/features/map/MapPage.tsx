@@ -130,9 +130,11 @@ function CampaignMaps({ campaignId, table }: { campaignId: string; table: boolea
   const management = <>
     {map && <div className="map-row atlas-current-version">
       <span><Icon name="map" /> {map.name}</span>
-      <details className="atlas-more">
-        <summary aria-label={t("map.mapActions")} title={t("map.mapActions")}><Icon name="more" /></summary>
-        <Button icon="delete" variant="danger" disabled={busy} onClick={() => void deleteMap(map)}>{t("map.deleteMap")}</Button>
+      <details className="world-overflow is-below is-menu is-actions">
+        <summary className="ui-button ui-ghost ui-icon-button" aria-label={t("map.mapActions")} title={t("map.mapActions")}><Icon name="more" /></summary>
+        <div className="world-editor-overflow">
+          <Button icon="delete" variant="ghost" disabled={busy} onClick={() => void deleteMap(map)}>{t("map.deleteMap")}</Button>
+        </div>
       </details>
     </div>}
     <form className="map-row" onSubmit={create}>
@@ -519,8 +521,8 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
         selectedId={selected?.id} draft={draftPosition} imageError={() => setImageError(true)} />}
       <div className="atlas-tools atlas-surface">
         {switcher}
-        {version && versions.length > 1 && versions.length <= 4 && <div className="atlas-versions" role="group" aria-label={t("map.version")}>
-          {versions.map(record => <Button key={record.id} aria-pressed={versionId === record.id}
+        {version && versions.length > 1 && versions.length <= 4 && <div className="ui-segmented" role="group" aria-label={t("map.version")}>
+          {versions.map(record => <Button key={record.id} variant="ghost" aria-pressed={versionId === record.id}
             disabled={saving} onClick={() => chooseVersion(record.id)}>{record.name}</Button>)}
         </div>}
         {version && versions.length > 4 && <select aria-label={t("map.version")} value={versionId} disabled={saving} onChange={event => chooseVersion(event.target.value)}>
@@ -587,9 +589,11 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
             <h3 id="atlas-versions-title">{t("map.imageVersions")}</h3>
             {version && <div className="map-row atlas-current-version">
               <span><Icon name="map" /> {version.name}</span>
-              <details className="atlas-more">
-                <summary aria-label={t("map.versionActions")} title={t("map.versionActions")}><Icon name="more" /></summary>
-                <Button icon="delete" variant="danger" disabled={busy} onClick={() => void deleteVersion(version)}>{t("map.deleteVersion")}</Button>
+              <details className="world-overflow is-below is-menu is-actions">
+                <summary className="ui-button ui-ghost ui-icon-button" aria-label={t("map.versionActions")} title={t("map.versionActions")}><Icon name="more" /></summary>
+                <div className="world-editor-overflow">
+                  <Button icon="delete" variant="ghost" disabled={busy} onClick={() => void deleteVersion(version)}>{t("map.deleteVersion")}</Button>
+                </div>
               </details>
             </div>}
           <form className="map-row" onSubmit={upload}>
@@ -621,7 +625,7 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
           </div>
           <ul className="atlas-place-list">{visible.filter(marker => nameOf(marker).toLocaleLowerCase().includes(placeQuery.toLocaleLowerCase()))
             .sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map(marker => <li key={marker.id}>
-              <Button icon={pinIcon(marker, entities.get(marker.entityId ?? ""))} onClick={() => {
+              <Button variant="ghost" icon={pinIcon(marker, entities.get(marker.entityId ?? ""))} onClick={() => {
                 setTarget({ marker });
                 select(marker);
                 setDrawer(undefined);
@@ -643,12 +647,14 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
           }} /></label>
         {entitySearch?.error && <p role="alert">{entitySearch.error}</p>}
         <ul className="atlas-place-list">{entitySearch?.data?.slice(0, 8).map(entity => <li key={entity.id}>
-          <Button type="button" disabled={busy} onClick={() => savePin(entity)}>{entity.name}</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => savePin(entity)}>{entity.name}</Button>
         </li>)}</ul>
         <label>{t("map.label")}<input value={draftLabel} onChange={event => setDraftLabel(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); savePin(); } }} /></label>
-        <Button type="button" disabled={busy} onClick={() => savePin()}>{t("map.saveNote")}</Button>
-        <Button type="button" onClick={() => setDraftPosition(undefined)}>{t("map.cancel")}</Button>
+        <div className="map-row">
+          <Button variant="primary" disabled={busy} onClick={() => savePin()}>{t("map.saveNote")}</Button>
+          <Button variant="ghost" onClick={() => setDraftPosition(undefined)}>{t("map.cancel")}</Button>
+        </div>
       </form>}
     </div>
     {selected && <AtlasPanel key={selected.id} title={nameOf(selected)} table={table} close={() => closeMarker(true)}>

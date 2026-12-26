@@ -11,74 +11,28 @@
 .dice-tray > * { pointer-events: auto; }
 :where(.campaign-shell.table) .dice-tray { inset-block-end: calc(var(--touch) + 2.5rem); }
 .dice-tray-body {
-  grid-row: 1;
-  width: min(25rem, calc(100vw - 2 * var(--gap)));
+  --chip-fill: var(--surface-3);
+  display: grid;
+  gap: var(--gap-sm);
+  width: min(24rem, calc(100vw - 2 * var(--gap)));
   max-height: 62dvh;
   overflow: auto;
   padding: var(--gap);
-  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--texture-raised), var(--surface);
+  background: var(--surface-2);
   box-shadow: var(--shadow-lg);
-  display: grid;
-  gap: var(--gap-sm);
 }
-.dice-tray-header, .dice-result {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-xs);
-}
+.dice-tray-header, .dice-result { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
 .dice-tray-header strong { flex: 1; }
-.dice-tray-controls {
-  display: grid;
-  gap: var(--gap-sm);
-}
-.dice-mode-group {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: 100%;
-}
-.dice-mode-group .ui-button {
-  min-height: calc(var(--hit) - 6px);
-  padding-inline: var(--gap-sm);
-  font-size: var(--font-small);
-}
-.dice-poly-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--gap-xs);
-}
-.dice-poly-btn {
-  padding-inline: var(--gap-sm);
-  font-variant-numeric: tabular-nums;
-}
-.dice-expr-form {
-  display: flex;
-  gap: var(--gap-xs);
-}
-.dice-expr-form input {
-  flex: 1;
-  min-width: 0;
-  min-height: var(--hit);
-  padding-inline: var(--gap);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-}
-.dice-expr-form input:focus { border-color: var(--accent); }
+.dice-tray-controls { display: grid; gap: var(--gap-sm); }
+.dice-mode-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; background: var(--surface); }
+.dice-mode-group .ui-button { padding-inline: var(--gap-sm); font-size: var(--font-small); }
+.dice-poly-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap-xs); }
+.dice-poly-btn { padding-inline: var(--gap-sm); font-variant-numeric: tabular-nums; }
+.dice-expr-form { display: flex; gap: var(--gap-xs); }
+.dice-expr-form input { flex: 1; min-width: 0; }
 .dice-expr-form input[aria-invalid="true"] { border-color: var(--danger); }
-.dice-error {
-  margin: 0;
-  color: var(--danger-text);
-  font-size: var(--font-small);
-}
-.dice-result {
-  padding-block: var(--gap-xs);
-  border-block-start: 1px solid var(--border);
-}
+.dice-error { margin: 0; color: var(--danger-text); font-size: var(--font-small); }
 .dice-detail { color: var(--text-muted); }
 .dice-dropped { color: var(--text-faint); text-decoration: line-through; }
 .dice-copy-btn { margin-inline-start: auto; }

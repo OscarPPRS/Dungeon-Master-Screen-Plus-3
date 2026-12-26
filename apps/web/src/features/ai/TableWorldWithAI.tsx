@@ -12,10 +12,7 @@ export default function TableWorldWithAI() {
   const query = new URLSearchParams(params);
   if (entityId) query.set("entity", entityId);
   if (campaign) query.set("campaign", campaign);
-  return <>
-    {entityId && <Link className="ui-button ui-secondary prompt-world-action" to={"/table/ai?" + query}>
-      <Icon name="ai" />{t("ai.ask")}
-    </Link>}
-    <TableWorldPage />
-  </>;
+  return <TableWorldPage entryAction={<Link className="ui-button ui-secondary" to={"/table/ai?" + query}>
+    <Icon name="ai" />{t("ai.ask")}
+  </Link>} />;
 }

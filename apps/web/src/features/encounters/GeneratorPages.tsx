@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { encounterCombat, encounterDifficulty, formatCoins, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
 import { Danger, ROUTES, type Campaign, type EntityOf, type ZoneProfile } from "@dmsp/shared";
 import { api, ApiRequestError } from "../../core/api.js";
 import { getLanguage, t } from "../../core/i18n.js";
-import { Badge, Button, Card, Chip, Icon, IconButton, PageHeader, Skeleton, useToast } from "../../core/ui/index.js";
+import { Badge, Button, Card, Chip, IconButton, PageHeader, Skeleton, Stepper, useToast } from "../../core/ui/index.js";
 import { pcCombatant, type Encounter } from "../combat/model.js";
 import WorldGeneratorPage, { biomeLabel, useGeneratorZone } from "../generate/WorldGeneratorPage.js";
 import { freshRecord } from "../map/requests.js";
@@ -28,11 +28,10 @@ export function GeneratorPages({ manage = false }: { manage?: boolean }) {
     { suffix: "/world", label: t("generate.worldTab") },
   ];
   return <>
-    <PageHeader title={t("nav.generators")} />
-    <nav className="encounter-links ui-segmented generator-tabs" aria-label={t("nav.generators")}>
+    <PageHeader title={t("nav.generators")} tabs={<nav className="ui-segmented" aria-label={t("nav.generators")}>
       {links.map(({ suffix, label }) => <Link key={suffix} className="ui-button ui-ghost"
         to={base + suffix + linkQuery} aria-current={tab === suffix ? "page" : undefined}>{label}</Link>)}
-    </nav>
+    </nav>} />
     {tab === "/encounters" ? <EncounterPage manage={manage} />
       : tab === "/world" || (!manage && tab === "") ? <WorldGeneratorPage key={tab} table={!manage} quick={!tab} />
       : manage ? <ManageTables /> : <TableTables />}
@@ -47,7 +46,7 @@ function EncounterPage({ manage }: { manage: boolean }) {
   const result = useRequest<Campaign[]>(ROUTES.campaigns, 0, true);
   const scope = query.get("campaign") ?? localStorage.getItem(campaignKey);
   const selected = result?.data?.find(row => row.id === scope) ?? (!scope ? result?.data?.[0] : undefined);
-  return <section className="encounter-page">
+  return <section className="world-stack">
     <h2 className="sr-only">{t("encounters.title")}</h2>
     {!result && <Skeleton />}
     {result?.error && <p role="alert">{result.error}</p>}
@@ -198,21 +197,23 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
   }
 
   const itemLink = (ref: string, name: string) => <Link to={reference + "?" + new URLSearchParams({ ref })}>{name}</Link>;
-  const numberField = (
-    label: "encounters.partySize" | "encounters.partyLevel" | "encounters.count" | "encounters.hp",
-    value: number, set: (value: number) => void, min: number, max: number,
-  ) => <div className="encounter-stepper" role="group">
-    <label>{t(label)}
-      <input required type="number" min={min} max={max} value={Number.isNaN(value) ? "" : value}
-        onChange={event => set(event.target.valueAsNumber)} />
-    </label>
-    {label !== "encounters.hp" && <>
-      <IconButton icon="chevron-down" label={t("encounters.decrease")}
-        disabled={value <= min} onClick={() => set(Number.isNaN(value) ? min : value - 1)} />
-      <IconButton icon="chevron-up" label={t("encounters.increase")}
-        disabled={value >= max} onClick={() => set(Number.isNaN(value) ? min : value + 1)} />
+  const groupRow = (creature: Creature, count: number, setCount: (value: number) => void,
+    hp: number, setHp: (value: number) => void, actions: ReactNode) => <>
+    <div className="encounter-creature">
+      {saved && count + " × "}{itemLink(creature.ref, creature.name)}
+      <small>{t("reference.cr")} {creature.cr}</small>
+    </div>
+    {!saved && <>
+      <Stepper label={t("encounters.count")} min={1} max={20} value={count} onChange={value => {
+        if (Number.isInteger(value) && value >= 1 && value <= 20) setCount(value);
+      }} />
+      <label className="ui-field"><span>{t("encounters.hp")}</span>
+        <input required type="number" min={0} max={999999} value={Number.isNaN(hp) ? "" : hp}
+          onChange={event => setHp(event.target.valueAsNumber)} />
+      </label>
+      <div className="world-row">{actions}</div>
     </>}
-  </div>;
+  </>;
 
   const difficulty = preview?.kind === "encounter" && preview.data.creature
     ? encounterDifficulty([
@@ -221,108 +222,86 @@ function Workspace({ campaignId, manage, quick }: { campaignId: string; manage: 
     ], preview.levels) : undefined;
 
   return <>
-    <div className="ui-segmented" role="group" aria-label={t("encounters.title")}>
-      <Button variant="ghost" icon="combat" aria-pressed={kind === "encounter"} onClick={() => setKind("encounter")}>{t("encounters.kind.encounter")}</Button>
-      <Button variant="ghost" icon="gem" aria-pressed={kind === "loot"} onClick={() => setKind("loot")}>{t("encounters.kind.loot")}</Button>
-    </div>
     <form onSubmit={event => {
       event.preventDefault();
       generate(kind);
     }}>
-      <fieldset disabled={busy || !pcs?.data}>
-        <legend>{t("encounters.party")}</legend>
-        {numberField("encounters.partySize", partySize, setPartySize, 1, 80)}
-        {numberField("encounters.partyLevel", partyLevel, setPartyLevel, 1, 20)}
-      </fieldset>
-      <fieldset disabled={busy}>
-        <legend>{t("encounters.where")}</legend>
-        <span>{t("tables.zone")}</span>
-        <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]} label={t("tables.zone")}
-          onChange={id => { generatorZone.set(id); setTable(""); setPreview(undefined); setSaved(undefined); setExtraGroups([]); }} />
-        {!zoneId && <p>{t("encounters.defaultZone")}</p>}
-        {zoneId && !zone && <p role="status">{t("world.loading")}</p>}
-        {zone?.error && <p role="alert">{zone.error}</p>}
-        {zone?.data && <>
-          <Chip icon="pin">{biomeLabel(zone.data.profile.biome)}</Chip>
-          <Chip>{t(`world.option.${zone.data.profile.wealth}`)}</Chip>
-          <label>{t("encounters.table")}
-            <select value={tableId} onChange={event => setTable(event.target.value)}>
-              <option value="">{t("world.none")}</option>
-              {zone.data.tables.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-            </select>
-          </label>
-        </>}
-      </fieldset>
-      <fieldset disabled={busy}>
-        {kind === "encounter" ? <>
-        {numberField("encounters.count", count, setCount, 1, 20)}
-        <details className="encounter-advanced"><summary>{t("encounters.advanced")}</summary>
-        <div className="encounter-chips" role="group" aria-label={t("encounters.danger")}>
-          <span>{t("encounters.danger")}</span>
-          <Chip selected={!danger} onClick={() => setDanger("")}>{t("encounters.inherit")}</Chip>
-          {Danger.options.map(value => <Chip key={value} selected={danger === value}
-            onClick={() => setDanger(value)}>{t(`world.option.${value}`)}</Chip>)}
+      <fieldset className="generator-bar" disabled={busy || !pcs?.data}>
+        <div className="ui-segmented" role="group" aria-label={t("encounters.title")}>
+          <Button variant="ghost" icon="combat" aria-pressed={kind === "encounter"} onClick={() => setKind("encounter")}>{t("encounters.kind.encounter")}</Button>
+          <Button variant="ghost" icon="gem" aria-pressed={kind === "loot"} onClick={() => setKind("loot")}>{t("encounters.kind.loot")}</Button>
         </div>
-        <label><input type="checkbox" checked={anyBiome} onChange={event => setAnyBiome(event.target.checked)} />{t("encounters.anyBiome")}</label>
-        </details>
-        </> : <label><input type="checkbox" checked={includeItem} onChange={event => setIncludeItem(event.target.checked)} />{t("encounters.includeItem")}</label>}
+        <Stepper label={t("encounters.partySize")} value={partySize} min={1} max={80} onChange={setPartySize} />
+        <Stepper label={t("encounters.partyLevel")} value={partyLevel} min={1} max={20} onChange={setPartyLevel} />
+        {kind === "encounter" && <Stepper label={t("encounters.count")} value={count} min={1} max={20} onChange={setCount} />}
+        <div className="ui-field generator-zone">
+          <span aria-hidden="true">{t("tables.zone")}</span>
+          <EntityPicker campaignId={campaignId} value={zoneId} types={["location"]} label={t("tables.zone")}
+            onChange={id => { generatorZone.set(id); setTable(""); setPreview(undefined); setSaved(undefined); setExtraGroups([]); }} />
+        </div>
+        {Boolean(zone?.data?.tables.length) && <label className="ui-field"><span>{t("encounters.table")}</span>
+          <select value={tableId} onChange={event => setTable(event.target.value)}>
+            <option value="">{t("world.none")}</option>
+            {zone?.data?.tables.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </select>
+        </label>}
         <Button type="submit" variant="primary" icon="dice" disabled={!pcs?.data || Boolean(zoneId && !zone?.data)}>
           {t(kind === "encounter" ? "encounters.generate" : "encounters.loot")}
         </Button>
+        {kind === "encounter" ? <details className="generator-more"><summary>{t("encounters.advanced")}</summary>
+          <div className="generator-chips" role="group" aria-label={t("encounters.danger")}>
+            <span>{t("encounters.danger")}</span>
+            <Chip selected={!danger} onClick={() => setDanger("")}>{t("encounters.inherit")}</Chip>
+            {Danger.options.map(value => <Chip key={value} selected={danger === value}
+              onClick={() => setDanger(value)}>{t(`world.option.${value}`)}</Chip>)}
+          </div>
+          <label className="world-check"><input type="checkbox" checked={anyBiome} onChange={event => setAnyBiome(event.target.checked)} />{t("encounters.anyBiome")}</label>
+        </details> : <label className="world-check generator-more">
+          <input type="checkbox" checked={includeItem} onChange={event => setIncludeItem(event.target.checked)} />{t("encounters.includeItem")}
+        </label>}
+        {zone?.data && <p className="world-muted generator-more">
+          {biomeLabel(zone.data.profile.biome)}, {t(`world.option.${zone.data.profile.wealth}`).toLowerCase()}
+        </p>}
+        {zone?.error && <p role="alert" className="generator-more">{zone.error}</p>}
       </fieldset>
     </form>
-    {busy && <Skeleton />}
+    {busy && !preview && <Skeleton />}
     {pcs?.error && <p role="alert">{pcs.error}</p>}
     {error && <p role="alert">{error}</p>}
-    {preview?.kind === kind && <Card key={preview.kind === "encounter" ? preview.id : preview.data.gold} headingLevel={2} className="anim-pop" aria-live="polite" icon="dice"
-      title={t(preview.kind === "encounter" ? "encounters.encounterResult" : "encounters.lootResult")}>
+    {preview?.kind === kind && <Card key={preview.kind === "encounter" ? preview.id : preview.data.gold} headingLevel={2}
+      className="generator-result anim-pop" aria-live="polite"
+      title={t(preview.kind === "encounter" ? "encounters.encounterResult" : "encounters.lootResult")}
+      meta={preview.kind === "encounter" && t("encounters.approxCr") + " " + Number(preview.data.targetCr.toFixed(2))}>
       {!preview.data.bookAvailable && <p>{t("encounters.noBook")}</p>}
-      {preview.kind === "encounter" ? <>
-        <p>{t("encounters.approxCr")} {Number(preview.data.targetCr.toFixed(2))}</p>
-        {preview.data.creature ? <>
-          <p>{preview.data.count} × {itemLink(preview.data.creature.ref, preview.data.creature.name)}, {t("reference.cr")} {preview.data.creature.cr}</p>
-          {difficulty && <Badge tone={difficulty.difficulty === "deadly" ? "danger" : difficulty.difficulty === "hard" ? "warning" : "neutral"}>
+      {preview.kind === "encounter" ? preview.data.creature ? <form className="world-stack" onSubmit={event => { event.preventDefault(); send(); }}>
+        <fieldset className="encounter-groups" disabled={busy}>
+          {preview.data.creature.hp === null && !saved && <p>{t("encounters.hpMissing")}</p>}
+          <div className="encounter-group">
+            {groupRow(preview.data.creature, preview.data.count, value => setPreview({ ...preview, data: { ...preview.data, count: value } }), hp, setHp,
+              <Button icon="dice" onClick={() => generate("encounter", true)}>{t("encounters.rerollCreature")}</Button>)}
+          </div>
+          {extraGroups.map(group => <div className="encounter-group" key={group.id}>
+            {groupRow(group.creature, group.count, value => editGroup(group.id, { count: value }), group.hp, value => editGroup(group.id, { hp: value }), <>
+              <Button icon="dice" onClick={() => changeGroup(group)}>{t("encounters.rerollCreature")}</Button>
+              <IconButton icon="delete" label={t("world.remove") + " " + group.creature.name}
+                onClick={() => setExtraGroups(previous => previous.filter(row => row.id !== group.id))} />
+            </>)}
+          </div>)}
+        </fieldset>
+        {difficulty && <div className="world-row">
+          <Badge tone={difficulty.difficulty === "deadly" ? "danger" : difficulty.difficulty === "hard" ? "warning" : "neutral"}>
             {t(`encounters.difficulty.${difficulty.difficulty}`)}, {difficulty.adjustedXp} {t("encounters.adjustedXp")}
-          </Badge>}
-          {difficulty?.difficulty === "deadly" && <p role="alert" className="encounter-warning">
-            <Icon name="warning" /> {t("encounters.deadlyWarning")}
-          </p>}
-          {!saved && <form onSubmit={event => { event.preventDefault(); send(); }}>
-            <fieldset disabled={busy}>
-              {numberField("encounters.count", preview.data.count, value => {
-                if (Number.isInteger(value) && value >= 1 && value <= 20) {
-                  setPreview({ ...preview, data: { ...preview.data, count: value } });
-                }
-              }, 1, 20)}
-              <Button icon="dice" onClick={() => generate("encounter", true)}>{t("encounters.rerollCreature")}</Button>
-              {preview.data.creature.hp === null && <p>{t("encounters.hpMissing")}</p>}
-              {numberField("encounters.hp", hp, setHp, 0, 999999)}
-              {preview.data.creature.hp !== null && <small>{t("encounters.hpFromStatBlock")}</small>}
-              <div className="encounter-groups">
-                {extraGroups.map(group => <fieldset key={group.id}>
-                  <legend>{itemLink(group.creature.ref, group.creature.name)}, {t("reference.cr")} {group.creature.cr}</legend>
-                  {numberField("encounters.count", group.count, value => {
-                    if (Number.isInteger(value) && value >= 1 && value <= 20) editGroup(group.id, { count: value });
-                  }, 1, 20)}
-                  {numberField("encounters.hp", group.hp, value => editGroup(group.id, { hp: value }), 0, 999999)}
-                  <Button icon="dice" onClick={() => changeGroup(group)}>{t("encounters.rerollCreature")}</Button>
-                  <IconButton icon="delete" label={t("world.remove") + " " + group.creature.name}
-                    onClick={() => setExtraGroups(previous => previous.filter(row => row.id !== group.id))} />
-                </fieldset>)}
-                <Button icon="plus" disabled={extraGroups.length >= 19} onClick={() => changeGroup()}>{t("encounters.addGroup")}</Button>
-              </div>
-              {party.length > 0 && <label><input type="checkbox" checked={includeParty}
-                onChange={event => setIncludeParty(event.target.checked)} />{t("encounters.includeParty")}</label>}
-              <Button type="submit" variant="primary">{t("encounters.send")}</Button>
-            </fieldset>
-          </form>}
-          {saved && extraGroups.map(group => <p key={group.id}>
-            {group.count} × {itemLink(group.creature.ref, group.creature.name)}, {t("reference.cr")} {group.creature.cr}
-          </p>)}
-          {saved && <p>{t("encounters.sent")} <Link to={combatUrl(saved)}>{t("encounters.open")}</Link></p>}
-        </> : preview.data.bookAvailable && <p>{t("encounters.noCreature")}</p>}
-      </> : <>
-        <p>{t("encounters.coins")} {formatCoins(preview.data.gold * 100, getLanguage())}</p>
+          </Badge>
+          {difficulty.difficulty === "deadly" && <p role="alert" className="encounter-warning">{t("encounters.deadlyWarning")}</p>}
+        </div>}
+        {saved ? <p>{t("encounters.sent")} <Link to={combatUrl(saved)}>{t("encounters.open")}</Link></p> : <div className="world-row">
+          <Button type="submit" variant="primary" disabled={busy}>{t("encounters.send")}</Button>
+          <Button icon="plus" disabled={busy || extraGroups.length >= 19} onClick={() => changeGroup()}>{t("encounters.addGroup")}</Button>
+          {party.length > 0 && <label className="world-check"><input type="checkbox" checked={includeParty} disabled={busy}
+            onChange={event => setIncludeParty(event.target.checked)} />{t("encounters.includeParty")}</label>}
+        </div>}
+      </form> : preview.data.bookAvailable && <p>{t("encounters.noCreature")}</p> : <>
+        <p className="generator-answer">{formatCoins(preview.data.gold * 100, getLanguage())}</p>
         {preview.data.item && <p>{itemLink(preview.data.item.ref, preview.data.item.name)}</p>}
       </>}
       {preview.data.table && <p><strong>{preview.data.table.name}</strong>: {preview.data.table.entry.text}</p>}

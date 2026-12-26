@@ -1,192 +1,65 @@
-.reference {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
+.reference { display: flex; flex-direction: column; height: 100%; }
+.reference h2 { margin: 0 0 var(--gap-sm); }
+.reference-layout { flex: 1; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space); min-height: 0; }
+.reference-layout:has(> [hidden]) { grid-template-columns: minmax(0, 1fr); }
 
-.reference h1,
-.reference h2 {
-  margin: 0 0 var(--gap);
-}
-
-.reference-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: var(--gap);
-  flex: 1;
-  min-height: 0;
-}
-
-.reference-layout:has(> [hidden]) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.reference-browser,
-.reference-detail {
-  overflow: auto;
-  padding: var(--gap);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow-wrap: anywhere;
-}
-
-.reference-browser label {
-  font-weight: 600;
-}
-
-.reference-browser input {
-  display: block;
-  width: 100%;
-  margin-block: calc(var(--gap) / 2) var(--gap);
-  padding: calc(var(--gap) / 2) var(--gap);
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.reference-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(var(--gap) / 2);
-  margin-bottom: var(--gap);
-}
-
-.reference button[aria-pressed="true"],
-.reference button[aria-current="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.reference-results {
-  display: grid;
-  list-style: none;
-  gap: calc(var(--gap) / 2);
-  margin: 0;
-  padding: 0;
-}
-
-.reference-results button {
-  display: grid;
-  width: 100%;
-  text-align: start;
-}
-
-.reference-meta {
-  color: var(--text-muted);
-}
-
-.reference-quick {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(3 * var(--touch))), 1fr));
-  gap: calc(var(--gap) / 2);
-  margin-bottom: var(--gap);
-}
-
-.reference-table button,
-.reference-table input {
-  min-height: var(--touch);
-}
-
-.reference-inline {
-  color: var(--accent);
-  text-decoration: underline;
-  background: transparent;
-  border-color: transparent;
-  padding: 0 calc(var(--gap) / 3);
-}
-
-.reference-table .reference-inline {
-  min-width: var(--touch);
-}
-
-@media (max-width: 700px) {
-  .reference-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-
-.reference h1, .reference h2 {
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: normal;
-}
-
-.reference-browser,
-.reference-detail {
-  padding: var(--space);
-  box-shadow: var(--shadow);
-}
-
-.reference-browser input { border-color: var(--border-control); }
-.reference-results button { padding: var(--gap); }
-.reference button[aria-current="true"],
-.reference button[aria-pressed="true"] { background: var(--bg); }
-
-@media (orientation: portrait), (max-width: 700px) {
-  .reference-layout {
-    display: flex;
-    flex-direction: column;
-    overflow: auto;
-  }
-  .reference-browser,
-  .reference-detail {
-    overflow: visible;
-    padding: var(--gap);
-  }
-}
-
-.reference h2.reference-reading-label {
-  color: var(--text-muted);
-  font: var(--font-small)/1.4 var(--font);
-}
-
-.reference-browser, .reference-detail { background: var(--texture-surface), var(--surface); }
-.reference-search-bar { position: sticky; inset-block-start: 0; z-index: 3; background: var(--texture-surface), var(--surface); }
-.reference-query { display: flex; align-items: center; gap: var(--gap-sm); }
-.reference-query input { margin: 0; min-height: var(--hit); }
-.reference-query input::-webkit-search-cancel-button { display: none; }
-.reference-filter-strip { flex-wrap: nowrap; overflow-x: auto; padding: var(--gap-xs); }
-.reference-filter-strip > * { flex: 0 0 auto; }
+/* Search and lists sit on the page; the open record is the one panel. */
+.reference-browser { display: grid; align-content: start; gap: var(--space); min-height: 0; margin-inline: calc(var(--gap) * -.5); padding-inline: calc(var(--gap) * .5); overflow: auto; scrollbar-width: thin; overflow-wrap: anywhere; }
+.reference-search-bar { position: sticky; top: 0; z-index: 3; display: grid; gap: var(--gap-sm); padding-block: 2px var(--gap-xs); background: var(--bg); }
+.reference-search-bar input::-webkit-search-cancel-button { display: none; }
+.reference-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: var(--gap-xs); }
+.reference-quick button { text-align: start; line-height: 1.25; background: var(--surface); }
+.reference-quick button:hover { background: var(--surface-2); }
+.reference-quick button[aria-current="true"] { color: var(--accent); background: var(--accent-soft); }
+.reference-browser p { margin: 0; }
 .reference-stale { opacity: .65; }
-.reference-results li > button { display: flex; flex-wrap: wrap; justify-content: start; gap: var(--gap-sm); }
-.reference-results li > button strong { margin-inline-end: auto; }
-.reference-sources summary { cursor: pointer; min-height: var(--hit); display: flex; align-items: center; color: var(--text-muted); }
-.reference-kind.is-creature { color: var(--entity-monster); }
-.reference-kind.is-spell { color: var(--entity-faction); }
-.reference-kind.is-condition { color: var(--entity-threat); }
-.reference-kind.is-item { color: var(--entity-item); }
-.reference-table .r5e button:is(.r5e-roll, .r5e-ref) { min-height: var(--control); position: relative; }
+.reference-sources { padding-block-end: var(--gap-xs); }
+.reference-sources > summary { color: var(--text-muted); font-size: var(--font-small); font-weight: 400; }
+.reference-sources[open] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
+
+.reference-detail {
+  --pad: var(--space);
+  position: relative; min-height: 0; padding: var(--pad); overflow: auto; overflow-wrap: anywhere;
+  background: var(--surface); border-radius: var(--radius-lg);
+}
+/* The scroller's own padding would show text above a bar stuck at 0, so the bar cancels it. */
+.reference-record-tools {
+  position: sticky; top: calc(var(--pad) * -1); z-index: 4; display: flex; align-items: center; gap: var(--gap-sm);
+  margin: calc(var(--pad) * -1) calc(var(--pad) * -1) var(--gap); padding: var(--gap-sm) var(--gap); background: var(--surface);
+}
+.reference-record-tools:has(select) { flex-wrap: wrap; }
+.reference-record-tools select { flex: 1; max-width: 24rem; }
+.reference-record-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 1.5rem/1.2 var(--font-display); }
+/* The bar (or the sheet) already names the record. */
+:is(.reference-detail, .book-sheet) .r5e > header h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); }
+.reference-progress { position: absolute; inset: auto 0 0; display: block; width: 100%; height: 3px; appearance: none; background: none; border: 0; }
+.reference-progress::-webkit-progress-bar { background: none; }
+.reference-progress::-webkit-progress-value { background: var(--accent); }
+.reference-top { position: sticky; bottom: 0; display: flex; margin-inline-start: auto; background: var(--surface-3); }
+
+.reference-layout[data-reading="true"] { display: flex; flex-direction: column; gap: var(--gap-sm); }
+.reference-layout[data-reading="true"] .reference-browser { flex: none; }
+.reference-layout[data-reading="true"] .world-type-strip { display: none; }
+.reference-layout[data-reading="true"] .reference-detail { flex: 1; }
+@media (orientation: portrait), (max-width: 700px) {
+  .reference-layout { display: flex; flex-direction: column; overflow: auto; }
+  .reference-browser, .reference-detail { flex: none; overflow: visible; }
+  .reference-layout[data-reading="false"]:has(.reference-record-title) > .reference-browser { max-height: 45%; overflow: auto; }
+  .reference-layout[data-reading="false"]:has(.reference-record-title) > .reference-detail { flex: 1; overflow: auto; }
+  .reference-detail { --pad: var(--gap); }
+}
+
+/* Dice and links inside running text keep their size; the area that answers to a finger is larger. */
+.reference-table .r5e button:is(.r5e-roll, .r5e-ref) { position: relative; }
 .reference-table .r5e button:is(.r5e-roll, .r5e-ref)::after { content: ""; position: absolute; inset: 50% auto auto 50%; min-width: max(100%, var(--hit)); min-height: var(--hit); transform: translate(-50%, -50%); }
 
-.reference-layout[data-reading="true"] { display: flex; flex-direction: column; }
-.reference-layout[data-reading="true"] .reference-browser { flex: 0 0 auto; padding: var(--gap-xs); }
-.reference-layout[data-reading="true"] .reference-filter-strip { display: none; }
-.reference-layout[data-reading="true"] .reference-detail { flex: 1; min-height: 0; }
-
-.reference-record-tools { position: sticky; inset-block-start: 0; z-index: 4; background: var(--texture-surface), var(--surface); align-items: center; }
-.reference-record-tools select { max-width: 70%; min-height: var(--hit); }
-.reference-progress { display: block; width: 100%; height: 3px; accent-color: var(--accent); }
-.reference-top { position: sticky; inset-block-end: 0; margin-inline-start: auto; display: flex; }
-
-.reference-filter-strip .ui-chip-main, .reference-sources .ui-chip-main { min-height: var(--hit); }
-
-.reference-record-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--font-heading)/1.2 var(--font-display); }
-.reference-record-tools { flex-wrap: nowrap; }
-.reference-record-tools:has(select) { flex-wrap: wrap; }
-.reference-record-tools select { padding: var(--gap-xs) var(--gap-sm); font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--radius); }
-/* Book entry opened from notes and sheets (BookSheet): a side sheet over the current page. */
-.book-sheet { margin: 0 0 0 auto; inset: 0 0 0 auto; max-height: 100dvh; height: 100dvh;
-  width: min(34rem, 94vw); max-width: none; overflow-y: auto; }
-.book-sheet .world-row { display: flex; flex-wrap: wrap; gap: var(--gap-sm); align-items: center; }
-.book-sheet .world-row > :is(a, button) { min-height: var(--hit); display: inline-flex; align-items: center; }
-.reference-pin { margin-inline-start: auto; }
 .reference-cheats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space); align-items: start; }
 .reference-cheats table { width: 100%; border-collapse: collapse; }
-.reference-cheats caption { text-align: start; font-weight: 650; padding-block-end: var(--gap-sm); }
-.reference-cheats :is(th, td) { text-align: start; vertical-align: baseline; padding: var(--gap-xs) var(--gap-sm) var(--gap-xs) 0; font-weight: 400; }
-.reference-cheats th { white-space: nowrap; overflow-wrap: normal; width: 1%; padding-inline-end: var(--gap); }
-.reference-cheats td { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.reference-cheats caption { padding-block-end: var(--gap-sm); text-align: start; font: 600 var(--font-heading)/1.25 var(--font-display); }
+.reference-cheats :is(th, td) { padding: var(--gap-xs) var(--gap-sm) var(--gap-xs) 0; text-align: start; vertical-align: baseline; font-weight: 400; }
+.reference-cheats th { width: 1%; padding-inline-end: var(--space); white-space: nowrap; overflow-wrap: normal; color: var(--text-muted); }
+.reference-cheats td { font-variant-numeric: tabular-nums; }
+
+/* Book entry opened from notes and sheets: a side sheet over the current page. */
+.book-sheet { inset: 0 0 0 auto; width: min(34rem, 94vw); max-width: none; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; overflow-y: auto; border-radius: 0; }
+.book-sheet[open] { display: grid; align-content: start; gap: var(--gap); }
