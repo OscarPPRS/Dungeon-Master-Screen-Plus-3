@@ -54,6 +54,8 @@ the party's initiative) through `startPrepared` in `features/combat/model.ts`.
 
 A feature registers server routes as a Fastify plugin under its `ROUTES` prefix, and web routes in
 `apps/web/src/main.tsx` (the only shared file features may touch, one line each).
+Server features read book data from `deps.book`; they never open `book.sqlite` themselves. A web POST whose body is
+not JSON must send the `x-dmsp-client` header, as `api()` does, or the cross-site check rejects it over plain HTTP.
 New migrations are appended in `apps/server/src/db/migrations.ts`.
 
 ## Privacy (public repo)

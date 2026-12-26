@@ -59,9 +59,9 @@ function QuickNoteDialog({ campaignId, text, setText, close }: {
 
   return <dialog ref={dialog} className="ui-dialog anim-dialog offline-table-dialog" aria-labelledby="quick-note-title"
     onCancel={event => { event.preventDefault(); close(); }}>
-    <form className="world-stack" onSubmit={event => { event.preventDefault(); save(); }}>
+    <form className="quick-note" onSubmit={event => { event.preventDefault(); save(); }}>
       <div className="ui-dialog-head"><h2 id="quick-note-title">{t("quickNote.title")}</h2></div>
-      {session ? <label className="world-field">{t("quickNote.for").replace("{name}", session.name)}
+      {session ? <label>{t("quickNote.for").replace("{name}", session.name)}
         <textarea autoFocus rows={3} maxLength={20000} value={text} onChange={event => setText(event.target.value)}
           onKeyDown={event => {
             if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;

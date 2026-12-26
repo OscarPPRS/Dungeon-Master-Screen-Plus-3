@@ -60,7 +60,10 @@ test("the installed app resumes prepared play offline and syncs edits made befor
   const note = "The boatman joins at dawn";
   await page.getByRole("button", { name: "Quick note" }).tap();
   const dialog = page.getByRole("dialog", { name: "Quick note" });
-  await dialog.getByRole("textbox", { name: "Note for The last sluice" }).fill(note);
+  const noteBox = dialog.getByRole("textbox", { name: "Note for The last sluice" });
+  await noteBox.fill(note);
+  // Combat does not load the World styles: the field must fill the dialog on its own.
+  expect((await noteBox.boundingBox())!.width).toBeGreaterThan((await dialog.boundingBox())!.width * 0.8);
   await dialog.getByRole("button", { name: "Cancel" }).tap();
   await page.getByRole("button", { name: "Quick note" }).tap();
   await dialog.getByRole("button", { name: "Add note" }).tap();
@@ -71,6 +74,11 @@ test("the installed app resumes prepared play offline and syncs edits made befor
 
   // World entries come from the saved copy, and the changes still waiting are listed in the offline panel.
   await page.goto(`/table/world?campaign=${campaign.id}`);
+  const directorySearch = page.getByRole("searchbox", { name: "Search" });
+  await directorySearch.fill("nobody");
+  await expect(page.getByRole("link", { name: "Elena the ferrywoman" })).toHaveCount(0);
+  await directorySearch.fill("FERRY");
+  await expect(page).toHaveURL(/q=FERRY/);
   await page.getByRole("link", { name: "Elena the ferrywoman" }).tap();
   await expect(page.locator("main").getByText("Knows every lock")).toBeVisible();
   await page.getByRole("button", { name: "Device offline" }).tap();
