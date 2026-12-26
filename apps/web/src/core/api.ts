@@ -9,6 +9,7 @@ export class ApiRequestError extends Error {
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
+  headers.set("x-dmsp-client", "web"); // Other sites cannot send it, see the server's cross-site check.
   if (init?.body !== undefined && !(init.body instanceof FormData) && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }

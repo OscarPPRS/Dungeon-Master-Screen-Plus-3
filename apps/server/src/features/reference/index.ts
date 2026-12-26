@@ -1,6 +1,4 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { bookStats, getBookRecord, getResolvedCreature, openBookDb } from "@dmsp/data-5e";
+import { bookStats, getBookRecord, getResolvedCreature } from "@dmsp/data-5e";
 import { API_BASE, BookKind, ROUTES } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
@@ -31,9 +29,8 @@ function parse<S extends z.ZodTypeAny>(schema: S, query: unknown): z.output<S> {
   return result.data;
 }
 
-const referenceRoutes: FastifyPluginAsync<AppDeps> = async (app, { config }) => {
-  const file = join(config.appDataDir, "book.sqlite");
-  if (!existsSync(file)) {
+const referenceRoutes: FastifyPluginAsync<AppDeps> = async (app, { book: db }) => {
+  if (!db) {
     for (const route of ["search", "record", "kinds", "quick"]) {
       app.get(`${path}/${route}`, async () => fail(
         503, "book_data_missing", "Book data is missing. Run npm run import:5e --workspace @dmsp/data-5e.",
@@ -42,8 +39,6 @@ const referenceRoutes: FastifyPluginAsync<AppDeps> = async (app, { config }) => 
     return;
   }
 
-  const db = openBookDb(file);
-  app.addHook("onClose", async () => db.close());
   const search = referenceSearch(db);
   const quick = quickReference(db);
   const quickHeadings = new Map(quick.rules.flatMap(link =>

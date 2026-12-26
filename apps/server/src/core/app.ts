@@ -1,32 +1,51 @@
+import Fastify, { type FastifyInstance } from "fastify";
+import { openBookDb, type BookDb } from "@dmsp/data-5e";
+import { API_BASE, ROUTES, type HealthResponse } from "@dmsp/shared";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import Fastify, { type FastifyInstance } from "fastify";
-import { API_BASE, ROUTES, type HealthResponse } from "@dmsp/shared";
 import type { Db } from "../db/db.js";
 import type { Config } from "./config.js";
+import { isCrossSiteWrite } from "./cross-site.js";
 import { worldRoutes } from "../features/world/routes.js";
 
 export interface AppDeps {
   db: Db;
   config: Config;
+  /** Read-only book data shared by every feature; undefined until it is imported. Closed with the app. */
+  book?: BookDb;
 }
 
 /**
  * Builds the HTTP app. Each feature registers its routes as a Fastify plugin under
  * `API_BASE` + its prefix from `ROUTES`, e.g. `app.register(worldRoutes, { prefix: API_BASE })`.
  */
-export function buildApp(deps: AppDeps): FastifyInstance {
+export function buildApp({ db, config }: Pick<AppDeps, "db" | "config">): FastifyInstance {
   const app = Fastify({ logger: false });
+  const bookFile = join(config.appDataDir, "book.sqlite");
+  const book = existsSync(bookFile) ? openBookDb(bookFile) : undefined;
+  if (book) app.addHook("onClose", async () => { book.close(); });
+  const deps: AppDeps = { db, config, book };
 
-  app.setErrorHandler((err: { statusCode?: number; code?: string; message: string }, _req, reply) => {
+  app.addHook("onRequest", async request => {
+    if (isCrossSiteWrite(request)) {
+      throw Object.assign(new Error("Requests from other sites are not allowed."), { statusCode: 403, code: "cross_site_request" });
+    }
+  });
+
+  app.setErrorHandler((err: { statusCode?: number; code?: string; message: string }, req, reply) => {
     const status = err.statusCode ?? 500;
+    // Unexpected failures can carry local paths or SQL, so their detail stays in the server console.
+    if (status === 500) {
+      console.error(`${req.method} ${req.routeOptions.url ?? "unknown route"} failed`, err);
+      return reply.status(500).send({ error: { code: "internal_error", message: "Internal server error." } });
+    }
     reply.status(status).send({ error: { code: err.code ?? "internal_error", message: err.message } });
   });
 
   app.get(API_BASE + ROUTES.health, async (): Promise<HealthResponse> => ({
     ok: true,
     version: "0.0.0",
-    bookDataLoaded: existsSync(join(deps.config.appDataDir, "book.sqlite")),
+    bookDataLoaded: Boolean(book),
   }));
 
   app.register(worldRoutes, { prefix: API_BASE, db: deps.db });

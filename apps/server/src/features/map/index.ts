@@ -35,14 +35,15 @@ function deleteRecord(db: Db, table: Table, row: Row, now: string) {
   recordChange(db, table, row.id, row.version + 1);
 }
 
+// The campaign is part of each filter so SQLite can use the (campaign_id, ...) indexes.
 function deleteMapContents(db: Db, map: Row, now: string) {
   for (const table of ["map_versions", "map_markers"] as const) {
-    const rows = db.prepare(`SELECT id, version FROM ${table} WHERE map_id = ? AND deleted_at IS NULL`)
-      .all(map.id) as Row[];
+    const rows = db.prepare(`SELECT id, version FROM ${table}
+      WHERE campaign_id = ? AND map_id = ? AND deleted_at IS NULL`).all(map.campaign_id, map.id) as Row[];
     for (const row of rows) deleteRecord(db, table, row, now);
   }
-  const links = db.prepare("SELECT id, version FROM map_markers WHERE child_map_id = ? AND deleted_at IS NULL")
-    .all(map.id) as Row[];
+  const links = db.prepare(`SELECT id, version FROM map_markers
+    WHERE campaign_id = ? AND child_map_id = ? AND deleted_at IS NULL`).all(map.campaign_id, map.id) as Row[];
   for (const link of links) {
     db.prepare("UPDATE map_markers SET child_map_id = NULL, updated_at = ?, version = ? WHERE id = ?")
       .run(now, link.version + 1, link.id);
@@ -147,9 +148,45 @@ function registerCrud<T extends ScopedRecord>(
   });
 }
 
+type Ordered = { id: string; name: string; sort: number };
+
+/**
+ * Same order as the clients' `sort, name.localeCompare` over pages read by ID: the sort is stable, so
+ * complete ties keep ID order. Only the compact columns of the lowest `sort` are read.
+ */
+function firstBySort(rows: Ordered[]) {
+  return rows.reduce<Ordered | undefined>((best, row) => !best || row.name.localeCompare(best.name) < 0 ? row : best, undefined);
+}
+
+function coverQueries(db: Db) {
+  const live = "campaign_id = ? AND deleted_at IS NULL";
+  const maps = db.prepare(`SELECT id, name, sort FROM maps WHERE ${live}
+    AND sort = (SELECT MIN(sort) FROM maps WHERE ${live}) ORDER BY id`);
+  const versions = db.prepare(`SELECT id, name, sort FROM map_versions WHERE ${live} AND map_id = ?
+    AND sort = (SELECT MIN(sort) FROM map_versions WHERE ${live} AND map_id = ?) ORDER BY id`);
+  const map = db.prepare(`SELECT * FROM maps WHERE ${live} AND id = ?`);
+  const version = db.prepare(`SELECT * FROM map_versions WHERE ${live} AND id = ?`);
+  return (campaignId: string) => {
+    const first = firstBySort(maps.all(campaignId, campaignId) as Ordered[]);
+    if (!first) return { map: null, version: null };
+    const chosen = firstBySort(versions.all(campaignId, first.id, campaignId, first.id) as Ordered[]);
+    return {
+      map: decode(map.get(campaignId, first.id) as Row),
+      version: chosen ? decode(version.get(campaignId, chosen.id) as Row) : null,
+    };
+  };
+}
+
 const mapRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
   const { db } = deps;
   const path = API_BASE + ROUTES.maps;
+  const cover = coverQueries(db);
+  // The first map and its first version, for the campaign home. Static, so it wins over `/:id`.
+  app.get(path + "/cover", async req => {
+    const { campaignId } = parse(Params, req.params);
+    requireCampaign(db, campaignId);
+    return db.transaction(() => cover(campaignId))();
+  });
   registerCrud<CampaignMap>(app, db, "maps", path, CampaignMap, ["name", "location_entity_id", "sort", "scale_width", "scale_unit"],
     map => checkEntity(db, map.campaignId, map.locationEntityId, true));
   registerCrud<MapVersion>(app, db, "map_versions", path + "/:mapId/versions", MapVersion,
@@ -199,6 +236,30 @@ const mapRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
   app.post(path + "/:mapId/markers/regroup", async req => {
     const { campaignId, mapId } = parse(Params.extend({ mapId: Id }), req.params);
     return regroup(campaignId, mapId, parse(Regroup, req.body));
+  });
+  // Compact `{ id, name, type }` of the live entities linked by the pins shown on one image version:
+  // shared pins plus that version's pins, without private pins when `hidden=false`. Cursor pages by ID.
+  const LinkedQuery = Pagination.extend({
+    limit: z.coerce.number().int().min(1).max(500).default(200),
+    versionId: Id.optional(),
+    hidden: z.enum(["true", "false"]).default("true"),
+  });
+  const linked = db.prepare(`SELECT e.id, e.name, e.type FROM entities e
+    WHERE e.campaign_id = @campaignId AND e.deleted_at IS NULL AND e.id > @cursor AND e.id IN (
+      SELECT m.entity_id FROM map_markers m
+      WHERE m.campaign_id = @campaignId AND m.map_id = @mapId AND m.deleted_at IS NULL AND m.entity_id IS NOT NULL
+        AND (m.map_version_id IS NULL OR m.map_version_id = @versionId) AND (@hidden OR m.hidden = 0))
+    ORDER BY e.id LIMIT @limit`);
+  app.get(path + "/:mapId/linked-entities", async req => {
+    const { campaignId, mapId } = parse(Params, req.params);
+    const { cursor, limit, versionId, hidden } = parse(LinkedQuery, req.query);
+    requireCampaign(db, campaignId);
+    if (!mapId || !liveMap(db, campaignId, mapId)) fail(404, "not_found", "Map not found.");
+    const rows = linked.all({
+      campaignId, mapId, cursor: cursor ?? "", versionId: versionId ?? null, hidden: Number(hidden === "true"), limit: limit + 1,
+    }) as Array<{ id: string; name: string; type: string }>;
+    const items = rows.slice(0, limit);
+    return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };
   });
   app.get(path + "/:mapId/markers/:id/entity", async req => {
     const { campaignId, mapId, id } = parse(Params, req.params);

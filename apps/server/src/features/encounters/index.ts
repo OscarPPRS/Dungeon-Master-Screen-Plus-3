@@ -1,7 +1,5 @@
 import { randomInt } from "node:crypto";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { getResolvedCreature, listByFacet, openBookDb, searchBook } from "@dmsp/data-5e";
+import { getResolvedCreature, highestEncounterCandidates, searchBook } from "@dmsp/data-5e";
 import { encounterInput, encounterTargetCr, isEncounterCreature, lootInput, type GeneratedEncounter, type GeneratedLoot } from "@dmsp/generators";
 import { API_BASE, ROUTES, SyncFields, resolveZoneProfile } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
@@ -21,12 +19,9 @@ function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
   return result.data;
 }
 
-const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config }) => {
+const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, book }) => {
   const repo = tableRepository(db);
   const world = worldRepository(db);
-  const file = join(config.appDataDir, "book.sqlite");
-  const book = existsSync(file) ? openBookDb(file) : undefined;
-  if (book) app.addHook("onClose", async () => book.close());
 
   function context(campaignId: string, { zoneId, tableId }: { zoneId?: string; tableId?: string }) {
     return db.transaction(() => {
@@ -53,19 +48,17 @@ const encounterRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config })
     // The zone danger picks a 2014 DMG difficulty band; the target is the highest CR that stays inside it.
     const levels = input.partyLevels ?? Array.from({ length: input.partySize }, () => input.partyLevel);
     const targetCr = encounterTargetCr(danger, input.count, levels);
-    const candidates = book && (input.anyBiome || profile.biome.trim()) ? listByFacet(book, {
-      environment: input.anyBiome ? undefined : profile.biome,
-      minCr: 0, maxCr: targetCr,
-    }).filter(row => isEncounterCreature(row.name, row.raw) && !row.facets.fromAdventure && row.ref !== input.excludeRef) : [];
-    const nearest = candidates.reduce((highest, row) => Math.max(highest, Number(row.facets.cr)), -1);
-    const best = candidates.filter(row => row.facets.cr === nearest);
+    // Picked from compact rows; only the chosen stat block is read in full.
+    const best = book && (input.anyBiome || profile.biome.trim()) ? highestEncounterCandidates(book, {
+      environment: input.anyBiome ? undefined : profile.biome, maxCr: targetCr,
+    }, row => isEncounterCreature(row.name, row) && !row.fromAdventure && row.ref !== input.excludeRef) : [];
     const chosen = best.length ? best[draw(best.length) - 1] : undefined;
     const stats = chosen && book ? getResolvedCreature(book, chosen.ref) : undefined;
     const hp = z.object({ hp: z.object({ average: z.number().int().min(0).max(999999) }) }).safeParse(stats);
     return {
       ...result, profile, targetCr, count: input.count,
       creature: chosen ? {
-        ref: chosen.ref, name: chosen.name, cr: nearest, hp: hp.success ? hp.data.hp.average : null, ac: armorClass(stats),
+        ref: chosen.ref, name: chosen.name, cr: chosen.cr, hp: hp.success ? hp.data.hp.average : null, ac: armorClass(stats),
       } : null,
     };
   });

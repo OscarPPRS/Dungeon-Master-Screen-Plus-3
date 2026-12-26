@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { ROUTES, type CampaignMap, type Entity, type MapVersion, type Page } from "@dmsp/shared";
-import { paths } from "../features/map/requests.js";
+import { ROUTES, type Entity, type Page } from "@dmsp/shared";
+import { paths, type MapCoverData } from "../features/map/requests.js";
 import { entitiesPath, entityImageUrl, useRequest, worldUrl } from "../features/world/requests.js";
 import { scopedLink, useCurrentCampaign, type ShellMode } from "./campaign-scope.js";
 import { ContinueRows } from "./ContinueRows.js";
@@ -88,19 +88,12 @@ function RecentlyEdited({ campaignId, table }: { campaignId: string; table: bool
   </section>;
 }
 
-function firstBySort<T extends { sort: number; name: string }>(items: readonly T[] | undefined) {
-  return items && [...items].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))[0];
-}
-
 /** The map is the page's anchor; its space is reserved while it loads and given up if there is no map. */
 function MapCover({ campaignId, link }: { campaignId: string; link: string | object }) {
-  const mapPath = paths(campaignId).maps;
-  const maps = useRequest<CampaignMap[]>(mapPath, 0, true);
-  const map = firstBySort(maps?.data);
-  const versions = useRequest<MapVersion[]>(map ? mapPath + "/" + map.id + "/versions" : null, 0, true);
-  const version = firstBySort(versions?.data);
+  const cover = useRequest<MapCoverData>(paths(campaignId).maps + "/cover");
+  const version = cover?.data?.version;
   const [failed, setFailed] = useState(false);
-  const empty = failed || maps?.error || versions?.error || (maps?.data && !map) || (versions?.data && !version);
+  const empty = failed || cover?.error || (cover?.data && !version);
   const open = <Link className="ui-button ui-primary campaign-open-map" to={link}><Icon name="map" />{t("home.openMap")}</Link>;
   if (empty) return <div>{open}</div>;
   return <div className="campaign-cover">

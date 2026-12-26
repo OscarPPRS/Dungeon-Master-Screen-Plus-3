@@ -2,15 +2,16 @@
 import { createPortal } from "react-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import type { Entity, MapMarker, MapVersion } from "@dmsp/shared";
+import type { MapMarker, MapVersion } from "@dmsp/shared";
 import { t } from "../../core/i18n.js";
 
 import { Icon, IconButton, entityIcon } from "../../core/ui/index.js";
 import { markerName } from "./atlas-text.js";
 import { readMapView, storeMapView } from "./view-state.js";
 import { clusterPoints } from "./clusters.js";
+import type { EntitySummary } from "./requests.js";
 
-export function pinIcon(marker: MapMarker, entity?: Entity) {
+export function pinIcon(marker: MapMarker, entity?: EntitySummary) {
   return marker.kind === "party" ? "users" : marker.kind === "note" ? "notes"
     : entity ? entityIcon(entity.type) : "pin";
 }
@@ -25,7 +26,7 @@ interface Props {
   busy: boolean;
   moving: boolean;
   viewKey: string;
-  entities: Map<string, Entity>;
+  entities: Map<string, EntitySummary>;
   target?: { marker: MapMarker };
   places: () => void;
   partyTarget: (position: Position) => void;
@@ -40,6 +41,14 @@ interface Props {
   imageError: () => void;
 }
 
+type Portal = { node: HTMLElement; id: string; children: ReactNode };
+/** Everything a pin draws besides its position. */
+type PinLook = {
+  label: string; accessible: string; tone: string; glyph: string; icon: ReturnType<typeof pinIcon>;
+  kind: MapMarker["kind"]; child: boolean; hidden: boolean; labelled: boolean;
+};
+type Pin = { marker: L.Marker; position: L.LatLng; record?: MapMarker; look?: string; portal?: Portal; touchFrame: number };
+
 const LONG_PRESS_MS = 550;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
@@ -49,7 +58,7 @@ export function MapCanvas(props: Props) {
   const controls = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map>();
   const fitZoom = useRef(0);
-  const [portals, setPortals] = useState<Array<{ node: HTMLElement; id: string; children: ReactNode }>>([]);
+  const [portals, setPortals] = useState<Portal[]>([]);
   const current = useRef(props);
   current.current = props;
   const { width, height, id: versionId, name: versionName } = props.version;
@@ -173,131 +182,173 @@ export function MapCanvas(props: Props) {
     return () => { image.remove(); };
   }, [imageUrl, width, height, versionName]);
 
+  // Pins are kept by ID and updated in place, so saving, filtering, zooming or moving one pin keeps the
+  // nodes, listeners and focus of the rest.
+  const syncPins = useRef<() => void>();
   useEffect(() => {
     const map = mapRef.current!;
     const layer = L.layerGroup().addTo(map);
-    const touchFrames = new Set<number>();
-    const point = (record: MapMarker): L.LatLngTuple => [-record.y * height, record.x * width];
+    const hit = table ? 48 : 44;
+    let pins = new Map<string, Pin>();
+    let shown: Portal[] = [];
+    const point = (record: MapMarker) => L.latLng(-record.y * height, record.x * width);
+
+    function cluster(count: number, position: L.LatLng): Pin {
+      const glyph = document.createElement("span");
+      glyph.textContent = String(count);
+      const title = t("map.cluster").replace("{count}", String(count));
+      const marker = L.marker(position, {
+        title, alt: title, icon: L.divIcon({ className: "map-cluster", html: glyph, iconSize: [hit, hit] }),
+      }).addTo(layer);
+      marker.getElement()?.setAttribute("aria-label", title);
+      marker.on("click", () => map.setView(position, map.getZoom() + 1, { animate: false }));
+      return { marker, position, touchFrame: 0 };
+    }
+
+    function createPin(record: MapMarker, position: L.LatLng): Pin {
+      const marker = L.marker(position, {
+        icon: L.divIcon({ className: "map-pin", iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2] }),
+      }).addTo(layer);
+      const pin: Pin = { marker, position, record, touchFrame: 0 };
+      const element = marker.getElement()!;
+      element.dataset.markerId = record.id;
+      element.setAttribute("aria-pressed", String(current.current.selectedId === record.id));
+      const select = () => current.current.select(pin.record!, element);
+      element.addEventListener("keydown", event => {
+        if (event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        select();
+      });
+      let touchStart: PointerEvent | undefined;
+      element.addEventListener("pointerdown", event => {
+        touchStart = !marker.dragging?.enabled() && event.isPrimary && event.pointerType === "touch" ? event : undefined;
+      });
+      element.addEventListener("pointercancel", () => { touchStart = undefined; });
+      element.addEventListener("pointerup", event => {
+        const start = touchStart;
+        touchStart = undefined;
+        // Leaflet focus can shift the canvas before Chromium emits the synthetic click.
+        if (start?.pointerId === event.pointerId &&
+            Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 8) {
+          pin.touchFrame = requestAnimationFrame(select);
+        }
+      });
+      marker.on("click", () => {
+        cancelAnimationFrame(pin.touchFrame);
+        const { x, y } = pin.record!;
+        if (current.current.placing) current.current.add({ x, y });
+        else select();
+      });
+      marker.on("dragend", () => {
+        const { lat, lng } = marker.getLatLng();
+        marker.setLatLng(pin.position);
+        current.current.move(pin.record!, { x: clamp(lng / width), y: clamp(-lat / height) });
+      });
+      return pin;
+    }
+
+    function paint(pin: Pin, look: PinLook) {
+      const key = JSON.stringify(look);
+      if (pin.look === key) return;
+      pin.look = key;
+      const element = pin.marker.getElement()!;
+      const { label, accessible, tone, glyph, icon, kind, child, hidden, labelled } = look;
+      element.title = label;
+      element.setAttribute("aria-label", label);
+      if (accessible) element.setAttribute("aria-description", accessible);
+      else element.removeAttribute("aria-description");
+      element.style.setProperty("--pin-tone", tone);
+      for (const each of ["entity", "party", "note"]) element.classList.toggle("map-pin-" + each, each === kind);
+      element.classList.toggle("map-pin-hidden", hidden);
+      element.classList.toggle("map-pin-labelled", labelled);
+      pin.portal = { node: element, id: pin.record!.id, children: <>
+        <span className="map-pin-body" aria-hidden="true">
+          {glyph || <Icon name={icon} />}
+        </span>
+        <span className="map-pin-badges">
+          {child && <Icon name="layers" />}
+          {hidden && <Icon name="eye-off" />}
+        </span>
+        <span className="map-pin-label" aria-hidden="true">{label}</span>
+      </> };
+    }
+
+    function drop(pin: Pin) {
+      cancelAnimationFrame(pin.touchFrame);
+      layer.removeLayer(pin.marker);
+    }
+
     function renderPins() {
-      touchFrames.forEach(cancelAnimationFrame);
-      touchFrames.clear();
-      layer.clearLayers();
-      const mounted: typeof portals = [];
+      const { markers, busy, entities, moving, selectedId } = current.current;
+      const next = new Map<string, Pin>();
+      const mounted: Portal[] = [];
       const active = markers.filter(record => (record.mapVersionId == null || record.mapVersionId === versionId) &&
         (!table || !record.hidden));
       const points = active.map(record => {
         const projected = map.project(point(record));
         return { x: projected.x, y: projected.y, value: record };
       });
-      const { entities, moving } = current.current;
-      const hit = table ? 48 : 44;
+      const zoom = map.getZoom();
       const alwaysVisible = ({ value }: (typeof points)[number]) =>
-        value.kind === "party" || value.id === current.current.selectedId;
+        value.kind === "party" || value.id === selectedId;
       const pinned = points.filter(alwaysVisible);
       const groups = clusterPoints(points.filter(point => !alwaysVisible(point)), hit);
       for (const group of [...groups, ...pinned.map(point => [point])]) {
-        const record = group[0]!.value;
-        const position = point(record);
-        if (group.length > 1 && map.getZoom() < Math.min(map.getMaxZoom(), fitZoom.current + 3)) {
-          const count = document.createElement("span");
-          count.textContent = String(group.length);
-          const title = t("map.cluster").replace("{count}", String(group.length));
-          const marker = L.marker(position, {
-            title, alt: title, icon: L.divIcon({ className: "map-cluster", html: count, iconSize: [hit, hit] }),
-          }).addTo(layer);
-          marker.getElement()?.setAttribute("aria-label", title);
-          marker.on("click", () => map.setView(position, map.getZoom() + 1, { animate: false }));
+        const position = point(group[0]!.value);
+        if (group.length > 1 && zoom < Math.min(map.getMaxZoom(), fitZoom.current + 3)) {
+          const key = ["cluster", position.lat, position.lng, ...group.map(({ value }) => value.id)].join(" ");
+          next.set(key, pins.get(key) ?? cluster(group.length, position));
           continue;
         }
         for (const [index, { value: record }] of group.entries()) {
-          const original = point(record);
           const angle = 2 * Math.PI * index / group.length;
           const radius = Math.max(hit, hit / (2 * Math.sin(Math.PI / Math.max(2, group.length))));
-          const center = map.project(position);
           const display = group.length > 1 && !moving
-            ? map.unproject(center.add([Math.cos(angle) * radius, Math.sin(angle) * radius]))
-            : original;
+            ? map.unproject(map.project(position).add([Math.cos(angle) * radius, Math.sin(angle) * radius]))
+            : point(record);
           const entity = record.entityId ? entities.get(record.entityId) : undefined;
           const label = markerName(record, entity?.name);
           const type = entity ? t(`world.type.${entity.type}`) : t(`map.kind.${record.kind}`);
-          const accessible = [label === type ? "" : type, record.childMapId && t("map.hasChild"), record.hidden && t("map.hiddenPin")]
-            .filter(Boolean).join(", ");
-          const icon = L.divIcon({
-            className: `map-pin map-pin-${record.kind}${record.hidden ? " map-pin-hidden" : ""}${map.getZoom() >= fitZoom.current + 1 ? " map-pin-labelled" : ""}`,
-            iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2],
+          const pin = pins.get(record.id) ?? createPin(record, display);
+          pin.record = record;
+          if (!pin.position.equals(display, 0)) pin.marker.setLatLng(pin.position = display);
+          paint(pin, {
+            label, kind: record.kind, glyph: record.icon, icon: pinIcon(record, entity),
+            accessible: [label === type ? "" : type, record.childMapId && t("map.hasChild"), record.hidden && t("map.hiddenPin")]
+              .filter(Boolean).join(", "),
+            tone: entity ? `var(--entity-${entity.type})` : record.kind === "party" ? "var(--entity-pc)" : "var(--entity-document)",
+            child: Boolean(record.childMapId), hidden: record.hidden, labelled: zoom >= fitZoom.current + 1,
           });
           const draggable = !busy && (table ? record.kind === "party" : moving);
-          const marker = L.marker(display, {
-            icon, title: label, alt: label, draggable,
-          }).addTo(layer);
-          const element = marker.getElement();
-          if (element) {
-            element.setAttribute("aria-label", label);
-            if (accessible) element.setAttribute("aria-description", accessible);
-            element.dataset.markerId = record.id;
-            element.setAttribute("aria-pressed", String(current.current.selectedId === record.id));
-            element.style.setProperty("--pin-tone", entity ? `var(--entity-${entity.type})`
-              : record.kind === "party" ? "var(--entity-pc)" : "var(--entity-document)");
-            mounted.push({ node: element, id: record.id, children: <>
-              <span className="map-pin-body" aria-hidden="true">
-                {record.icon || <Icon name={pinIcon(record, entity)} />}
-              </span>
-              <span className="map-pin-badges">
-                {record.childMapId && <Icon name="layers" />}
-                {record.hidden && <Icon name="eye-off" />}
-              </span>
-              <span className="map-pin-label" aria-hidden="true">{label}</span>
-            </> });
+          const { dragging } = pin.marker;
+          if (dragging && dragging.enabled() !== draggable) {
+            if (draggable) dragging.enable();
+            else dragging.disable();
           }
-          element?.addEventListener("keydown", event => {
-            if (event.key !== " ") return;
-            event.preventDefault();
-            event.stopPropagation();
-            current.current.select(record, element);
-          });
-          let touchStart: PointerEvent | undefined;
-          let touchFrame = 0;
-          element?.addEventListener("pointerdown", event => {
-            touchStart = !draggable && event.isPrimary && event.pointerType === "touch" ? event : undefined;
-          });
-          element?.addEventListener("pointercancel", () => { touchStart = undefined; });
-          element?.addEventListener("pointerup", event => {
-            const start = touchStart;
-            touchStart = undefined;
-            // Leaflet focus can shift the canvas before Chromium emits the synthetic click.
-            if (start?.pointerId === event.pointerId &&
-                Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 8) {
-              touchFrame = requestAnimationFrame(() => {
-                touchFrames.delete(touchFrame);
-                current.current.select(record, element);
-              });
-              touchFrames.add(touchFrame);
-            }
-          });
-          marker.on("click", () => {
-            cancelAnimationFrame(touchFrame);
-            touchFrames.delete(touchFrame);
-            if (current.current.placing) current.current.add({ x: record.x, y: record.y });
-            else current.current.select(record, element);
-          });
-          marker.on("dragend", () => {
-            const { lat, lng } = marker.getLatLng();
-            const next = { x: clamp(lng / width), y: clamp(-lat / height) };
-            marker.setLatLng(display);
-            current.current.move(record, next);
-          });
+          next.set(record.id, pin);
+          mounted.push(pin.portal!);
         }
       }
-      setPortals(mounted);
+      for (const [key, pin] of pins) if (!next.has(key)) drop(pin);
+      pins = next;
+      if (mounted.length !== shown.length || mounted.some((portal, index) => portal !== shown[index])) {
+        shown = mounted;
+        setPortals(mounted);
+      }
     }
-    renderPins();
+    syncPins.current = renderPins;
     map.on("zoomend", renderPins);
     return () => {
+      syncPins.current = undefined;
       map.off("zoomend", renderPins);
-      touchFrames.forEach(cancelAnimationFrame);
+      pins.forEach(drop);
       layer.remove();
     };
-  }, [width, height, versionId, markers, table, busy, props.entities, props.moving]);
+  }, [width, height, versionId, table]);
+
+  // Declared after the layer effect, so it also draws a newly created layer.
+  useEffect(() => { syncPins.current?.(); }, [width, height, versionId, table, markers, busy, props.entities, props.moving]);
 
   useEffect(() => {
     for (const pin of container.current!.querySelectorAll<HTMLElement>("[data-marker-id]")) {

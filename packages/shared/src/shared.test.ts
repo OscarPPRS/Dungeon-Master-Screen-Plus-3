@@ -52,6 +52,8 @@ describe("book refs and edition filter", () => {
     expect(isAllowedSource("2014-08-19")).toBe(true); // PHB
     expect(isAllowedSource("2024-09-17")).toBe(false); // XPHB
     expect(isAllowedSource(undefined)).toBe(false);
+    expect(isAllowedSource("")).toBe(false);
+    expect(isAllowedSource("2014")).toBe(false);
   });
 });
 

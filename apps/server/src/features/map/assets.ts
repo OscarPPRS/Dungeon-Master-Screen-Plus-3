@@ -195,8 +195,20 @@ export const assetRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config
       if (error.code === "ENOENT") fail(404, "not_found", "Asset file not found.");
       throw error;
     });
-    return reply.type(asset.mimeType).header("content-length", file.size)
-      .header("x-content-type-options", "nosniff").send(createReadStream(target));
+    // Files are written once per ID, so the record version and size identify the bytes. Clients keep a
+    // copy but revalidate each use: a retired asset answers 404 instead of a stale image.
+    const etag = `"${asset.id}.${asset.version}.${file.size}"`;
+    // Uploaded files never act as part of the app: opened directly they get an opaque origin, and PDFs
+    // (which browsers may open in a scriptable viewer) are only downloaded.
+    reply.header("etag", etag).header("cache-control", "private, no-cache")
+      .header("x-content-type-options", "nosniff").header("content-security-policy", "sandbox");
+    if (asset.mimeType === "application/pdf") {
+      const name = encodeURIComponent(asset.fileName).replace(/['()*]/g, char => "%" + char.charCodeAt(0).toString(16));
+      reply.header("content-disposition", `attachment; filename*=UTF-8''${name}`);
+    }
+    const match = req.headers["if-none-match"];
+    if (match?.split(",").some(value => value.trim().replace(/^W\//, "") === etag)) return reply.code(304).send();
+    return reply.type(asset.mimeType).header("content-length", file.size).send(createReadStream(target));
   });
 
   app.delete(path + "/:id", async (req) => {

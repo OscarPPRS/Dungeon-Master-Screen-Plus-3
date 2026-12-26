@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BookRecord } from "@dmsp/shared";
 import {
-  bookStats, entriesToPlainText, getBookRecord, getResolvedCreature, importBook, listByFacet, openBookDb, searchBook,
+  bookStats, entriesToPlainText, getBookRecord, getResolvedCreature, highestEncounterCandidates, importBook, listByFacet, openBookDb, searchBook,
 } from "./index.js";
 import type { BookDb } from "./index.js";
 
@@ -61,6 +61,14 @@ describe("5e book database", () => {
     expect(getResolvedCreature(db, ref)?._copy).toBeUndefined();
     expect(listByFacet(db, { environment: " FOREST ", minCr: 0.5, maxCr: 0.5 }).map((row) => row.ref)).toEqual([ref]);
     expect(listByFacet(db, { environment: "desert" })).toEqual([]);
+    const seen: string[] = [];
+    expect(highestEncounterCandidates(db, { environment: " FOREST ", maxCr: 5 }, row => { seen.push(row.ref); return true; }))
+      .toEqual([{ ref, name: "Hobgoblin", cr: 0.5, isNpc: false, isNamedCreature: false, fromAdventure: false }]);
+    expect(seen).toEqual([ref]); // It stops at the lower CR without examining it.
+    expect(highestEncounterCandidates(db, { environment: "forest", maxCr: 5 }, row => row.ref !== ref).map(row => row.ref))
+      .toEqual(["creature/goblin|mm"]);
+    expect(highestEncounterCandidates(db, { maxCr: 0.25 }, () => true).map(row => row.cr)).toEqual([0.25]);
+    expect(highestEncounterCandidates(db, { environment: "desert", maxCr: 30 }, () => true)).toEqual([]);
   });
 
   it("ranks name matches first and searches entries with literal, prefix-matched tokens", () => {

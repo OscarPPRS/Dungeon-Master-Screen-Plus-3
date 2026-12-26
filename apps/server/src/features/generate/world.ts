@@ -1,8 +1,5 @@
 import { randomInt } from "node:crypto";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { openBookDb } from "@dmsp/data-5e";
 import { CultureName, WorldDraft, WorldGenerator, WorldParameters, generateWorldDraft } from "@dmsp/generators";
 import { API_BASE, DEFAULT_ZONE_PROFILE, Entity, ROUTES, SyncFields, newSyncFields } from "@dmsp/shared";
 import type { FastifyPluginAsync } from "fastify";
@@ -25,13 +22,10 @@ function input<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
   return result.data;
 }
 
-const worldGeneratorRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, config }) => {
+const worldGeneratorRoutes: FastifyPluginAsync<AppDeps> = async (app, { db, book }) => {
   const world = worldRepository(db);
   const tables = tableRepository(db);
-  const file = join(config.appDataDir, "book.sqlite");
-  const bookDb = existsSync(file) ? openBookDb(file) : undefined;
-  if (bookDb) app.addHook("onClose", async () => bookDb.close());
-  const search = bookDb && referenceSearch(bookDb);
+  const search = book && referenceSearch(book);
 
   function zoneContext(campaignId: string, parentId: string | null) {
     tables.activeCampaign(campaignId);
