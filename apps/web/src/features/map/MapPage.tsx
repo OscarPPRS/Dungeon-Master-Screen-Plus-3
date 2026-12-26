@@ -6,7 +6,7 @@ import { getLanguage, t } from "../../core/i18n.js";
 import { MapCanvas, pinIcon } from "./MapCanvas.js";
 import { MarkerPanel } from "./MarkerPanel.js";
 import { TableWorldEntry } from "../world/TableWorldEntry.js";
-import { errorText, freshRecord, listAll, paths, save, uploadAsset } from "./requests.js";
+import { errorText, freshRecord, listAll, paths, save, uploadAsset, type EntitySummary } from "./requests.js";
 import { AtlasPanel } from "./AtlasPanel.js";
 import { atlasText, markerName } from "./atlas-text.js";
 import { Button, Chip, EmptyState, Icon, IconButton, PageHeader, Skeleton, useConfirm, useToast } from "../../core/ui/index.js";
@@ -191,10 +191,17 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
   const [partyTarget, setPartyTarget] = useState<Pick<MapMarker, "x" | "y">>();
   const [draftEntity, setDraftEntity] = useState("");
   const [draftLabel, setDraftLabel] = useState("");
-  const [entities, setEntities] = useState(new Map<string, Entity>());
+  // Pin summaries by entity ID; null marks a link the server no longer resolves.
+  const [summaries, setSummaries] = useState(new Map<string, EntitySummary | null>());
+  const [summaryRevision, refreshSummaries] = useState(0);
+  const fetchedRevision = useRef(0);
   const [revision, retry] = useState(0);
   const [versions, setVersions] = useState<MapVersion[]>([]);
+  // Pins load apart from the versions, so the image can start first. Until they arrive nothing can be placed.
   const [markers, setMarkers] = useState<MapMarker[]>([]);
+  const [markerRevision, retryMarkers] = useState(0);
+  const [markersReady, setMarkersReady] = useState(false);
+  const [markersError, setMarkersError] = useState("");
   const [versionId, setVersionId] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const trigger = useRef<HTMLElement | null>(null);
@@ -202,7 +209,8 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
   const returnFocus = useRef(false);
   const [placing, setPlacing] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const busy = saving || !markersReady;
   const [error, setError] = useState("");
   const [imageError, setImageError] = useState(false);
 
@@ -223,7 +231,6 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
 
   const entitySearch = useRequest<Entity[]>(draftPosition
     ? entitiesPath(campaignId) + "?" + new URLSearchParams({ q: draftEntity.trim() }) : null, 0, true, 120);
-  const linkedIds = [...new Set(markers.flatMap(marker => marker.entityId && (!table || !marker.hidden) ? [marker.entityId] : []))].sort().join(",");
   useEffect(() => {
     if (!file) { setThumbnail(""); return; }
     const url = URL.createObjectURL(file);
@@ -232,36 +239,37 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
   }, [file]);
   useEffect(() => {
     const controller = new AbortController();
-    for (const id of linkedIds.split(",").filter(Boolean)) {
-      void api<Entity>(entitiesPath(campaignId) + "/" + encodeURIComponent(id), { signal: controller.signal }).then(entity => {
-        if (!controller.signal.aborted) setEntities(previous => new Map(previous).set(id, entity));
-      }, () => {});
-    }
+    listAll<MapVersion>(versionsPath, controller.signal).then(newVersions => {
+      if (controller.signal.aborted) return;
+      const sorted = newVersions.sort(bySort);
+      setVersions(sorted);
+      const saved = readMapView(viewKey);
+      setVersionId(sorted.find(version => version.id === saved?.versionId)?.id ?? sorted[0]?.id ?? "");
+      setLoading(false);
+    }, reason => {
+      if (controller.signal.aborted) return;
+      setError(errorText(reason));
+      setLoading(false);
+    });
     return () => controller.abort();
-  }, [campaignId, linkedIds]);
+  }, [versionsPath, viewKey, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([listAll<MapVersion>(versionsPath, controller.signal), listAll<MapMarker>(markersPath, controller.signal)])
-      .then(([newVersions, newMarkers]) => {
-        if (controller.signal.aborted) return;
-        const sorted = newVersions.sort(bySort);
-        setVersions(sorted);
-        setMarkers(newMarkers);
-        const saved = readMapView(viewKey);
-        setVersionId(sorted.find(version => version.id === saved?.versionId)?.id ?? sorted[0]?.id ?? "");
-        setLoading(false);
-      }, reason => {
-        if (controller.signal.aborted) return;
-        setError(errorText(reason));
-        setLoading(false);
-      });
+    listAll<MapMarker>(markersPath, controller.signal).then(newMarkers => {
+      if (controller.signal.aborted) return;
+      setMarkers(newMarkers);
+      setMarkersReady(true);
+    }, reason => {
+      if (controller.signal.aborted) return;
+      setMarkersError(errorText(reason));
+    });
     return () => controller.abort();
-  }, [versionsPath, markersPath, viewKey, revision]);
+  }, [markersPath, markerRevision]);
 
   async function run(action: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
+    if (saving) return;
+    setSaving(true);
     setError("");
     try {
       await action();
@@ -270,12 +278,14 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
       if (reason instanceof ApiRequestError && reason.code === "version_conflict") {
         try {
           setMarkers(await listAll<MapMarker>(markersPath));
+          setMarkersReady(true);
+          setMarkersError("");
         } catch {
           setError(t("map.requestFailed"));
         }
       }
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -319,7 +329,7 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
         mapVersionId: version.id, entityId: entity?.id ?? null,
         label: draftLabel.trim() || entity?.name || "", icon: "", childMapId: null, hidden: false,
       });
-      if (entity) setEntities(previous => new Map(previous).set(entity.id, entity));
+      if (entity) setSummaries(previous => new Map(previous).set(entity.id, { id: entity.id, name: entity.name, type: entity.type }));
       setMarkers(previous => [...previous, marker]);
       setDraftPosition(undefined);
       toast.success(t("map.pinSaved"), { action: { label: t("map.undo"), onClick: () => {
@@ -368,6 +378,8 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
 
   function closeMarker(restore = false) {
     returnFocus.current = restore;
+    // The entry may have been edited from the panel.
+    if (selected?.entityId) refreshSummaries(value => value + 1);
     setSelectedId("");
   }
 
@@ -398,6 +410,29 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
   const shown = useMemo(() => markers.filter(marker => marker.kind === "party" || matchesPin(marker, pinFilter)), [markers, pinFilter]);
   const visible = shown.filter(marker => (marker.mapVersionId == null || marker.mapVersionId === versionId) &&
     (!table || !marker.hidden));
+  // Summaries cover the pins of this version, whatever the filter; each link is read once until a refresh.
+  const links = [...new Set(markers.flatMap(marker => marker.entityId && (!table || !marker.hidden) &&
+    (marker.mapVersionId == null || marker.mapVersionId === versionId) ? [marker.entityId] : []))].sort();
+  const linkedKey = links.join(",");
+  const missingLinks = links.some(id => !summaries.has(id));
+  const linkedPath = mapPath + "/" + map.id + "/linked-entities?" +
+    new URLSearchParams({ hidden: String(!table), versionId });
+  useEffect(() => {
+    if (!versionId || !missingLinks && fetchedRevision.current === summaryRevision) return;
+    const controller = new AbortController();
+    listAll<EntitySummary>(linkedPath, controller.signal).then(found => {
+      if (controller.signal.aborted) return;
+      fetchedRevision.current = summaryRevision;
+      setSummaries(previous => {
+        const next = new Map(previous);
+        for (const id of linkedKey.split(",").filter(Boolean)) next.set(id, null);
+        for (const item of found) next.set(item.id, item);
+        return next;
+      });
+    }, () => {}); // Pins without a summary still show their own label.
+    return () => controller.abort();
+  }, [linkedPath, linkedKey, versionId, missingLinks, summaryRevision]);
+  const entities = useMemo(() => new Map([...summaries].flatMap(([id, item]) => item ? [[id, item] as const] : [])), [summaries]);
   const largeImage = version && Math.max(version.width, version.height) > 4096;
   function saveScale(scaleWidth: number, scaleUnit: CampaignMap["scaleUnit"]) {
     void run(async () => {
@@ -474,9 +509,9 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
 
   return <div className="atlas-layout">
     {confirmDialog}
-    <div ref={canvasArea} className="atlas-map" tabIndex={-1}>
+    <div ref={canvasArea} className="atlas-map" tabIndex={-1} aria-busy={!markersReady && !markersError}>
       {version && <MapCanvas imageUrl={API_BASE + assets + "/" + version.assetId} version={version}
-        markers={shown} table={table} placing={placing || Boolean(partyMode) || Boolean(route)} moving={moving} busy={busy}
+        markers={shown} table={table} placing={placing || Boolean(partyMode) || Boolean(route)} moving={moving} busy={route ? saving : busy}
         add={route ? point => setRoute([...route, point]) : table ? placeParty : addMarker} route={route}
         entities={entities} viewKey={viewKey} move={moveMarker} select={select} target={target}
         places={() => setDrawer(drawer === "places" ? undefined : "places")}
@@ -486,9 +521,9 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
         {switcher}
         {version && versions.length > 1 && versions.length <= 4 && <div className="atlas-versions" role="group" aria-label={t("map.version")}>
           {versions.map(record => <Button key={record.id} aria-pressed={versionId === record.id}
-            disabled={busy} onClick={() => chooseVersion(record.id)}>{record.name}</Button>)}
+            disabled={saving} onClick={() => chooseVersion(record.id)}>{record.name}</Button>)}
         </div>}
-        {version && versions.length > 4 && <select aria-label={t("map.version")} value={versionId} disabled={busy} onChange={event => chooseVersion(event.target.value)}>
+        {version && versions.length > 4 && <select aria-label={t("map.version")} value={versionId} disabled={saving} onChange={event => chooseVersion(event.target.value)}>
           {versions.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
         </select>}
         {table && version && <>
@@ -517,11 +552,15 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
           onClick={() => setDrawer(drawer === "manage" ? undefined : "manage")} />}
         {pinFilter && <Chip selected onRemove={() => setPinFilter()}>{t(`map.pins.${pinFilter}`)}</Chip>}
       </div>
-      {(error || imageError || !version || placing || partyMode || partyTarget || route || largeImage) && <div className="atlas-status atlas-surface">
+      {(error || markersError || imageError || !version || placing || partyMode || partyTarget || route || largeImage) && <div className="atlas-status atlas-surface">
         {error && <EmptyState compact title={error} icon="warning" action={!version && <Button onClick={() => {
           setLoading(true);
           setError("");
           retry(revision + 1);
+        }}>{t("map.retry")}</Button>} />}
+        {markersError && <EmptyState compact title={markersError} icon="warning" action={<Button onClick={() => {
+          setMarkersError("");
+          retryMarkers(markerRevision + 1);
         }}>{t("map.retry")}</Button>} />}
         {imageError && <p role="alert">{t("map.imageFailed")}</p>}
         {loading && <Skeleton />}
@@ -529,7 +568,7 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
           action={!table && <Button onClick={() => setDrawer("manage")}>{t("map.upload")}</Button>} />}
         {largeImage && !placing && !route && <p role="status">{t("map.largeImage")}</p>}
         {placing && <p role="status">{t("map.placeMarker")}</p>}
-        {route && version && <RulerPanel map={map} version={version} route={route} busy={busy}
+        {route && version && <RulerPanel map={map} version={version} route={route} busy={saving}
           undo={() => setRoute(route.slice(0, -1))} clear={() => setRoute([])} setScale={saveScale} />}
         {partyMode && <p role="status">{t("map.placeParty")}</p>}
         {partyMode === "split" && <label>{t("map.partyName")}
@@ -565,7 +604,7 @@ function MapDetail({ map, maps, table, openMap, switcher, management, onChange }
               <input className="sr-only" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif"
                 onChange={event => setFile(event.target.files?.[0])} />
             </label>
-            <Button type="submit" icon="plus" disabled={busy || loading || !file}>{t("map.upload")}</Button>
+            <Button type="submit" icon="plus" disabled={saving || loading || !file}>{t("map.upload")}</Button>
           </form>
           </section>
           <section className="atlas-drawer-section" aria-labelledby="atlas-maps-title">
