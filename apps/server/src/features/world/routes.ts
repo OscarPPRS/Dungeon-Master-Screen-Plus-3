@@ -21,12 +21,22 @@ const Id = SyncFields.shape.id;
 const Version = SyncFields.shape.version;
 const Params = z.object({ id: Id, campaignId: Id.optional() });
 const IncludeDeleted = z.enum(["true", "false"]).transform((value) => value === "true").optional();
+const limitUpTo = (max: number) =>
+  z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(max)).optional();
 const PageQuery = z.object({
   includeDeleted: IncludeDeleted,
   cursor: Id.optional(),
-  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).optional(),
+  limit: limitUpTo(200),
 });
-const EntityQuery = PageQuery.extend({ type: EntityType.optional(), parentId: Id.optional(), q: z.string().optional() });
+const EntityQuery = PageQuery.extend({
+  type: EntityType.optional(),
+  /** Several types, separated by commas. */
+  types: z.string().transform(value => value.split(",")).pipe(z.array(EntityType)).optional(),
+  parentId: Id.optional(),
+  q: z.string().optional(),
+});
+/** `view=index` answers EntityIndexEntry rows, small enough for longer pages. */
+const EntityIndexQuery = EntityQuery.extend({ view: z.literal("index"), limit: limitUpTo(1000) });
 const CreateBody = SyncFields.partial().passthrough();
 const UpdateBody = CreateBody.extend({ version: Version });
 const DeleteQuery = z.object({ version: z.string().regex(/^\d+$/).transform(Number).pipe(Version) });
@@ -118,9 +128,9 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db; config?: { appDataDir?: s
     const scope = (params: unknown) => scoped ? campaignScope(params) : undefined;
     app.get(path, (request) => {
       const campaignId = scope(request.params);
-      const query: z.output<typeof EntityQuery> = path === ROUTES.entities
-        ? input(EntityQuery, request.query)
-        : input(PageQuery, request.query);
+      const index = path === ROUTES.entities && (request.query as { view?: unknown }).view !== undefined;
+      const query: z.output<typeof EntityQuery> =
+        input(index ? EntityIndexQuery : path === ROUTES.entities ? EntityQuery : PageQuery, request.query);
       const conditions: string[] = [];
       const parameters: (string | number)[] = [];
       if (campaignId) {
@@ -136,6 +146,10 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db; config?: { appDataDir?: s
         conditions.push("type = ?");
         parameters.push(query.type);
       }
+      if (query.types) {
+        conditions.push(`type IN (${query.types.map(() => "?").join(", ")})`);
+        parameters.push(...query.types);
+      }
       if (query.parentId) {
         conditions.push("parent_id = ?");
         parameters.push(query.parentId);
@@ -146,7 +160,8 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db; config?: { appDataDir?: s
         parameters.push(search, search);
       }
       const limit = query.limit ?? 50;
-      const records = store.list(conditions, parameters, limit + 1);
+      const records: { id: string }[] = index ? repo.entityIndex(conditions, parameters, limit + 1)
+        : store.list(conditions, parameters, limit + 1);
       const items = records.slice(0, limit);
       return { items, nextCursor: records.length > limit ? items.at(-1)!.id : null };
     });
@@ -253,10 +268,7 @@ export const worldRoutes: FastifyPluginAsync<{ db: Db; config?: { appDataDir?: s
   crud(ROUTES.campaigns, Campaign, repo.campaigns, false);
   app.get(ROUTES.entities + "/overview", request => {
     const campaignId = campaignScope(request.params);
-    const count = db.prepare("SELECT COUNT(*) FROM entities WHERE campaign_id = ? AND deleted_at IS NULL").pluck().get(campaignId);
-    const ids = db.prepare(`SELECT id FROM entities WHERE campaign_id = ? AND deleted_at IS NULL
-      ORDER BY updated_at DESC, id LIMIT 6`).pluck().all(campaignId) as string[];
-    return { count, recent: ids.map(id => repo.entities.get(id)!) };
+    return { recent: repo.entityIndex(["campaign_id = ?", "deleted_at IS NULL"], [campaignId], 6, "updated_at DESC, id") };
   });
   crud(ROUTES.entities, Entity, repo.entities, true, saveEntity);
   crud(ROUTES.nameCultures, NameCulture, repo.cultures, true);

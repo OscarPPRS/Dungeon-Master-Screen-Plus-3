@@ -368,6 +368,67 @@ test("World shares the directory and shop reader while PC requires explicit edit
   await send(scope + "/entities/" + shop.id, "GET", undefined, 404);
 });
 
+test("World directory keeps its search and type in the URL and reads light rows", async ({ page, request }) => {
+  const send = api(request);
+  const campaign = await send<Campaign>("/campaigns", "POST", { name: "Directory test campaign" }, 201);
+  const scope = `/campaigns/${campaign.id}/entities`;
+  const quay = await send<Entity>(scope, "POST", { name: "Quay", type: "location", data: { kind: "district" } }, 201);
+  const keeper = await send<Entity>(scope, "POST", { name: "Quillwen", type: "npc", parentId: quay.id, data: {},
+    body: `Sleeps at the @[old quay](entity:${quay.id}).` }, 201);
+  await send(scope, "POST", { name: "Quill shop", type: "shop", data: { businessType: "Inks" } }, 201);
+  const requests: string[] = [];
+  page.on("request", sent => requests.push(sent.url()));
+
+  await page.goto(`/manage/world?campaign=${campaign.id}`);
+  const directory = page.getByRole("region", { name: "World directory" });
+  const names = directory.locator(".world-directory-cards").getByRole("link");
+  const search = directory.getByRole("searchbox");
+  await expect(names).toHaveText(["Quay", "Quill shop", "Quillwen"]);
+  await expect(directory.getByRole("listitem").filter({ hasText: "Quillwen" })).toContainText("Quay");
+  expect(requests.filter(url => url.includes("MarkdownPreview"))).toEqual([]);
+  expect(requests.filter(url => /\/entities\?(?!view=index)/.test(url))).toEqual([]);
+
+  await search.pressSequentially("quil");
+  await expect(page).toHaveURL(/[?&]q=quil(&|$)/);
+  await expect(names).toHaveText(["Quill shop", "Quillwen"]);
+  // Editing in the middle keeps the caret in place.
+  await search.press("Home");
+  await search.press("ArrowRight");
+  await search.pressSequentially("uu");
+  await expect(search).toHaveValue("quuuil");
+  await expect(page).toHaveURL(/q=quuuil/);
+  await search.fill("quil");
+  await directory.getByRole("button", { name: "NPCs", exact: true }).click();
+  await expect(page).toHaveURL(/types=npc/);
+  await expect(names).toHaveText(["Quillwen"]);
+
+  requests.length = 0;
+  await names.click();
+  const reader = page.getByRole("article");
+  await expect(reader.getByText("Sleeps at the")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/world/${keeper.id}\\?.*q=quil&types=npc`));
+  expect(requests.filter(url => url.endsWith("/entities/" + keeper.id))).toHaveLength(1);
+
+  // A link inside the entry does not carry the filter; the directory keeps it.
+  await reader.getByRole("link", { name: "old quay" }).click();
+  await expect(reader.getByRole("heading", { name: "Quay", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/world/${quay.id}\\?.*q=quil&types=npc`));
+  await page.reload();
+  await expect(names).toHaveText(["Quillwen"]);
+  await expect(search).toHaveValue("quil");
+  await page.goBack();
+  await expect(reader.getByRole("heading", { name: "Quillwen" })).toBeVisible();
+
+  await search.fill("");
+  await expect(page).not.toHaveURL(/q=/);
+  await directory.getByRole("button", { name: "All", exact: true }).click();
+  await expect(page).not.toHaveURL(/types=/);
+  await expect(names).toHaveCount(3);
+
+  await page.goto(`/table/world?campaign=${campaign.id}&types=npc,shop`);
+  await expect(names).toHaveText(["Quill shop", "Quillwen"]);
+});
+
 test("Table toolbar creates, moves, splits and reunites party groups", async ({ page, request, context }) => {
   const { campaign, mapId } = await seedMap(request, "Split party test");
   const path = `/campaigns/${campaign.id}/maps/${mapId}/markers`;

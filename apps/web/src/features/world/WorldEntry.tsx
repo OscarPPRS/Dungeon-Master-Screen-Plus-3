@@ -1,5 +1,5 @@
-import { BUILTIN_BIOMES, type Entity, type NameCulture, type ZoneProfile } from "@dmsp/shared";
-import { useState, type ReactNode } from "react";
+import { BUILTIN_BIOMES, type Entity, type EntityIndexEntry, type NameCulture, type ZoneProfile } from "@dmsp/shared";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardGrid, Chip, IconButton, ViewToggle, entityIcon, useViewMode } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
@@ -7,11 +7,12 @@ import { ZoneTableNames } from "../tables/ZoneTablePicker.js";
 import { ClocksPanel } from "../world-clock/ClocksPanel.js";
 import { EntityDatesPanel } from "../world-clock/EntityDates.js";
 import { EntityPortrait } from "./EntityPortrait.js";
-import MarkdownPreview from "./MarkdownPreview.js";
 import { CultureName, EntryDetails, Facts, RelatedLink } from "./WorldEntryDetails.js";
 import { RequestStatus, fieldLabel, optionLabel, typeGroup, typeOrder, typeLabel } from "./controls.js";
 import { entitiesPath, sortedByName, useRequest, worldUrl } from "./requests.js";
 import "./world.css";
+
+const MarkdownPreview = lazy(() => import("./MarkdownPreview.js"));
 
 export function WorldEntry({ entity, table, revision, action, cultures, onAddHere }: {
   entity: Entity; table?: boolean; revision?: number; action?: ReactNode; onAddHere?: () => void; cultures?: NameCulture[];
@@ -24,7 +25,7 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
   const relations = useRequest<Record<"members" | "owners" | "carried" | "residents", Entity[]>>(
     ["location", "npc", "pc", "faction"].includes(type) ? path + "/relations" : null, revision,
   );
-  const backlinks = useRequest<{ entity: Entity; labels: string[] }[]>(path + "/backlinks", revision);
+  const backlinks = useRequest<{ entity: EntityIndexEntry; labels: string[] }[]>(path + "/backlinks", revision);
   const zone = useRequest<ZoneProfile>(type === "location" ? path + "/zone" : null, revision);
 
   return <article className="world-feature world-reader">
@@ -51,7 +52,9 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
       <EntityDatesPanel key={entity.version} campaignId={campaignId} dates={entity.data.dates} npc={type === "npc"} />}
     {!!entity.body.trim() && <section className="world-panel world-stack">
       <h3>{t("world.reader.notes")}</h3>
-      <MarkdownPreview campaignId={campaignId} body={entity.body} table={table} />
+      <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
+        <MarkdownPreview campaignId={campaignId} body={entity.body} table={table} />
+      </Suspense>
     </section>}
     {splitNpc && <EntryDetails entity={entity} context={context} cultures={cultures} npcPart="relations" />}
     {type === "location" && <section className="world-panel world-stack">
@@ -95,7 +98,7 @@ export function WorldEntry({ entity, table, revision, action, cultures, onAddHer
   </article>;
 }
 
-function EntityRow({ entity, table, labels }: { entity: Entity; table?: boolean; labels?: string[] }) {
+function EntityRow({ entity, table, labels }: { entity: EntityIndexEntry; table?: boolean; labels?: string[] }) {
   return <li>
     <Link to={worldUrl(entity.campaignId, entity.id, table)} className="world-related-row">
       <EntityPortrait entity={entity} thumbnail />

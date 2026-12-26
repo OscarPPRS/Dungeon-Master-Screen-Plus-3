@@ -120,13 +120,40 @@ describe("world API", () => {
     expect(db.prepare("SELECT version FROM change_log WHERE record_id = ? ORDER BY seq").pluck().all(first.id)).toEqual([0, 1, 2]);
   });
 
+  it("lists light index rows with the parent's name, several types and longer pages", async () => {
+    const region = await createEntity({ type: "location", name: "Region", data: { kind: "region" } });
+    const npc = await createEntity({ type: "npc", name: "Ivo", body: "Long notes", summary: "keeper", parentId: region.id, data: {} });
+    await createEntity({ name: "Ledger", parentId: region.id });
+    const index = async (query: string) => (await app.inject(`${entities}?view=index&${query}`))
+      .json<{ items: { id: string }[]; nextCursor: string | null }>();
+    const all = await index("limit=1000");
+    expect(all.nextCursor).toBeNull();
+    expect(all.items).toHaveLength(3);
+    expect(all.items.find(item => item.id === npc.id)).toEqual({
+      id: npc.id, campaignId: campaign.id, type: "npc", name: "Ivo", parentId: region.id, imageAssetId: null, parentName: "Region",
+    });
+    const first = await index("limit=2");
+    const rest = await index("limit=2&cursor=" + first.nextCursor);
+    expect([...first.items, ...rest.items]).toEqual(all.items);
+    expect((await index("types=npc,location&q=reg")).items.map(item => item.id)).toEqual([region.id]);
+    expect((await index("types=npc,document&q=KEEPER")).items.map(item => item.id)).toEqual([npc.id]);
+
+    for (const query of ["limit=1000", "view=index&limit=1001", "view=index&types=npc,dragon", "view=full"]) {
+      expect((await app.inject(`${entities}?${query}`)).statusCode, query).toBe(400);
+    }
+    expect((await app.inject(entities + "/overview")).json<{ recent: object[] }>().recent).toContainEqual(all.items[0]);
+  });
+
   it("rewrites entity and book mentions, groups backlink labels, and hides deleted sources", async () => {
     const target = await createEntity({});
     const body = `@[Archive](entity:${target.id}) @[Almanac](entity:${target.id}) @[Dagger](5e:item/dagger|phb)`;
     const source = await createEntity({ body });
     const url = `${entities}/${source.id}`;
     const backlinks = `${entities}/${target.id}/backlinks`;
-    expect((await app.inject(backlinks)).json()).toEqual([{ entity: source, labels: ["Archive", "Almanac"] }]);
+    expect((await app.inject(backlinks)).json()).toEqual([{
+      entity: { id: source.id, campaignId: campaign.id, type: "document", name: source.name, parentId: null, imageAssetId: null, parentName: null },
+      labels: ["Archive", "Almanac"],
+    }]);
     expect(db.prepare("SELECT target FROM mentions WHERE target_kind = 'book'").pluck().get()).toBe("item/dagger|phb");
     const update = await app.inject({ method: "PUT", url, payload: { ...source, body: "" } });
     expect(update.statusCode).toBe(200);

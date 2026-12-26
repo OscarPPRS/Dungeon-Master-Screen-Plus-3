@@ -12,6 +12,10 @@ export const worldUrl = (campaignId: string, id?: string, table = false) =>
 export const entityImageUrl = (campaignId: string, assetId: string) =>
   API_BASE + ROUTES.assets.replace(":campaignId", encodeURIComponent(campaignId)) + "/" + encodeURIComponent(assetId);
 
+/** Light rows for lists and pickers (EntityIndexEntry), up to 1000 per page. */
+export const entityIndexPath = (campaignId: string, filters?: Record<string, string>) =>
+  entitiesPath(campaignId) + "?" + new URLSearchParams({ view: "index", limit: "1000", ...filters });
+
 export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 export const sortedByName = <T extends { name: string }>(items: readonly T[]) => [...items].sort(byName);
 export const conflict = (error: unknown) => error instanceof ApiRequestError && error.code === "version_conflict";
@@ -33,11 +37,13 @@ export function remove<T>(path: string, version: number) {
 
 export async function listAll<T>(path: string, signal: AbortSignal) {
   const items: T[] = [];
+  const [base, query] = path.split("?");
+  const params = new URLSearchParams(query);
+  if (!params.has("limit")) params.set("limit", "200");
   let cursor: string | null = null;
   do {
-    const params = new URLSearchParams({ limit: "200" });
     if (cursor) params.set("cursor", cursor);
-    const page: Page<T> = await api(path + (path.includes("?") ? "&" : "?") + params, { signal });
+    const page: Page<T> = await api(base + "?" + params, { signal });
     items.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor);

@@ -41,11 +41,15 @@ export function useCampaignScope(table: boolean) {
   useEffect(() => {
     const changed = () => refresh(previous => previous + 1);
     window.addEventListener(campaignsChanged, changed);
-    window.addEventListener("storage", changed);
+    // Other tabs also store view preferences and unsaved sessions; only the selection (or a full clear) matters here.
+    const stored = (event: StorageEvent) => {
+      if (event.key === null || event.key === campaignKey) changed();
+    };
+    window.addEventListener("storage", stored);
     window.addEventListener("online", changed);
     return () => {
       window.removeEventListener(campaignsChanged, changed);
-      window.removeEventListener("storage", changed);
+      window.removeEventListener("storage", stored);
       window.removeEventListener("online", changed);
     };
   }, []);
@@ -62,6 +66,8 @@ export function useCampaignScope(table: boolean) {
     campaign: campaigns.find(entry => entry.id === campaignId),
     loading: !request,
     failed: Boolean(request?.error),
+    /** The campaign list request itself, for pages that show its state. */
+    request,
   };
 }
 

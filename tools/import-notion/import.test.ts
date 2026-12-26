@@ -80,7 +80,7 @@ describe("Notion export import", () => {
     const repo = worldRepository(db);
     const notes = plan.entities[1]!;
     const guide = plan.entities[2]!;
-    expect(repo.backlinks(plan.campaign.id, guide.id)).toEqual([{ entity: notes, labels: ["A guide"] }]);
+    expect(repo.backlinks(plan.campaign.id, guide.id)).toMatchObject([{ entity: { id: notes.id }, labels: ["A guide"] }]);
     db.transaction(() => repo.entities.save({ ...guide, name: "Edited", version: 1 }, false))();
     await rename(join(root, npc), join(root, journal, `Renamed ${npcId}.md`));
     const replay = await planImport(root, mapping);

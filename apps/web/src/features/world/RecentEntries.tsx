@@ -1,11 +1,11 @@
-import type { Entity } from "@dmsp/shared";
+import type { EntityIndexEntry } from "@dmsp/shared";
 import { Link } from "react-router-dom";
 import { t } from "../../core/i18n.js";
 import { Card, CardGrid, entityIcon } from "../../core/ui/index.js";
 import { entitiesPath, useRequest, worldUrl } from "./requests.js";
 
 export function RecentEntries({ campaignId, revision, table }: { campaignId: string; revision?: number; table?: boolean }) {
-  const recent = useRequest<{ recent: Entity[] }>(entitiesPath(campaignId) + "/overview", revision)?.data?.recent;
+  const recent = useRequest<{ recent: EntityIndexEntry[] }>(entitiesPath(campaignId) + "/overview", revision)?.data?.recent;
   if (!recent?.length) return null;
   return <section className="world-stack">
     <h2>{t("world.recent")}</h2>

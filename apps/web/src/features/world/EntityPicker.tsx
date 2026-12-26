@@ -1,12 +1,14 @@
 import { useId, useState } from "react";
-import type { Entity, EntityType } from "@dmsp/shared";
+import type { Entity, EntityIndexEntry, EntityType } from "@dmsp/shared";
 import { api } from "../../core/api.js";
 import { Icon, IconButton, entityIcon } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { RequestStatus, typeLabel } from "./controls.js";
-import { byName, entitiesPath, useRequest } from "./requests.js";
+import { byName, entitiesPath, entityIndexPath, useRequest } from "./requests.js";
 
 import "./world.css";
+
+type Choice = Pick<Entity, "id" | "name" | "type">;
 
 export interface EntityPickerProps {
   campaignId: string;
@@ -15,7 +17,7 @@ export interface EntityPickerProps {
   types?: readonly EntityType[];
   label?: string;
   excludeId?: string;
-  onSelect?: (entity: Entity) => void;
+  onSelect?: (entity: Choice) => void;
   autoFocus?: boolean;
 }
 
@@ -25,14 +27,12 @@ export function EntityPicker({ campaignId, value, onChange, types, label = t("wo
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const path = entitiesPath(campaignId);
-  const params = new URLSearchParams({ q: query.trim() });
-  if (types?.length === 1) params.set("type", types[0]!);
-  const results = useRequest<Entity[]>(open ? path + "?" + params : null, 0, true, 150);
+  const results = useRequest<EntityIndexEntry[]>(open
+    ? entityIndexPath(campaignId, { q: query.trim(), ...(types?.length && { types: types.join() }) }) : null, 0, true, 150);
   const selected = useRequest<Entity>(value ? path + "/" + encodeURIComponent(value) : null);
-  const places = useRequest<Entity[]>(open ? path + "?type=location" : null, 0, true);
-  const options = results?.data?.filter(entity => entity.id !== excludeId && (!types || types.includes(entity.type))).sort(byName);
+  const options = results?.data?.filter(entity => entity.id !== excludeId).sort(byName);
 
-  function choose(entity: Entity) {
+  function choose(entity: Choice) {
     onChange(entity.id);
     onSelect?.(entity);
     setOpen(false);
@@ -85,7 +85,7 @@ export function EntityPicker({ campaignId, value, onChange, types, label = t("wo
         {options?.map((entity, index) => <li id={id + "-" + index} role="option" aria-selected={index === active} key={entity.id}
           className={index === active ? "world-highlight" : undefined}
           onMouseDown={event => event.preventDefault()} onClick={() => choose(entity)}>
-          <Icon name={entityIcon(entity.type)} /> {entity.name} <small>{typeLabel(entity.type)} {places?.data?.find(place => place.id === entity.parentId)?.name}</small>
+          <Icon name={entityIcon(entity.type)} /> {entity.name} <small>{typeLabel(entity.type)} {entity.parentName}</small>
         </li>)}
       </ul>
     </div>}

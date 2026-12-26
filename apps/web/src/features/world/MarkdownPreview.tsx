@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import { Link } from "react-router-dom";
 import { tableDie, type TableRoll } from "@dmsp/generators";
@@ -11,7 +11,7 @@ import { remarkMentions } from "./mentions.js";
 import { errorText, save } from "./requests.js";
 
 /** `onAppend` (Table mode sessions) offers to copy a table roll into the session journal. */
-export default function MarkdownPreview({ campaignId, body, table = false, onAppend }: {
+export default memo(function MarkdownPreview({ campaignId, body, table = false, onAppend }: {
   campaignId: string; body: string; table?: boolean; onAppend?: (text: string) => void;
 }) {
   return <div className="world-markdown">
@@ -28,7 +28,7 @@ export default function MarkdownPreview({ campaignId, body, table = false, onApp
       {body}
     </Markdown>
   </div>;
-}
+});
 
 function textOf(children: ReactNode): string {
   return typeof children === "string" ? children : Array.isArray(children) ? children.map(textOf).join("") : "";
