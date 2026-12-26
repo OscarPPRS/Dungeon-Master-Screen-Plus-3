@@ -11,21 +11,20 @@ const kindRank = `CASE r.kind
   WHEN 'item' THEN 3 WHEN 'rule' THEN 4 WHEN 'section' THEN 5
   WHEN 'race' THEN 8 WHEN 'language' THEN 9 ELSE 7 END`;
 
-export function referenceSearch(db: BookDb) {
-  const columns = "r.ref, r.kind, r.name, r.source, r.facets";
-  const filter = "(@kinds IS NULL OR r.kind IN (SELECT value FROM json_each(@kinds)))";
+const columns = "r.ref, r.kind, r.name, r.source, r.facets";
+
+// One statement per kind filter: a single `r.kind = @kind` lets browsing walk `records_kind_name`
+// in order instead of scanning and sorting, and no filter at all avoids the generic `@kinds IS NULL` test.
+const filters = {
+  all: "1",
+  one: "r.kind = @kind",
+  many: "r.kind IN (SELECT value FROM json_each(@kinds))",
+} as const;
+
+function statements(db: BookDb, filter: string) {
   const browse = db.prepare(`
     SELECT ${columns} FROM records r WHERE ${filter}
     ORDER BY r.name COLLATE NOCASE, r.ref LIMIT @limit OFFSET @offset
-  `);
-  const aliasRecords = db.prepare(`
-    SELECT ${columns} FROM records r
-    WHERE r.name = @name COLLATE NOCASE AND r.kind = @kind
-      AND (@heading IS NULL OR EXISTS (
-        SELECT 1 FROM json_tree(r.raw, '$.entries') entry
-        WHERE entry.key = 'name' AND entry.value = @heading COLLATE NOCASE
-      ))
-    ORDER BY upper(r.source) IN ('PHB', 'MM', 'DMG') DESC, r.ref
   `);
   const ranked = `
     SELECT ${columns}, lower(trim(r.name)) AS group_name,
@@ -53,6 +52,26 @@ export function referenceSearch(db: BookDb) {
     FROM page JOIN grouped g USING (group_name)
     ORDER BY ${order.split(", ").map(column => "page." + column).join(", ")}, g.position
   `);
+  return { browse, search, groups };
+}
+
+export function referenceSearch(db: BookDb) {
+  const aliasRecords = db.prepare(`
+    SELECT ${columns} FROM records r
+    WHERE r.name = @name COLLATE NOCASE AND r.kind = @kind
+      AND (@heading IS NULL OR EXISTS (
+        SELECT 1 FROM json_tree(r.raw, '$.entries') entry
+        WHERE entry.key = 'name' AND entry.value = @heading COLLATE NOCASE
+      ))
+    ORDER BY upper(r.source) IN ('PHB', 'MM', 'DMG') DESC, r.ref
+  `);
+  const prepared = new Map<keyof typeof filters, ReturnType<typeof statements>>();
+  const forKinds = (kinds: BookKind[]) => {
+    const key = kinds.length === 0 ? "all" : kinds.length === 1 ? "one" : "many";
+    let found = prepared.get(key);
+    if (!found) prepared.set(key, found = statements(db, filters[key]));
+    return found;
+  };
   const decode = ({ facets, ref, kind, name, source }: Row): Summary =>
     ({ ref, kind, name, source, facets: JSON.parse(facets) });
 
@@ -65,7 +84,9 @@ export function referenceSearch(db: BookDb) {
         return rows.slice(offset, offset + limit);
       }
     }
-    const args = { kinds: kinds.length ? JSON.stringify(kinds) : null, limit, offset };
+    const { browse, search, groups } = forKinds(kinds);
+    const args = kinds.length === 1 ? { kind: kinds[0], limit, offset }
+      : kinds.length ? { kinds: JSON.stringify(kinds), limit, offset } : { limit, offset };
     const tokens = query.match(/[\p{L}\p{N}\p{M}]+/gu);
     if (query && !tokens) return [];
     const match = tokens?.map(token => `"${token}"*`).join(" AND ");

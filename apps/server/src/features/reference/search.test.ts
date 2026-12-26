@@ -39,3 +39,30 @@ it("ranks exact creatures and core sources first, and pages whole name groups", 
     db.close();
   }
 });
+
+it("browses one, several or no kinds with the same order and the kind index for a single kind", () => {
+  const db = new Database(":memory:");
+  try {
+    db.exec(`
+      CREATE TABLE records (id INTEGER PRIMARY KEY, ref TEXT, kind TEXT, name TEXT, source TEXT, facets TEXT, raw TEXT NOT NULL DEFAULT '{}');
+      CREATE INDEX records_kind_name ON records(kind, name COLLATE NOCASE, ref);
+      CREATE VIRTUAL TABLE record_search USING fts5(name, body, content='');
+    `);
+    const record = db.prepare("INSERT INTO records (ref, kind, name, source, facets) VALUES (?, ?, ?, ?, '{}')");
+    for (const [ref, kind, name] of [
+      ["item/b|x", "item", "beta"], ["item/a2|x", "item", "Alpha"], ["item/a1|x", "item", "alpha"],
+      ["spell/c|x", "spell", "Gamma"], ["creature/d|x", "creature", "Delta"],
+    ]) record.run(ref, kind, name, "X");
+    const search = referenceSearch(db);
+    const refs = (kinds: Parameters<typeof search>[1], offset = 0) => search("", kinds, 10, null, offset).map(row => row.ref);
+    expect(refs(["item"])).toEqual(["item/a1|x", "item/a2|x", "item/b|x"]);
+    expect(refs(["item"], 1)).toEqual(["item/a2|x", "item/b|x"]);
+    expect(refs(["item", "spell"])).toEqual(["item/a1|x", "item/a2|x", "item/b|x", "spell/c|x"]);
+    expect(refs([])).toEqual(["item/a1|x", "item/a2|x", "item/b|x", "creature/d|x", "spell/c|x"]);
+    const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT ref FROM records r WHERE r.kind = ?
+      ORDER BY r.name COLLATE NOCASE, r.ref LIMIT 1`).all("item") as Array<{ detail: string }>;
+    expect(plan.map(row => row.detail).join(" ")).not.toMatch(/TEMP B-TREE/);
+  } finally {
+    db.close();
+  }
+});

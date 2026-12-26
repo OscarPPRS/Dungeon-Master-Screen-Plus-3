@@ -88,6 +88,49 @@ export function listByFacet(db: BookDb, { environment, minCr, maxCr, limit }: Cr
   return rows.map(decode);
 }
 
+export interface EncounterCandidate {
+  ref: string;
+  name: string;
+  cr: number;
+  /** Only JSON `true` counts, as in the raw record. */
+  isNpc: boolean;
+  isNamedCreature: boolean;
+  /** The importer's mark for creatures that only an adventure prints. */
+  fromAdventure: boolean;
+}
+
+/**
+ * The creatures with the highest CR in `[0, maxCr]` (optionally in one environment) that `eligible` accepts,
+ * in `listByFacet` order, read as compact rows without decoding `raw`. Iterates by CR descending and stops
+ * once the CR drops below the first eligible one.
+ */
+export function highestEncounterCandidates(
+  db: BookDb, { environment, maxCr }: { environment?: string; maxCr: number },
+  eligible: (candidate: EncounterCandidate) => boolean,
+): EncounterCandidate[] {
+  const env = environment?.trim().toLowerCase();
+  // The flags are read per examined row: computing them in the ordered query would parse every `raw`.
+  const flags = db.prepare(`SELECT json_type(raw, '$.isNpc') = 'true' AS isNpc,
+    json_type(raw, '$.isNamedCreature') = 'true' AS isNamedCreature FROM records WHERE id = ?`);
+  const rows = db.prepare(`
+    SELECT r.id, r.ref, r.name, json_extract(r.facets, '$.cr') AS cr,
+      coalesce(json_extract(r.facets, '$.fromAdventure'), 0) AS fromAdventure
+    FROM records r
+    WHERE r.kind = 'creature' AND json_extract(r.facets, '$.cr') >= 0 AND json_extract(r.facets, '$.cr') <= @maxCr
+      ${env ? "AND r.id IN (SELECT recordId FROM creature_environments WHERE environment = @env)" : ""}
+    ORDER BY json_extract(r.facets, '$.cr') DESC, r.name COLLATE NOCASE, r.ref
+  `).iterate({ maxCr, ...(env ? { env } : {}) }) as IterableIterator<{ id: number; ref: string; name: string; cr: number; fromAdventure: number }>;
+  const best: EncounterCandidate[] = [];
+  for (const { id, ref, name, cr, fromAdventure } of rows) {
+    if (best.length && cr < best[0]!.cr) break;
+    const flag = flags.get(id) as { isNpc: 0 | 1; isNamedCreature: 0 | 1 };
+    const candidate = { ref, name, cr, isNpc: flag.isNpc === 1, isNamedCreature: flag.isNamedCreature === 1,
+      fromAdventure: Boolean(fromAdventure) };
+    if (eligible(candidate)) best.push(candidate);
+  }
+  return best;
+}
+
 export interface BookStats {
   total: number;
   byKind: Partial<Record<BookKind, number>>;

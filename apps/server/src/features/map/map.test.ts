@@ -64,10 +64,27 @@ it("uploads campaign assets, handles shared and version-specific markers, and sy
     expect(assetResponse.headers["content-type"]).toBe("image/png");
     expect(assetResponse.rawPayload).toEqual(bytes);
     expect((await app.inject(API_BASE + "/campaigns/" + otherCampaign + "/assets/" + asset.id)).statusCode).toBe(404);
+    const etag = assetResponse.headers.etag as string;
+    expect(etag).toBe(`"${asset.id}.0.${bytes.length}"`);
+    expect(assetResponse.headers["cache-control"]).toBe("private, no-cache");
+    const revalidated = await app.inject({ url: assets + "/" + asset.id, headers: { "if-none-match": `"other", W/${etag}` } });
+    expect(revalidated.statusCode).toBe(304);
+    expect(revalidated.rawPayload).toHaveLength(0);
+    expect(revalidated.headers["content-security-policy"]).toBe("sandbox");
+    expect(assetResponse.headers["content-security-policy"]).toBe("sandbox");
+    expect(assetResponse.headers["content-disposition"]).toBeUndefined();
+    expect((await app.inject({ url: assets + "/" + asset.id, headers: { "if-none-match": `"${asset.id}.1.${bytes.length}"` } })).statusCode).toBe(200);
+    expect((await app.inject({
+      url: API_BASE + "/campaigns/" + otherCampaign + "/assets/" + asset.id, headers: { "if-none-match": etag },
+    })).statusCode).toBe(404);
 
     const { response: pdf } = await upload(Buffer.from("%PDF-1.7\n%%EOF"), "test.pdf", "application/pdf");
     expect(pdf.statusCode, pdf.payload).toBe(201);
     expect(pdf.json()).toMatchObject({ mimeType: "application/pdf", width: null, height: null });
+    expect((await app.inject(assets + "/" + pdf.json().id)).headers).toMatchObject({
+      "content-type": "application/pdf", "content-security-policy": "sandbox",
+      "content-disposition": "attachment; filename*=UTF-8''test.pdf",
+    });
     const { response: invalid } = await upload(Buffer.from("not an image"), "invalid.png", "image/png");
     expect(invalid.statusCode).toBe(415);
 

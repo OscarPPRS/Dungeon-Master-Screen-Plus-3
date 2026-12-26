@@ -51,5 +51,5 @@ export function parseBookRef(ref: string): { kind: string; slug: string; source:
 export const EDITION_CUTOFF = "2024-09-01";
 
 export function isAllowedSource(published: string | null | undefined): boolean {
-  return typeof published === "string" && published < EDITION_CUTOFF;
+  return typeof published === "string" && /^\d{4}-\d{2}-\d{2}$/.test(published) && published < EDITION_CUTOFF;
 }
