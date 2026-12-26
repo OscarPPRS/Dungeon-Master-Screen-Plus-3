@@ -39,6 +39,8 @@ export interface Combatant {
   id: string;
   name: string;
   initiative: number;
+  /** A 0 that was really rolled or typed; without it, 0 means "no initiative yet". */
+  rolled?: boolean;
   hp: number;
   maxHp: number;
   ref?: string;
@@ -55,7 +57,8 @@ export interface Combatant {
   deathSaves?: { successes: number; failures: number };
   legendary?: { max: number; used: number };
   reactionUsed?: boolean;
-  concentration?: { spell: string; dc?: number };
+  /** `checks`: pending Constitution save DCs, one per damage source, oldest first. `dc`: the older single reminder. */
+  concentration?: { spell: string; dc?: number; checks?: number[] };
   /** Allies fight beside the party: they never count toward difficulty or XP. Default: PCs ally, others enemy. */
   side?: Side;
   /** A prepared reinforcement: out of the initiative order until it enters. */
@@ -79,11 +82,20 @@ export interface Encounter extends SyncFields {
   log?: { id?: string; at: string; text: string }[];
 }
 
-// Equal initiatives keep roster insertion order, including across reloads. Waiting reinforcements are not in the order.
+// Equal initiatives keep roster insertion order, including across reloads.
+function bySlot(a: Combatant, b: Combatant) {
+  return b.initiative - a.initiative || Number(a.kind === "lair") - Number(b.kind === "lair") || (a.order ?? 0) - (b.order ?? 0);
+}
+
+/** Display and turn order: the defeated sink to the end and waiting reinforcements are left out. */
 export function initiativeOrder(combatants: Combatant[]) {
-  return combatants.filter(row => !row.waiting).sort((a, b) =>
-    Number(isDefeated(a)) - Number(isDefeated(b)) || b.initiative - a.initiative ||
-    Number(a.kind === "lair") - Number(b.kind === "lair") || (a.order ?? 0) - (b.order ?? 0));
+  return combatants.filter(row => !row.waiting).sort((a, b) => Number(isDefeated(a)) - Number(isDefeated(b)) || bySlot(a, b));
+}
+
+/** Whether `id`'s place in the round comes before `activeId`'s, by score alone (defeated and waiting keep their place). */
+function slotBefore(combatants: Combatant[], id: string, activeId: string) {
+  const slots = [...combatants].sort(bySlot).map(row => row.id);
+  return slots.indexOf(id) < slots.indexOf(activeId);
 }
 
 export function isDefeated(row: Combatant) {
@@ -93,14 +105,21 @@ export function isDefeated(row: Combatant) {
 function expiry(row: Combatant, combatantId: string | null, at: "start" | "end", round: number) {
   return row.conditions.filter(({ expiresOn }) =>
     !expiresOn || expiresOn.combatantId !== combatantId || expiresOn.at !== at || expiresOn.round > round);
+}
 
+/** The condition's deadline went by without its source taking that turn (defeated, held back or gone). */
+function lapsed({ expiresOn }: Condition, combatants: Combatant[], activeId: string, round: number) {
+  if (!expiresOn || expiresOn.round > round) return false;
+  if (expiresOn.round < round) return true;
+  const source = combatants.find(row => row.id === expiresOn.combatantId);
+  return !!source && (!!source.waiting || isDefeated(source)) && slotBefore(combatants, source.id, activeId);
 }
 
 export function sideOf(row: Combatant): Side {
   return row.side ?? (row.kind === "pc" ? "ally" : "enemy");
 }
 
-export type HpState = "healthy" | "bloodied" | "down" | "defeated";
+type HpState = "healthy" | "bloodied" | "down" | "defeated";
 
 /** Bloodied at half HP or less; PCs at 0 are "down" (dying or stable), never dead by HP alone. */
 export function hpState(row: Combatant): HpState {
@@ -111,7 +130,7 @@ export function hpState(row: Combatant): HpState {
   return row.hp * 2 <= row.maxHp ? "bloodied" : "healthy";
 }
 
-export function rollDie(sides: number, roll = Math.random) {
+function rollDie(sides: number, roll = Math.random) {
   return 1 + Math.floor(roll() * sides);
 }
 
@@ -123,7 +142,7 @@ export function rollRecharge(resource: Resource, roll = Math.random): Resource {
 }
 
 /** Recharge rolls made for the combatant whose turn starts (spent abilities only). */
-export function startTurnRecharge(row: Combatant, roll = Math.random): Combatant {
+function startTurnRecharge(row: Combatant, roll = Math.random): Combatant {
   if (!row.resources?.some(entry => entry.kind === "recharge" && entry.used >= entry.max)) return row;
   return { ...row, resources: row.resources.map(entry => rollRecharge(entry, roll)) };
 }
@@ -150,7 +169,7 @@ function selectTurn(encounter: Encounter, acted: string[], roll = Math.random): 
   const activeId = (next ?? order[0])!.id;
   return { ...encounter, round, activeId, acted: next ? acted : [], combatants: encounter.combatants.map(row => ({
     ...row,
-    conditions: expiry(row, activeId, "start", round),
+    conditions: expiry(row, activeId, "start", round).filter(effect => !lapsed(effect, encounter.combatants, activeId, round)),
     ...(row.id === activeId ? {
       ...(row.reactionUsed && { reactionUsed: false }),
       ...(row.legendary && { legendary: { ...row.legendary, used: 0 } }),
@@ -159,28 +178,66 @@ function selectTurn(encounter: Encounter, acted: string[], roll = Math.random): 
   })) };
 }
 
+/** Conditions timed by a combatant that leaves end when the next one in the order starts its turn. */
+function handOverConditions(encounter: Encounter, id: string): Combatant[] {
+  const slots = [...encounter.combatants].sort(bySlot);
+  const index = slots.findIndex(row => row.id === id);
+  const stays = (row: Combatant) => row.id !== id && !row.waiting && !isDefeated(row);
+  const later = slots.slice(index + 1).find(stays);
+  const heir = later ?? slots.find(stays);
+  const rows = encounter.combatants.filter(row => row.id !== id);
+  if (!heir) return rows;
+  return rows.map(row => row.conditions.some(effect => effect.expiresOn?.combatantId === id) ? { ...row,
+    conditions: row.conditions.map(effect => effect.expiresOn?.combatantId === id ? { ...effect, expiresOn: {
+      combatantId: heir.id, at: "start" as const, round: effect.expiresOn.round + (later ? 0 : 1),
+    } } : effect) } : row);
+}
+
 export function removeCombatant(encounter: Encounter, id: string): Encounter {
-  const combatants = encounter.combatants.filter(row => row.id !== id);
+  const combatants = handOverConditions(encounter, id);
   const acted = encounter.acted.filter(row => row !== id);
   const updated = { ...encounter, combatants, acted };
   if (!combatants.length) return { ...updated, activeId: null, acted: [] };
   return encounter.activeId === id ? selectTurn(updated, acted) : updated;
 }
 
+/** The `order` that places a newcomer after everyone it ties with, even when the DM rearranged the tie. */
+function lastOrder(combatants: Combatant[]) {
+  return combatants.reduce((max, row) => Math.max(max, (row.order ?? 0) + 1), 0);
+}
+
+/** Newcomers whose place in the running round has gone by wait for the next one; nobody is skipped or repeated. */
+function seatNewcomers(encounter: Encounter, ids: readonly string[]): Encounter {
+  const { round, finished, activeId, acted, combatants } = encounter;
+  if (!round || finished || !activeId) return encounter;
+  const passed = ids.filter(id => !acted.includes(id) && slotBefore(combatants, id, activeId));
+  return passed.length ? { ...encounter, acted: [...acted, ...passed] } : encounter;
+}
+
 export function addCombatant(encounter: Encounter, row: Combatant): Encounter {
-  return {
-    ...encounter,
-    combatants: [...encounter.combatants, row],
-    activeId: encounter.round && !encounter.finished && !encounter.activeId && !isDefeated(row) && !row.waiting
-      ? row.id : encounter.activeId,
-  };
+  const arranged = encounter.combatants.some(item => item.order !== undefined);
+  const added = arranged ? { ...row, order: lastOrder(encounter.combatants) } : row;
+  const next = { ...encounter, combatants: [...encounter.combatants, added] };
+  if (row.waiting) return next;
+  if (encounter.round && !encounter.finished && !encounter.activeId && !isDefeated(row)) return { ...next, activeId: row.id };
+  return seatNewcomers(next, [row.id]);
+}
+
+/** Whether a combatant still has no initiative: a plain 0 that nobody rolled or typed. */
+export function needsInitiative(row: Combatant) {
+  return row.initiative === 0 && !row.rolled;
+}
+
+/** A known score, marked as such when it is 0. */
+function scored(initiative: number): Pick<Combatant, "initiative" | "rolled"> {
+  return { initiative, rolled: initiative === 0 ? true : undefined };
 }
 
 /** Sets a score; grouped copies move together so they keep acting consecutively. */
 export function setInitiative(encounter: Encounter, id: string, initiative: number): Encounter {
   const group = encounter.combatants.find(row => row.id === id)?.group;
   return { ...encounter, combatants: encounter.combatants.map(row =>
-    row.id === id || (group && row.group === group && !row.waiting) ? { ...row, initiative } : row) };
+    row.id === id || (group && row.group === group && !row.waiting) ? { ...row, ...scored(initiative) } : row) };
 }
 
 /**
@@ -220,9 +277,9 @@ export function rollMonsterInitiative(encounter: Encounter, roll = Math.random):
   const groups = new Map<string, number>();
   return { ...encounter, combatants: encounter.combatants.map(row => {
     if (row.kind === "pc" || row.kind === "lair" || row.waiting) return row;
-    if (!row.group) return { ...row, initiative: rollInitiative(row.dexMod, roll) };
+    if (!row.group) return { ...row, ...scored(rollInitiative(row.dexMod, roll)) };
     if (!groups.has(row.group)) groups.set(row.group, rollInitiative(row.dexMod, roll));
-    return { ...row, initiative: groups.get(row.group)! };
+    return { ...row, ...scored(groups.get(row.group)!) };
   }) };
 }
 
@@ -234,6 +291,7 @@ export function enterCombat(encounter: Encounter, ids: readonly string[], roll =
   const entering = new Set(ids.filter(id => encounter.combatants.some(row => row.id === id && row.waiting)));
   if (!entering.size) return encounter;
   const groups = new Map<string, number>();
+  let order = lastOrder(encounter.combatants);
   const combatants = encounter.combatants.map(row => {
     if (!entering.has(row.id)) return row;
     const { waiting: _, ...rest } = row;
@@ -242,7 +300,7 @@ export function enterCombat(encounter: Encounter, ids: readonly string[], roll =
       if (!groups.has(row.group)) groups.set(row.group, initiative);
       initiative = groups.get(row.group)!;
     }
-    return { ...rest, initiative };
+    return { ...rest, ...scored(initiative), order: order++ };
   });
   const next = { ...encounter, combatants };
   if (!encounter.round || encounter.finished) return next;
@@ -250,10 +308,7 @@ export function enterCombat(encounter: Encounter, ids: readonly string[], roll =
     const first = initiativeOrder(combatants).find(row => entering.has(row.id) && !isDefeated(row));
     return first ? { ...next, activeId: first.id } : next;
   }
-  const order = initiativeOrder(combatants);
-  const activeIndex = order.findIndex(row => row.id === encounter.activeId);
-  const passed = order.slice(0, Math.max(0, activeIndex)).filter(row => entering.has(row.id)).map(row => row.id);
-  return { ...next, acted: [...encounter.acted, ...passed] };
+  return seatNewcomers(next, [...entering]);
 }
 
 /** Holds a combatant back as a reinforcement (never the one whose turn it is). */
@@ -279,7 +334,8 @@ export function adjustHp(row: Combatant, delta: number): Combatant {
     ...(hp > 0 && delta > 0 && { defeated: false, ...(row.deathSaves && { deathSaves: { successes: 0, failures: 0 } }) }),
     ...(hp === 0 && row.kind !== "pc" && row.kind !== "lair" && { defeated: true }),
     ...(row.concentration && damage > 0 && {
-      concentration: hp === 0 ? undefined : { ...row.concentration, dc: Math.max(row.concentration.dc ?? 0, concentrationDc(damage)) },
+      concentration: hp === 0 ? undefined : { spell: row.concentration.spell,
+        checks: [...pendingSaves(row), concentrationDc(damage)].slice(-20) },
     }),
   };
 }
@@ -297,7 +353,13 @@ export function addCondition(row: Combatant, encounter: Pick<Encounter, "activeI
   const at = duration === "source" ? "end" as const : "start" as const;
   const round = encounter.round === 0 ? (at === "start" ? 2 : 1) : encounter.round + 1;
   const expiresOn = duration === "manual" ? undefined : { combatantId: source, at, round };
-  return { ...row, conditions: [...row.conditions, { ...condition, ...(expiresOn && { expiresOn }) }] };
+  return { ...row, ...(incapacitates(condition) && { concentration: undefined }),
+    conditions: [...row.conditions, { ...condition, ...(expiresOn && { expiresOn }) }] };
+}
+
+/** 2014: these conditions include being incapacitated, which ends concentration. */
+function incapacitates(condition: Condition) {
+  return ["incapacitated", "paralyzed", "petrified", "stunned", "unconscious"].includes(condition.kind ?? "");
 }
 
 export function setHp(row: Combatant, points: number): Combatant {
@@ -310,8 +372,30 @@ export function setHp(row: Combatant, points: number): Combatant {
   };
 }
 
+/** 2014: DC 10 or half the damage, whichever is higher, with no upper cap. */
 export function concentrationDc(damage: number) {
   return Math.max(10, Math.floor(damage / 2));
+}
+
+/** DCs of the concentration saves still to be made, oldest first. */
+export function pendingSaves(row: Pick<Combatant, "concentration">): number[] {
+  return row.concentration?.checks ?? (row.concentration?.dc ? [row.concentration.dc] : []);
+}
+
+/** Settles the oldest pending save: kept leaves the rest pending, lost ends concentration. */
+export function resolveSave(row: Combatant, kept: boolean): Combatant {
+  if (!row.concentration || !kept) return { ...row, concentration: undefined };
+  const checks = pendingSaves(row).slice(1);
+  return { ...row, concentration: { spell: row.concentration.spell, ...(checks.length && { checks }) } };
+}
+
+/** Names of those whose concentration the rules just ended (0 HP or incapacitated), not the DM by hand. */
+export function concentrationEnded(before: Encounter, after: Encounter) {
+  return after.combatants.filter(row => {
+    const prior = before.combatants.find(item => item.id === row.id);
+    return prior?.concentration && !row.concentration && ((row.hp === 0 && prior.hp > 0) ||
+      row.conditions.some(effect => incapacitates(effect) && !prior.conditions.some(item => item.id === effect.id)));
+  }).map(row => row.name);
 }
 
 /** Elapsed in-game combat time in seconds (6 seconds per round). */
@@ -413,7 +497,6 @@ export function combatSummary(encounter: Encounter, activePcCount: number) {
     sideOf(row) !== "ally" && isDefeated(row));
   const xp = defeated.reduce((sum, row) => sum + (row.xp ?? 0), 0);
   return { defeated, xp, perPc: activePcCount ? Math.floor(xp / activePcCount) : undefined, rounds: encounter.round };
-
 }
 
 export function referenceHp(raw: unknown) {
@@ -574,7 +657,7 @@ export function rollDice(formula: string, roll = Math.random) {
   return total;
 }
 
-export function referenceHpFormula(raw: unknown) {
+function referenceHpFormula(raw: unknown) {
   if (!raw || typeof raw !== "object" || !("hp" in raw)) return undefined;
   const hp = raw.hp;
   if (!hp || typeof hp !== "object" || !("formula" in hp)) return undefined;
@@ -606,7 +689,7 @@ export function combatantTemplate(row: Combatant): CreatureTemplate {
     ...(!!row.resources?.length && { resources: row.resources.map(({ id: _, ...entry }) => entry) }) };
 }
 
-export interface CreatureOptions {
+interface CreatureOptions {
   newId: () => string;
   roll?: () => number;
   rollHp?: boolean;
@@ -628,7 +711,7 @@ export function creatureCombatants(template: CreatureTemplate, existing: readonl
     const stats = Object.fromEntries(Object.entries(template.stats).filter(([, value]) => value !== undefined));
     const resources = freshResources(template.resources);
     return {
-      id: newId(), name, kind: "monster" as const, initiative: shared ?? rollInitiative(template.stats.dexMod, roll),
+      id: newId(), name, kind: "monster" as const, ...scored(shared ?? rollInitiative(template.stats.dexMod, roll)),
       ...(group && { group }), ...(waiting && { waiting: true }), ...(resources && { resources }),
       // Unknown HP (no average in the stat block): keep it in the fight at 0 / 0 until the DM sets it.
       hp: maxHp, maxHp, ...(maxHp === 0 && { defeated: false }), conditions: [], ...stats,
@@ -663,11 +746,11 @@ export function pcCombatant(pc: Pick<EntityOf<"pc">, "id" | "name" | "data">): C
   };
 }
 
-/** Rolls d20 + initiative bonus for PCs still at 0 (no score entered yet). */
+/** Rolls d20 + initiative bonus for PCs without a score. */
 export function rollMissingPcInitiative(encounter: Encounter, roll = Math.random): Encounter {
-  if (!encounter.combatants.some(row => row.kind === "pc" && row.initiative === 0)) return encounter;
-  return { ...encounter, combatants: encounter.combatants.map(row => row.kind === "pc" && row.initiative === 0 && !isDefeated(row)
-    ? { ...row, initiative: rollInitiative(row.sheet?.initiativeBonus ?? row.dexMod ?? 0, roll) } : row) };
+  if (!encounter.combatants.some(row => row.kind === "pc" && needsInitiative(row))) return encounter;
+  return { ...encounter, combatants: encounter.combatants.map(row => row.kind === "pc" && needsInitiative(row) && !isDefeated(row)
+    ? { ...row, ...scored(rollInitiative(row.sheet?.initiativeBonus ?? row.dexMod ?? 0, roll)) } : row) };
 }
 
 /**
@@ -678,8 +761,8 @@ export function rollMissingPcInitiative(encounter: Encounter, roll = Math.random
 export function startPrepared(encounter: Encounter, roll = Math.random): { encounter: Encounter; needsParty: boolean } {
   if (encounter.finished || encounter.round > 0) return { encounter, needsParty: false };
   const monsters = encounter.combatants.filter(row => row.kind !== "pc" && row.kind !== "lair" && !row.waiting);
-  const rolled = monsters.length && monsters.every(row => row.initiative === 0) ? rollMonsterInitiative(encounter, roll) : encounter;
-  if (rolled.combatants.some(row => row.kind === "pc" && !row.waiting && !isDefeated(row) && row.initiative === 0)) {
+  const rolled = monsters.length && monsters.every(needsInitiative) ? rollMonsterInitiative(encounter, roll) : encounter;
+  if (rolled.combatants.some(row => row.kind === "pc" && !row.waiting && !isDefeated(row) && needsInitiative(row))) {
     return { encounter: rolled, needsParty: true };
   }
   return { encounter: nextTurn(rolled, roll), needsParty: false };

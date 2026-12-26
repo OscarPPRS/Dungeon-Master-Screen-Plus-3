@@ -6,7 +6,7 @@ import { steps, type Step } from "./steps.js";
 const MENTION = /@\[([^\]]+)\]\((?:entity|5e):[^)\s]+\)/g;
 
 /** Mentions read as their label; whitespace collapses so snippets stay on one line. */
-export function plainText(text: string) {
+function plainText(text: string) {
   return text.replace(MENTION, "$1").replace(/\s+/g, " ").trim();
 }
 
@@ -66,7 +66,7 @@ export function matchText(raw: string, terms: string[], radius = 70): Omit<Journ
   };
 }
 
-export function searchTerms(query: string) {
+function searchTerms(query: string) {
   return fold(query).folded.split(/\s+/).filter(Boolean);
 }
 

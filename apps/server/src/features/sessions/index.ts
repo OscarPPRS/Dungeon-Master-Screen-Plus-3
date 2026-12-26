@@ -1,6 +1,5 @@
-import { discoveries } from "./discoveries.js";
 import { randomUUID } from "node:crypto";
-import { API_BASE, ROUTES, SyncFields } from "@dmsp/shared";
+import { API_BASE, ROUTES, SyncFields, discoveries } from "@dmsp/shared";
 import type { Statement } from "better-sqlite3";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";

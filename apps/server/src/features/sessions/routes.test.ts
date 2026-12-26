@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { API_BASE, ROUTES, type Campaign } from "@dmsp/shared";
+import { API_BASE, ROUTES, discoveries, type Campaign } from "@dmsp/shared";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { discoveries } from "./discoveries.js";
 import { buildApp } from "../../core/app.js";
 import { openDb } from "../../db/db.js";
 

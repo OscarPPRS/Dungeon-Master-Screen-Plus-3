@@ -6,7 +6,7 @@ import { useDice } from "../reference/dice/index.js";
 import { CombatReference } from "./CombatReference.js";
 import { CombatSheet, NumberPad, conditionLabel, signed } from "./CombatActions.js";
 import { freshRecord } from "../map/requests.js";
-import { hpState, isDefeated, rollRecharge, sideOf, tracksHp, type Combatant, type Resource, type Side } from "./model.js";
+import { hpState, isDefeated, pendingSaves, resolveSave, rollRecharge, sideOf, tracksHp, type Combatant, type Resource, type Side } from "./model.js";
 
 const sides: Side[] = ["enemy", "ally", "neutral"];
 
@@ -19,7 +19,7 @@ export function HpStateBadge({ row }: { row: Combatant }) {
   return <span className="combat-status"><Icon name="skull" />{t("combat.defeated")}</span>;
 }
 
-export function resourceLabel(entry: Resource) {
+function resourceLabel(entry: Resource) {
   if (entry.kind === "slot") return t("combat.slotLevel").replace("{level}", String(entry.level ?? 1));
   if (entry.kind === "recharge") {
     const from = entry.recharge ?? 6;
@@ -124,7 +124,7 @@ export function CombatHp({ row }: { row: Combatant }) {
 }
 
 /** The DM's reference copy of a PC's combat numbers (typed once on the PC record). */
-export function PcStatblock({ row }: { row: Combatant }) {
+function PcStatblock({ row }: { row: Combatant }) {
   const sheet = row.sheet ?? {};
   const facts: Array<[string, string | number | undefined]> = [
     [t("combat.ac"), row.ac],
@@ -157,6 +157,7 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
   const dice = useDice();
   const [showReference, setShowReference] = useState(false);
   const [stats, setStats] = useState(false);
+  const [dc] = pendingSaves(row);
   const monsterLike = row.kind !== "pc" && row.kind !== "lair";
   return <Card as="section" className="combat-card" aria-label={row.name} data-hp-state={hpState(row)}>
     <header className="combat-profile">
@@ -224,17 +225,15 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
             }} />
         </label>
         {row.concentration && <Chip>{row.concentration.spell}</Chip>}
-        {row.concentration?.dc && <div className="combat-row" role="status">
-          <strong>{t("combat.concentrationSave").replace("{dc}", String(row.concentration.dc))}</strong>
+        {dc !== undefined && <div className="combat-row" role="status">
+          <strong>{t("combat.concentrationSave").replace("{dc}", String(dc))}</strong>
           <Button icon="dice" onClick={() => {
             const con = row.sheet?.saves?.con;
             const expr = con === undefined ? "1d20" : con >= 0 ? `1d20+${con}` : `1d20${con}`;
-            dice.roll(expr, `${row.name}: ${t("combat.concentrationSave").replace("{dc}", String(row.concentration!.dc))}`);
+            dice.roll(expr, `${row.name}: ${t("combat.concentrationSave").replace("{dc}", String(dc))}`);
           }}>{t("combat.concentrationRoll")}</Button>
-          <Button onClick={() => void update(current => ({ ...current,
-            concentration: current.concentration ? { spell: current.concentration.spell } : undefined,
-          }))}>{t("combat.kept")}</Button>
-          <Button variant="danger" onClick={() => void update(current => ({ ...current, concentration: undefined }))}>{t("combat.lost")}</Button>
+          <Button onClick={() => void update(current => resolveSave(current, true))}>{t("combat.kept")}</Button>
+          <Button variant="danger" onClick={() => void update(current => resolveSave(current, false))}>{t("combat.lost")}</Button>
         </div>}
       </>}
       {editable && <details>

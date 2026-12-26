@@ -41,7 +41,7 @@ function ModeChooser() {
   );
 }
 
-/** Route tree. Each feature agent replaces its Placeholder with its own route module. */
+/** Route tree. Each feature adds its own lazy route module here. */
 const router = createBrowserRouter([
   { path: "/", element: <ModeChooser /> },
   {

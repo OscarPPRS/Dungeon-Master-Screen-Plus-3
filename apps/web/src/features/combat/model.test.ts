@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addCombatant, addCombatants, combatantTemplate, combatSeconds, conditionExhaustionLevel, creatureCombatants, creatureTemplate, duplicateEncounter, exhaustionLevel, numberedNames, pcCombatant,
+import { needsInitiative, pendingSaves, resolveSave, concentrationEnded, addCombatant, addCombatants, combatantTemplate, combatSeconds, conditionExhaustionLevel, creatureCombatants, creatureTemplate, duplicateEncounter, exhaustionLevel, numberedNames, pcCombatant,
   rollDice, rollMissingPcInitiative, isDefeated, hpState, referenceResources, rollRecharge, enterCombat, holdBack, setExhaustion, setInitiative,
   reorderCombatants, rollMonsterInitiative, initiativeOrder, enemyXp, rosterSummary, startPrepared, type Resource, addCondition, adjustHp, applyHp, combatSummary, concentrationDc, nextTurn, referenceHp, referenceStats, removeCombatant, rollInitiative, setHp, type Combatant, type Encounter } from "./model.js";
 
@@ -93,7 +93,7 @@ it("applies group damage, absorbs temporary HP, and calculates concentration and
   ]);
   const damaged = applyHp(initial, ["first", "second", "pc"], -23);
   expect(damaged.combatants.map(item => item.hp)).toEqual([0, 0, 10, 3]);
-  expect(damaged.combatants[2]).toMatchObject({ concentration: { dc: 11 }, tempHp: 0 });
+  expect(damaged.combatants[2]).toMatchObject({ concentration: { checks: [11] }, tempHp: 0 });
   expect(concentrationDc(7)).toBe(10);
   expect(combatSummary(damaged, 4)).toMatchObject({ xp: 250, perPc: 62 });
   expect(combatSummary(damaged, 0)).toMatchObject({ xp: 250, perPc: undefined });
@@ -474,12 +474,20 @@ it("computes concentration DCs across damage ranges and elapsed combat seconds",
 
   const caster: Combatant = { ...row("mage", 15), kind: "pc", hp: 40, maxHp: 40, concentration: { spell: "Haste" } };
   const hit1 = adjustHp(caster, -24);
-  expect(hit1.concentration).toEqual({ spell: "Haste", dc: 12 });
-  // Smaller subsequent hit keeps the higher pending DC.
+  expect(hit1.concentration).toEqual({ spell: "Haste", checks: [12] });
+  // Each damage source asks for its own save.
   const hit2 = adjustHp(hit1, -6);
-  expect(hit2.concentration).toEqual({ spell: "Haste", dc: 12 });
+  expect(hit2.concentration).toEqual({ spell: "Haste", checks: [12, 10] });
   // Healing does not alter concentration.
-  expect(adjustHp(hit2, 5).concentration).toEqual({ spell: "Haste", dc: 12 });
+  expect(adjustHp(hit2, 5).concentration).toEqual({ spell: "Haste", checks: [12, 10] });
+  expect(resolveSave(hit2, true).concentration).toEqual({ spell: "Haste", checks: [10] });
+  expect(resolveSave(resolveSave(hit2, true), true).concentration).toEqual({ spell: "Haste" });
+  expect(resolveSave(hit2, false).concentration).toBeUndefined();
+  // Encounters stored before this kept a single DC.
+  const stored: Combatant = { ...caster, concentration: { spell: "Haste", dc: 14 } };
+  expect(pendingSaves(stored)).toEqual([14]);
+  expect(adjustHp(stored, -2).concentration).toEqual({ spell: "Haste", checks: [14, 10] });
+  expect(resolveSave(stored, true).concentration).toEqual({ spell: "Haste" });
   // Dropping to 0 HP breaks concentration.
   expect(adjustHp(hit2, -50).concentration).toBeUndefined();
 
@@ -597,4 +605,98 @@ it("duplicates an encounter into a clean prepared copy with fresh IDs and remapp
   expect(shade).toMatchObject({ hp: 0, maxHp: 0, defeated: false, waiting: true });
   expect(pc).toMatchObject({ name: "Nara", hp: 25, maxHp: 25, conditions: [] });
   expect(pc!.deathSaves).toBeUndefined();
+});
+
+it("ends concentration with 2014 incapacitating conditions and reports only what the rules ended", () => {
+  const caster: Combatant = { ...row("mage", 15), concentration: { spell: "Bless" } };
+  const effect = (kind: string) => ({ id: kind, name: kind, kind, turns: null });
+  const state = encounter([caster]);
+  expect(addCondition(caster, state, effect("prone"), "manual").concentration).toEqual({ spell: "Bless" });
+  for (const kind of ["incapacitated", "paralyzed", "petrified", "stunned", "unconscious"]) {
+    const next = { ...state, combatants: [addCondition(caster, state, effect(kind), "manual")] };
+    expect(next.combatants[0]!.concentration).toBeUndefined();
+    expect(concentrationEnded(state, next)).toEqual(["mage"]);
+  }
+  expect(concentrationEnded(state, applyHp(state, ["mage"], -3))).toEqual(["mage"]);
+  expect(concentrationEnded(state, { ...state, combatants: [resolveSave(caster, false)] })).toEqual([]);
+});
+
+it("clears 2014 surprise at the end of the creature's own first turn", () => {
+  const before = encounter([row("a", 14), row("b", 10)]);
+  const surprise = { id: "s", name: "Surprised", kind: "surprised", turns: null };
+  let state = nextTurn({ ...before, combatants: before.combatants.map(item => item.id === "b" ? addCondition(item, before, surprise, "source") : item) });
+  expect(names(state, "b")).toEqual(["s"]);
+  state = nextTurn(state);
+  expect(state.activeId).toBe("b");
+  expect(names(state, "b")).toEqual(["s"]);
+  expect(names(nextTurn(state), "b")).toEqual([]);
+});
+
+it.each(["defeated", "removed", "held back"])("ends timed conditions when their %s source's turn would have come", how => {
+  for (const duration of ["round", "source"] as const) {
+    let state = nextTurn(nextTurn(encounter([row("a", 20), row("mage", 15), row("b", 10), row("ogre", 5)])));
+    expect(state.activeId).toBe("mage");
+    state = { ...state, combatants: state.combatants.map(item => item.id === "ogre" ? addCondition(item, state, prone, duration) : item) };
+    state = nextTurn(state);
+    state = how === "defeated" ? applyHp(state, ["mage"], -9) : how === "removed" ? removeCombatant(state, "mage") : holdBack(state, "mage");
+    state = nextTurn(nextTurn(state));
+    // Round 2 before the mage's place in the order: still on.
+    expect(state).toMatchObject({ round: 2, activeId: "a" });
+    expect(names(state, "ogre")).toEqual(["prone"]);
+    state = nextTurn(state);
+    expect(state.activeId).toBe("b");
+    expect(names(state, "ogre")).toEqual([]);
+  }
+});
+
+it("ends conditions of a source that left while last in the order, and those already overdue in stored encounters", () => {
+  let state = nextTurn(nextTurn(encounter([row("a", 20), row("mage", 5)])));
+  state = { ...state, combatants: state.combatants.map(item => item.id === "a" ? addCondition(item, state, prone, "round") : item) };
+  state = removeCombatant(state, "mage");
+  expect(state).toMatchObject({ round: 2, activeId: "a" });
+  expect(names(state, "a")).toEqual(["prone"]);
+  expect(names(nextTurn(state), "a")).toEqual([]);
+  const overdue = { ...prone, expiresOn: { combatantId: "gone", at: "start" as const, round: 2 } };
+  const stored = { ...encounter([{ ...row("a", 20), conditions: [overdue] }, row("b", 5)]), round: 4, activeId: "a" };
+  expect(names(nextTurn(stored), "a")).toEqual([]);
+});
+
+it("treats a real 0 as an initiative and a bare 0 as missing", () => {
+  const pc: Combatant = { ...row("slow", 0), kind: "pc" };
+  const fight = encounter([pc, { ...row("late", 0), kind: "pc" }, row("wolf", 7)]);
+  expect(needsInitiative(pc)).toBe(true);
+  const typed = setInitiative(fight, "slow", 0);
+  expect(typed.combatants.map(needsInitiative)).toEqual([false, true, false]);
+  expect(startPrepared(typed).needsParty).toBe(true);
+  const rolled = rollMissingPcInitiative(typed, () => d(12, 20));
+  expect(rolled.combatants.map(item => item.initiative)).toEqual([0, 12, 7]);
+  expect(startPrepared(rolled)).toMatchObject({ needsParty: false, encounter: { round: 1, activeId: "late" } });
+  // A d20 that adds up to 0 counts as rolled, for PCs and monsters alike.
+  const clumsy = { ...pc, sheet: { initiativeBonus: -2 } };
+  expect(rollMissingPcInitiative(encounter([clumsy]), () => d(2, 20)).combatants[0]).toMatchObject({ initiative: 0, rolled: true });
+  const zombie = { ...row("zombie", 0), dexMod: -2 };
+  const shambling = rollMonsterInitiative(encounter([zombie]), () => d(2, 20));
+  expect(startPrepared(shambling, () => d(20, 20)).encounter.combatants[0]!.initiative).toBe(0);
+  expect(startPrepared(encounter([zombie]), () => d(20, 20)).encounter.combatants[0]!.initiative).toBe(18);
+});
+
+it("lets reinforcements act this round when the active combatant is already defeated", () => {
+  const ogre: Combatant = { ...row("ogre", 0), waiting: true };
+  let state = nextTurn(encounter([row("a", 15), row("b", 10), ogre]));
+  state = applyHp(state, ["a"], -9);
+  const late = enterCombat(state, ["ogre"], () => d(4, 20));
+  expect(late.acted).toEqual([]);
+  expect(nextTurn(nextTurn(late))).toMatchObject({ round: 1, activeId: "ogre" });
+  expect(enterCombat(state, ["ogre"], () => d(18, 20)).acted).toEqual(["ogre"]);
+});
+
+it("seats newcomers after ties and never lets them jump the running round", () => {
+  const running = nextTurn(nextTurn(encounter([row("a", 15), row("b", 10), row("c", 5)])));
+  expect(running.activeId).toBe("b");
+  expect(addCombatant(running, row("late", 18)).acted).toEqual(["a", "late"]);
+  expect(addCombatant(running, row("tied", 10)).acted).toEqual(["a"]);
+  expect(nextTurn(addCombatant(running, row("tied", 10))).activeId).toBe("tied");
+  const arranged = encounter([{ ...row("south", 8), order: 0 }, { ...row("north", 8), order: 1 }, { ...row("west", 0), waiting: true }]);
+  expect(initiativeOrder(addCombatant(arranged, row("east", 8)).combatants).map(item => item.id)).toEqual(["south", "north", "east"]);
+  expect(initiativeOrder(enterCombat(arranged, ["west"], () => d(8, 20)).combatants).map(item => item.id)).toEqual(["south", "north", "west"]);
 });

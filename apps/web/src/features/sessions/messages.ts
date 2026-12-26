@@ -1,6 +1,4 @@
 export const sessionsMessages = {
-  "sessions.campaign": "Campaign",
-  "sessions.pickCampaign": "Choose a campaign",
   "sessions.pickSession": "Session",
   "sessions.name": "Session title",
   "sessions.selectSession": "Choose a session",
@@ -48,7 +46,6 @@ export const sessionsMessages = {
   "sessions.castAdd": "Add to the cast",
   "sessions.castMentioned": "Mentioned in the notes and not in the cast: {names}",
   "sessions.castAddAll": "Add all mentioned",
-  "sessions.castRemove": "Remove {name} from the cast",
   "sessions.castEmpty": "Nothing marked yet.",
   "sessions.castMissing": "Not available on this device",
   "sessions.combats": "Prepared combats",

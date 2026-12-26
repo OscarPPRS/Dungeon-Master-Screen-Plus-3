@@ -16,7 +16,7 @@ import { entitiesPath, save, sortedByName, useRequest, worldUrl } from "../world
 export const combatsPath = (campaignId: string) => ROUTES.combats.replace(":campaignId", encodeURIComponent(campaignId));
 
 /** Entities mentioned anywhere in the prep notes that are not in the cast yet, in first-mention order. */
-export function mentionedOutsideCast(prep: SessionPrep, cast: readonly string[]) {
+function mentionedOutsideCast(prep: SessionPrep, cast: readonly string[]) {
   const listed = new Set(cast);
   return mentionedEntityIds(Object.values(prep).join("\n")).filter(id => !listed.has(id));
 }

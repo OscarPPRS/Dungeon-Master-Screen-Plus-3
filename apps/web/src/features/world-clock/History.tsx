@@ -1,7 +1,7 @@
 ﻿import { useState } from "react";
 import { ROUTES, type Page } from "@dmsp/shared";
 import { Icon, Button, useConfirm, useToast } from "../../core/ui/index.js";
-import { getLanguage, t } from "../../core/i18n.js";
+import { t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { save, useRequest } from "../world/requests.js";
 import type { PartyMapMove } from "./party-map.js";
@@ -49,15 +49,6 @@ function HistoryPage({ path, cursor, onUndo }: { path: string; cursor?: string; 
     {page?.nextCursor && (older ? <HistoryPage path={path} cursor={page.nextCursor} />
       : <Button onClick={() => setOlder(true)}>{t("clock.more")}</Button>)}
   </>;
-}
-
-
-function relativeTime(timestamp: string) {
-  const seconds = (Date.parse(timestamp) - Date.now()) / 1000;
-  const formatter = new Intl.RelativeTimeFormat(getLanguage(), { numeric: "auto" });
-  if (Math.abs(seconds) >= 86400) return formatter.format(Math.round(seconds / 86400), "day");
-  if (Math.abs(seconds) >= 3600) return formatter.format(Math.round(seconds / 3600), "hour");
-  return formatter.format(Math.round(seconds / 60), "minute");
 }
 
 function ActivityUndo({ path, onUndo }: { path: string; onUndo: () => void }) {

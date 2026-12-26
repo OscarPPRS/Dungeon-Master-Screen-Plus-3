@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ROUTES, type Entity, type EntityOf } from "@dmsp/shared";
 import { xpDifficulty } from "@dmsp/generators";
@@ -10,11 +10,12 @@ import { freshRecord } from "../map/requests.js";
 import { useDice } from "../reference/dice/index.js";
 import { campaignKey, entitiesPath, errorText, remove, useRequest } from "../world/requests.js";
 import { CombatantCard, CombatHp, CombatInitiative, CombatPortrait, HpStateBadge } from "./CombatantCard.js";
-import { QuickAdd } from "./QuickAdd.js";
-import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, combatSeconds, duplicateEncounter, enemyXp, enterCombat, holdBack, hpState, initiativeOrder, isDefeated, nextTurn,
-  numberedNames, pcCombatant, removeCombatant, reorderCombatants, rollMissingPcInitiative, rollMonsterInitiative, setInitiative, sideOf,
+import { QuickAdd, type Apply } from "./QuickAdd.js";
+import { fingerprint, lastEncounter, readContext, rememberEncounter, turnKey, undoLimit, writeContext, type UndoStep } from "./context.js";
+import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, combatSeconds, concentrationEnded, duplicateEncounter, enemyXp, enterCombat, holdBack, hpState, initiativeOrder, isDefeated, nextTurn,
+  numberedNames, pcCombatant, pendingSaves, removeCombatant, resolveSave, reorderCombatants, rollMissingPcInitiative, rollMonsterInitiative, setInitiative, sideOf,
   startPrepared, tracksHp, type Combatant, type Encounter } from "./model.js";
-import { CombatActions, CombatSheet, PartyInitiative, conditionIcon, conditionLabel } from "./CombatActions.js";
+import { CombatActions, CombatSheet, PartyInitiative, conditionIcon, conditionLabel, joinMessage } from "./CombatActions.js";
 import { CombatSummary, formatLogTime } from "./CombatSummary.js";
 import "./combat.css";
 
@@ -45,7 +46,10 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
   }, [live.status, live.pending, toast]);
   const encounters = Object.values(live.records).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const encounterId = query.get("encounter");
-  const current = encounterId ? live.records[encounterId] : encounters[0];
+  // Without one in the URL (the Combat tab), reopen the encounter this browser tab was on unless it is over.
+  const remembered = live.records[lastEncounter(campaignId) ?? ""];
+  const current = encounterId ? live.records[encounterId] : remembered && !remembered.finished ? remembered : encounters[0];
+  useEffect(() => { if (encounterId) rememberEncounter(campaignId, encounterId); }, [campaignId, encounterId]);
   // `?start=1` (Start from the session at the table): wait until the local copy is at least the server's version.
   const onlineRow = result?.data?.find(row => row.id === current?.id);
   const startReady = query.get("start") === "1" && current && (result?.error || (result?.data && (!onlineRow || current.version >= onlineRow.version)));
@@ -58,6 +62,7 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
   }
 
   function select(id: string) {
+    if (!id) rememberEncounter(campaignId, "");
     setQuery(previous => {
       const next = new URLSearchParams(previous);
       next.set("campaign", campaignId);
@@ -158,7 +163,8 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
   const dice = useDice();
   const [confirmDialog, confirm] = useConfirm();
   const [amount, setAmount] = useState("1");
-  const [targetIds, setTargets] = useState<string[]>([]);
+  const [initial] = useState(() => readContext(encounter));
+  const [targetIds, setTargets] = useState<string[]>(initial.targets);
   const targets = targetIds.filter(id => encounter.combatants.some(row => row.id === id && row.kind !== "lair" && !row.waiting && !isDefeated(row)));
   // An empty encounter opens ready to add; one with a roster shows the roster first.
   const [startsEmpty] = useState(!encounter.combatants.length);
@@ -176,14 +182,16 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
   const press = useRef<{ timer: number; x: number; y: number; fired: boolean }>();
   const roster = useRef<HTMLOListElement>(null);
   const strip = useRef<HTMLElement>(null);
-  const [selection, setSelection] = useState<string>();
-  const undo = useRef<Encounter[]>([]);
-  const [undoCount, setUndoCount] = useState(0);
+  const [selection, setSelection] = useState(initial.selection);
+  const undo = useRef<UndoStep[]>(initial.undo);
+  const [undoCount, setUndoCount] = useState(initial.undo.length);
+  const returnedTo = useRef(initial.scroll === undefined ? undefined : encounter.activeId);
+  const context = useRef({ selection, targets: targetIds, turn: "" });
+  context.current = { selection, targets: targetIds, turn: turnKey(encounter) };
   const lastToast = useRef<number>();
   const ordered = initiativeOrder(encounter.combatants);
   const activeStrip = ordered.filter(row => !isDefeated(row));
-  const concentrationChecks = encounter.finished ? []
-    : encounter.combatants.filter(row => row.concentration?.dc !== undefined && row.concentration.dc > 0);
+  const concentrationChecks = encounter.finished ? [] : encounter.combatants.filter(row => pendingSaves(row).length > 0);
   const active = ordered.find(row => row.id === encounter.activeId);
   const running = encounter.round > 0 && !encounter.finished;
   const waiting = encounter.combatants.filter(row => row.waiting);
@@ -200,8 +208,33 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
   const full = encounter.combatants.length >= ROSTER_LIMIT;
   const actionRows = targets.length ? ordered.filter(row => targets.includes(row.id)) : selected ? [selected] : [];
 
+  // Coming back (another tab of the app, Back or a reload) restores the place; leaving saves it.
+  useLayoutEffect(() => {
+    const main = document.querySelector("main");
+    const list = roster.current;
+    if (main && initial.scroll !== undefined) main.scrollTop = initial.scroll;
+    if (initial.selection) list?.querySelector<HTMLElement>('.combat-fighter[aria-pressed="true"]')?.focus({ preventScroll: true });
+    // The page is already another route when this unmounts, so keep the last scroll seen here.
+    let scroll = main?.scrollTop ?? 0;
+    const record = () => { scroll = main?.scrollTop ?? 0; };
+    const saveContext = () => writeContext(encounter.campaignId, encounter.id, { ...context.current, scroll, undo: undo.current });
+    const hide = () => { if (document.visibilityState === "hidden") saveContext(); };
+    main?.addEventListener("scroll", record, { passive: true });
+    window.addEventListener("pagehide", saveContext);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      main?.removeEventListener("scroll", record);
+      window.removeEventListener("pagehide", saveContext);
+      document.removeEventListener("visibilitychange", hide);
+      saveContext();
+    };
+  }, []);
+
   useEffect(() => {
-    roster.current?.querySelector('[aria-current="step"]')?.scrollIntoView?.({ block: "nearest" });
+    if (returnedTo.current !== encounter.activeId) {
+      returnedTo.current = undefined;
+      roster.current?.querySelector('[aria-current="step"]')?.scrollIntoView?.({ block: "nearest" });
+    }
     strip.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ inline: "center", block: "nearest" });
   }, [encounter.activeId]);
 
@@ -216,22 +249,34 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
   }, [autoStart]);
 
   function restore() {
-    const snapshot = undo.current.pop();
-    if (!snapshot) return;
+    const step = undo.current.at(-1);
+    if (!step) return;
     const before = latest();
+    // Another device or a sync conflict changed the encounter: an old snapshot must not overwrite it.
+    const stale = fingerprint(before) !== step.after;
+    undo.current = stale ? [] : undo.current.slice(0, -1);
     setUndoCount(undo.current.length);
     if (lastToast.current) toast.dismiss(lastToast.current);
+    if (stale) {
+      lastToast.current = toast.info(t("combat.undoStale"));
+      return;
+    }
     lastToast.current = toast.info(t("combat.restored"));
-    void persist({ ...snapshot, log: [...(before.log ?? []), { id: freshRecord().id, at: new Date().toISOString(), text: t("combat.restored") }] })
+    void persist({ ...step.before, log: [...(before.log ?? []), { id: freshRecord().id, at: new Date().toISOString(), text: t("combat.restored") }] })
       .catch(() => {});
   }
 
   /** Applies the change to the newest local state at once, so fast taps never read a stale encounter. */
-  async function apply(change: (before: Encounter) => Encounter, message = t("combat.changed")) {
+  const apply: Apply = async (change, describe = t("combat.changed")) => {
     const before = latest();
     const next = change(before);
     if (next === before) return false;
-    undo.current = [...undo.current.slice(-9), before];
+    const ended = concentrationEnded(before, next);
+    const message = (typeof describe === "string" ? describe : describe(before, next)) +
+      (ended.length ? ". " + t("combat.concentrationEnded").replace("{names}", ended.join(", ")) : "");
+    const { log: _, ...snapshot } = before;
+    undo.current = [...undo.current.slice(1 - undoLimit), { before: snapshot, after: fingerprint(next) }];
+    rememberEncounter(encounter.campaignId, encounter.id);
     setUndoCount(undo.current.length);
     if (lastToast.current) toast.dismiss(lastToast.current);
     lastToast.current = toast.show(message, { duration: 6000, action: { label: t("combat.undo"), onClick: restore } });
@@ -239,7 +284,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
       await persist({ ...next, log: [...(before.log ?? []), { id: freshRecord().id, at: new Date().toISOString(), text: message.slice(0, 2000) }] });
       return true;
     } catch { return false; }
-  }
+  };
 
   function advance() {
     const before = latest();
@@ -295,7 +340,8 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
 
   function enter(ids: string[]) {
     const names = latest().combatants.filter(row => ids.includes(row.id) && row.waiting).map(row => row.name).join(", ");
-    return apply(before => enterCombat(before, ids), t("combat.entered").replace("{name}", names));
+    return apply(before => enterCombat(before, ids),
+      (before, next) => joinMessage(t("combat.entered").replace("{name}", names), before, next));
   }
 
   /** The waiting row plus its waiting group mates enter together. */
@@ -379,7 +425,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
     </header>}
     {concentrationChecks.length > 0 && <section className="combat-conc-alerts" aria-label={t("combat.concentrationAlerts")}>
       {concentrationChecks.map(row => {
-        const dc = row.concentration!.dc!;
+        const [dc = 0, ...later] = pendingSaves(row);
         const spell = row.concentration!.spell;
         const showSpell = spell && spell !== t("combat.concentrating");
         const rolled = concRolls[row.id]?.dc === dc ? concRolls[row.id] : undefined;
@@ -389,6 +435,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
             <strong>{row.name}</strong>
             {showSpell && <span className="combat-conc-spell">({spell})</span>}
             <Badge tone="warning">{t("combat.concentrationCheck").replace("{dc}", String(dc))}</Badge>
+            {later.length > 0 && <span>{t("combat.concentrationThen").replace("{dcs}", later.join(", "))}</span>}
             {rolled && <Badge tone={rolled.total >= dc ? "ok" : "danger"}>
               {t(rolled.total >= dc ? "combat.concentrationPass" : "combat.concentrationFail").replace("{total}", String(rolled.total))}
             </Badge>}
@@ -402,13 +449,11 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
             }}>{t("combat.concentrationRoll")}</Button>
             <Button onClick={() => {
               setConcRolls(prev => { const nextMap = { ...prev }; delete nextMap[row.id]; return nextMap; });
-              void editRow(row.id, current => ({
-                ...current, concentration: current.concentration ? { spell: current.concentration.spell } : undefined,
-              }), `${row.name}: ${t("combat.kept")}`);
+              void editRow(row.id, current => resolveSave(current, true), `${row.name}: ${t("combat.kept")}`);
             }}>{t("combat.concentrationKeep")}</Button>
             <Button variant="danger" onClick={() => {
               setConcRolls(prev => { const nextMap = { ...prev }; delete nextMap[row.id]; return nextMap; });
-              void editRow(row.id, current => ({ ...current, concentration: undefined }),
+              void editRow(row.id, current => resolveSave(current, false),
                 `${row.name}: ${t("combat.lost")}`);
             }}>{t("combat.concentrationBreak")}</Button>
           </div>
@@ -441,7 +486,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
       </div>
     </CombatSheet>}
     {sheet === "party" && pcs.length > 0 && <PartyInitiative rows={pcs} close={() => setSheet(undefined)}
-      save={(id, initiative) => void editRow(id, current => ({ ...current, initiative }))}
+      save={(id, initiative) => void apply(before => setInitiative(before, id, initiative))}
       rollMissing={() => void apply(before => rollMissingPcInitiative(before), t("combat.rolledMissing"))} />}
     {!encounter.combatants.length && !encounter.finished && <EmptyState title={t("combat.noCombatants")} />}
     {!!encounter.combatants.length && <div className={running ? "combat-desk" : "combat-desk combat-preparation"}>
@@ -536,7 +581,7 @@ function EncounterPanel({ encounter, latest, persist, setup, status, autoStart }
       </div>
       {selected && <aside className="combat-inspector" aria-label={t("combat.selected")}>
         {!encounter.finished && selected.kind !== "lair" && <CombatActions
-          selected={selected} amount={amount} setAmount={setAmount} half={half} setHalf={setHalf}
+          selected={selected} preparing={encounter.round === 0} amount={amount} setAmount={setAmount} half={half} setHalf={setHalf}
           targetNames={targets.length ? actionRows.map(row => row.name) : []}
           hasHpTargets={actionRows.some(tracksHp)}
           changeHp={delta => void changeHp(targets.length ? targets : [selected.id], delta)}
@@ -572,7 +617,7 @@ function AddCombatants({ encounter, campaignPcs, monsters, apply }: {
   encounter: Encounter;
   campaignPcs: EntityOf<"pc">[];
   monsters: EntityOf<"monster">[];
-  apply: (change: (before: Encounter) => Encounter, message?: string) => Promise<boolean>;
+  apply: Apply;
 }) {
   return <div className="combat-add">
     <QuickAdd encounter={encounter} monsters={monsters} apply={apply} />
@@ -587,10 +632,10 @@ function AddCombatants({ encounter, campaignPcs, monsters, apply }: {
 function CustomCombatant({ encounter, campaignPcs, apply }: {
   encounter: Encounter;
   campaignPcs: EntityOf<"pc">[];
-  apply: (change: (before: Encounter) => Encounter, message?: string) => Promise<boolean>;
+  apply: Apply;
 }) {
   const [name, setName] = useState("");
-  const [initiative, setInitiative] = useState("0");
+  const [initiative, setScore] = useState("");
   const [hp, setHp] = useState("");
   const [isPc, setIsPc] = useState(false);
   const [pcId, setPcId] = useState("");
@@ -605,7 +650,7 @@ function CustomCombatant({ encounter, campaignPcs, apply }: {
     const maxHp = Number(hp);
     const pc = availablePcs.find(row => row.id === pcId);
     const base: Combatant = pc ? pcCombatant(pc) : { id: freshRecord().id, name: name.trim(), initiative: 0, hp: 0, maxHp: 0, conditions: [] };
-    const combatant: Combatant = { ...base, name: name.trim(), initiative: Number(initiative), hp: maxHp, maxHp,
+    const combatant: Combatant = { ...base, name: name.trim(), initiative: Number(initiative), rolled: Number(initiative) === 0 && initiative !== "" ? true : undefined, hp: maxHp, maxHp,
       ...(isPc ? { kind: "pc", ac: Number(ac) } : {}) };
     const message = t("combat.added").replace("{name}", quantity > 1 ? combatant.name + " × " + quantity : combatant.name);
     if (await apply(before => {
@@ -615,14 +660,14 @@ function CustomCombatant({ encounter, campaignPcs, apply }: {
       return addCombatants(before, names.map((entry, index) => ({
         ...combatant, id: index === 0 ? combatant.id : freshRecord().id, name: entry,
       })));
-    }, message)) {
+    }, (before, next) => joinMessage(message, before, next))) {
       setName("");
       setQuantity(1);
       setHp("");
       setIsPc(false);
       setPcId("");
       setAc("");
-      setInitiative("0");
+      setScore("");
     }
   }
 
@@ -649,7 +694,7 @@ function CustomCombatant({ encounter, campaignPcs, apply }: {
       <input required maxLength={120} value={name} onChange={event => setName(event.target.value)} />
     </label>
     <label>{t("combat.initiative")}
-      <input required type="number" min={-999} max={999} value={initiative} onChange={event => setInitiative(event.target.value)} />
+      <input type="number" min={-999} max={999} value={initiative} onChange={event => setScore(event.target.value)} />
     </label>
     <label>{t("combat.maxHp")}
       <input required={!isPc} type="number" min={isPc ? 1 : 0} max={999999} value={hp} onChange={event => setHp(event.target.value)} />

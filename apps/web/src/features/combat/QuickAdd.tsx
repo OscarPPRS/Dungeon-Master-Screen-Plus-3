@@ -7,8 +7,9 @@ import { bookError, requestBook, useBookRequest } from "../reference/useBookRequ
 import {
   ROSTER_LIMIT, addCombatants, combatantTemplate, creatureCombatants, creatureTemplate, type CreatureTemplate, type Encounter,
 } from "./model.js";
+import { joinMessage } from "./CombatActions.js";
 
-type Apply = (change: (before: Encounter) => Encounter, message?: string) => Promise<boolean>;
+export type Apply = (change: (before: Encounter) => Encounter, message?: string | ((before: Encounter, next: Encounter) => string)) => Promise<boolean>;
 type Result = Pick<BookRecord, "ref" | "source" | "name"> & { alias?: string; facets?: Record<string, unknown> };
 type Option = { key: string; name: string; meta: string; template: () => Promise<CreatureTemplate> };
 
@@ -92,7 +93,7 @@ export function QuickAdd({ encounter, monsters, apply }: { encounter: Encounter;
       const template = await option.template();
       const label = quantity > 1 ? template.name + " × " + quantity : template.name;
       const added = await apply(before => addCombatants(before, creatureCombatants(template, before.combatants, quantity,
-        { newId: () => freshRecord().id, rollHp, groupInitiative, waiting })), t("combat.added").replace("{name}", label));
+        { newId: () => freshRecord().id, rollHp, groupInitiative, waiting })), (before, next) => joinMessage(t("combat.added").replace("{name}", label), before, next));
       if (added) setQuantities(({ [option.key]: _, ...rest }) => rest);
     } catch (reason) {
       setError(bookError(reason));

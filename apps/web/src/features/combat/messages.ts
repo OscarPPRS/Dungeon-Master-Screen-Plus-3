@@ -104,4 +104,10 @@ export const combatMessages = {
   "combat.note": "Note",
   "combat.combatantName": "Name",
   "combat.difficulty": "{difficulty}: {xp} adjusted XP",
+  "combat.undoStale": "The encounter has changed since then. That change can no longer be undone.",
+  "combat.actsNow": "Acts this round",
+  "combat.actsNext": "Acts from round {round}",
+  "combat.concentrationEnded": "Concentration ended: {names}",
+  "combat.concentrationThen": "Then DC {dcs}",
+  "combat.condition.surprised": "Surprised",
 } as const;

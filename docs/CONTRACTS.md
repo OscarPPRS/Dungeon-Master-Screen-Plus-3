@@ -52,8 +52,8 @@ the party's initiative) through `startPrepared` in `features/combat/model.ts`.
 | Demo campaign seed | `tools/seed-demo` |
 | End-to-end tests | `e2e/` |
 
-A feature registers server routes as a Fastify plugin under its `ROUTES` prefix, and web routes by replacing
-its `Placeholder` in `apps/web/src/main.tsx` (the only shared file features may touch, one line each).
+A feature registers server routes as a Fastify plugin under its `ROUTES` prefix, and web routes in
+`apps/web/src/main.tsx` (the only shared file features may touch, one line each).
 New migrations are appended in `apps/server/src/db/migrations.ts`.
 
 ## Privacy (public repo)

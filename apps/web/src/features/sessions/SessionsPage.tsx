@@ -1,7 +1,7 @@
 import { PartyActions } from "../world-clock/PartyActions.js";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ROUTES, type Campaign, type SyncFields } from "@dmsp/shared";
+import { ROUTES, discoveries, type Campaign, type SyncFields } from "@dmsp/shared";
 import { api } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
@@ -12,7 +12,6 @@ import { MutationError, RequestStatus, useMutation } from "../world/controls.js"
 import { campaignKey, remove, save, sortedByName, useRequest } from "../world/requests.js";
 import { SessionDiscoveries, SessionLog, TableSession } from "./TableSession.js";
 import { Badge, Button, Chip, EmptyState, Icon, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
-import { discoveries } from "./discoveries.js";
 import { steps, type Step } from "./steps.js";
 import { LootForm, LootList } from "./LootForm.js";
 import { CastEditor, CombatLinksEditor } from "./SessionCast.js";
