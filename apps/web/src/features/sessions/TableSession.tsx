@@ -76,7 +76,7 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
   // Cast and difficulty read the campaign entities: the server when connected, else the prepared snapshot.
   const allEntities = useRequest<Entity[]>(cast.length || linkedCombats.length ? entitiesPath(campaignId) : null, 0, true);
   const entityMap = useMemo(() => new Map([...cachedEntities, ...allEntities?.data ?? []]
-    .filter(entity => entity.deletedAt === null).map(entity => [entity.id, entity])), [cached, allEntities?.data]);
+    .filter(entity => entity.deletedAt === null).map(entity => [entity.id, entity])), [cached?.records, allEntities?.data]);
   const matches = range ? (names?.data ?? cachedEntities)
     .filter(entity => entity.name.toLocaleLowerCase().includes(range.query.toLocaleLowerCase())).slice(0, 6) : [];
   const toast = useToast();

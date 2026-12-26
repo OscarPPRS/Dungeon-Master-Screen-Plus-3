@@ -61,9 +61,13 @@ const syncRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
       lookup: db.prepare(`SELECT * FROM ${table} WHERE ${scope} = ? AND id = ?`),
     }];
   }));
-  const head = db.prepare("SELECT * FROM change_log ORDER BY seq DESC LIMIT 1");
-  const checkpoint = db.prepare("SELECT * FROM change_log WHERE seq = ?");
-  const changes = db.prepare("SELECT * FROM change_log WHERE seq > ? ORDER BY seq LIMIT ?");
+  // The cursor digest covers these columns in this order, so cursors issued before the log was scoped stay valid.
+  const fields = "seq, table_name, record_id, version, changed_at";
+  const head = db.prepare(`SELECT ${fields} FROM change_log ORDER BY seq DESC LIMIT 1`);
+  const checkpoint = db.prepare(`SELECT ${fields} FROM change_log WHERE seq = ?`);
+  // Entries without a scope (global tables, rows missing when the log was scoped) are read by every campaign.
+  const scoped = db.prepare(`SELECT ${fields} FROM change_log WHERE campaign_id = ? AND seq > ? ORDER BY seq LIMIT ?`);
+  const unscoped = db.prepare(`SELECT ${fields} FROM change_log WHERE campaign_id IS NULL AND seq > ? ORDER BY seq LIMIT ?`);
 
   app.get(API_BASE + ROUTES.sync + "/changes", (request, reply) => {
     reply.header("Cache-Control", "no-store");
@@ -86,8 +90,12 @@ const syncRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
       if (!sources.get("campaigns")!.lookup.get(campaignId, campaignId)) {
         fail(404, "not_found", "Campaign not found.");
       }
-      const page = changes.all(seq, limit + 1) as LogRow[];
+      const page = [
+        ...scoped.all(campaignId, seq, limit + 1) as LogRow[],
+        ...unscoped.all(seq, limit + 1) as LogRow[],
+      ].sort((a, b) => a.seq - b.seq);
       const batch = page.slice(0, limit);
+      const hasMore = page.length > limit;
       const seen = new Set<string>();
       const items = batch.flatMap(entry => {
         const table = entry.table_name as Table;
@@ -99,8 +107,9 @@ const syncRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
         return row ? [record(table, row)] : [];
       });
       return {
-        cursor: cursor(campaignId, batch.at(-1)?.seq ?? seq, last),
-        hasMore: page.length > limit,
+        // Once the campaign's entries run out, nothing of it lies before the observed head: skip to it.
+        cursor: cursor(campaignId, hasMore ? batch.at(-1)!.seq : last.seq, last),
+        hasMore,
         items,
       };
     })();

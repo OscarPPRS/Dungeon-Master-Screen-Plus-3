@@ -31,4 +31,11 @@ export const tableOfflineMessages = {
   "tableOffline.prepareCampaign": "Prepare selected campaign",
   "tableOffline.prepareSession": "Prepare selected campaign and session",
   "tableOffline.select": "Choose campaign or session in Notes",
+  "tableOffline.send": "Send now",
+  "tableOffline.saved": "Saved on this device",
+  "tableOffline.noneSaved": "No campaign is saved on this device.",
+  "quickNote.title": "Quick note",
+  "quickNote.for": "Note for {name}",
+  "quickNote.saved": "Added to {name}",
+  "quickNote.noSession": "There is no open session.",
 } as const;

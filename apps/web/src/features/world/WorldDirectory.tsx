@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { readStored, writeStored } from "../../core/ui/theme.js";
 import { t } from "../../core/i18n.js";
 import { Button, Card, CardGrid, Chip, ViewToggle, entityIcon, useViewMode } from "../../core/ui/index.js";
+import { useSavedCampaign } from "../../table-mode/campaign-data.js";
 import { RequestStatus, typeGroup, typeOrder } from "./controls.js";
 import { EntityPortrait } from "./EntityPortrait.js";
 import { entitiesPath, sortedByName, useRequest, worldUrl } from "./requests.js";
@@ -26,9 +27,16 @@ export function WorldDirectory({ campaignId, current, revision, table, onCreate 
   const [view, setView] = useViewMode(table ? "world.tableDirectory" : "world.directory", "list");
   const [grouped, setGrouped] = useState(() => readStored(storage + ".grouped") === "yes");
   const path = entitiesPath(campaignId);
-  const list = useRequest<Entity[]>(path, revision, true, 0, true);
+  const online = useRequest<Entity[]>(path, revision, true, 0, true);
+  // Table falls back to the copy saved on the device.
+  const saved = useSavedCampaign(table && online?.error ? campaignId : null);
+  const offline = saved && Object.values(saved.records).filter(item => item.table === "entities" && item.record.deletedAt === null)
+    .map(item => item.record as unknown as Entity);
+  const list = offline?.length ? { data: offline, error: undefined } : online;
   const params = new URLSearchParams({ q: search.trim() });
-  const result = useRequest<Entity[]>(search.trim() ? path + "?" + params : null, revision, true, 150);
+  const found = useRequest<Entity[]>(search.trim() && !offline?.length ? path + "?" + params : null, revision, true, 150);
+  const result = offline?.length ? { error: undefined, data: offline.filter(entity =>
+    entity.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) } : found;
   const items = (search.trim() ? result : list)?.data;
   const entries = sortedByName(items?.filter(entity => !type || entity.type === type) ?? []);
   const byId = new Map(list?.data?.map(entry => [entry.id, entry]));

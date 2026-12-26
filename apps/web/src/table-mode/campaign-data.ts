@@ -1,15 +1,15 @@
-import { useEffect, useState } from "react";
 import type { CampaignSyncState } from "../sync/types.js";
+import { useLiveHub } from "../sync/use-hub.js";
 import type { TableDataPreparation } from "./data-preparation.js";
 
 const pending = new Map<string, Promise<void>>();
 const changes = new EventTarget();
 
-async function read(campaignId: string): Promise<CampaignSyncState> {
+async function read(campaignId: string, records: string[]): Promise<CampaignSyncState> {
   const { openCampaignSync } = await import("../sync/index.js");
   const sync = await openCampaignSync(campaignId);
   try {
-    return await sync.read();
+    return await sync.read(records);
   } finally {
     sync.close();
   }
@@ -23,7 +23,7 @@ export function activeRecord(state: CampaignSyncState | undefined, table: string
 export const campaignPreparation: TableDataPreparation = {
   async inspect({ campaignId, sessionId }, signal) {
     if (pending.has(campaignId)) return { state: "preparing" };
-    const snapshot = await read(campaignId);
+    const snapshot = await read(campaignId, ["campaigns/" + campaignId, ...(sessionId ? ["sessions/" + sessionId] : [])]);
     signal.throwIfAborted();
     const ready = activeRecord(snapshot, "campaigns", campaignId) &&
       (!sessionId || activeRecord(snapshot, "sessions", sessionId));
@@ -39,15 +39,13 @@ export const campaignPreparation: TableDataPreparation = {
       ]);
       const sync = await openCampaignSync(campaignId);
       try {
-        await sync.sync();
+        // Local edits go first: the server creates the NPCs improvised in them, and the download must include those.
         const live = await openLiveStore(campaignId);
-        try {
-          await live.flush();
-          const { prepareBookCache } = await import("../features/reference/book-cache.js");
-          await prepareBookCache(await sync.read());
-        } finally {
-          live.close();
-        }
+        const unsent = await live.flush().then(() => undefined, (error: unknown) => ({ error })).finally(() => live.close());
+        await sync.sync();
+        const { prepareBookCache } = await import("../features/reference/book-cache.js");
+        await prepareBookCache(await sync.read());
+        if (unsent) throw unsent.error;
       } finally {
         sync.close();
       }
@@ -65,24 +63,7 @@ export const campaignPreparation: TableDataPreparation = {
   },
 };
 
-export function useSavedCampaign(campaignId: string | null) {
-  const [snapshot, setSnapshot] = useState<{ campaignId: string; data?: CampaignSyncState }>();
-  useEffect(() => {
-    if (!campaignId) return;
-    let active = true;
-    function refresh(id: string) {
-      void read(id).then(data => {
-        if (active) setSnapshot({ campaignId: id, data });
-      }, () => {
-        if (active) setSnapshot({ campaignId: id });
-      });
-    }
-    const stop = campaignPreparation.subscribe({ campaignId }, () => refresh(campaignId));
-    refresh(campaignId);
-    return () => {
-      active = false;
-      stop();
-    };
-  }, [campaignId]);
-  return snapshot?.campaignId === campaignId ? snapshot?.data : undefined;
+/** The campaign's local copy, shared by every reader and up to date with local and downloaded changes. */
+export function useSavedCampaign(campaignId: string | null): CampaignSyncState | undefined {
+  return useLiveHub(campaignId).snapshot;
 }

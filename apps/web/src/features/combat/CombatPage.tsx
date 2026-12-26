@@ -16,6 +16,7 @@ import { ROSTER_LIMIT, addCombatant, addCombatants, applyHp, combatSeconds, dupl
   startPrepared, tracksHp, type Combatant, type Encounter } from "./model.js";
 import { CombatActions, CombatSheet, PartyInitiative, conditionIcon, conditionLabel } from "./CombatActions.js";
 import { CombatSummary, formatLogTime } from "./CombatSummary.js";
+import { DeletedEncounter } from "./DeletedEncounter.js";
 import "./combat.css";
 
 export default function CombatPage() {
@@ -97,6 +98,11 @@ function CampaignCombat({ campaignId, setQuery }: { campaignId: string; setQuery
 
   return <>
     {confirmDialog}
+    {current && live.issues[current.id] && <DeletedEncounter encounter={current} remove={() => void deleteEncounter(current)}
+      saveCopy={copy => {
+        void live.update(copy, true).then(() => live.erase(current.id, async row => row)).catch(() => {});
+        select(copy.id);
+      }} />}
     {!current?.round || current.finished ? <details className="combat-setup" open={current ? undefined : true}>
       <summary>{t("combat.encounter")}</summary>
       {setup}

@@ -12,15 +12,22 @@ import { Icon } from "./ui/index.js";
 const newest = <T extends { updatedAt: string },>(rows: T[]) =>
   [...rows].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 
+type Fight = Pick<Encounter, "id" | "name" | "round" | "finished" | "updatedAt" | "deletedAt">;
+
 /** What the DM is most likely to open next: the fight in progress and the session marked ready. Works offline. */
 export function ContinueRows({ campaignId, mode }: { campaignId: string; mode: ShellMode }) {
-  const fights = useRequest<Encounter[]>(ROUTES.combats.replace(":campaignId", campaignId), 0, true);
+  const fights = useRequest<Fight[]>(ROUTES.combats.replace(":campaignId", campaignId) + "?summary=1", 0, true);
   const notes = useRequest<SessionSummary[]>(ROUTES.sessions.replace(":campaignId", campaignId), 0, true);
-  const live = useLiveRecords<Encounter>(campaignId, "combats", fights?.data);
+  const live = useLiveRecords<Encounter>(campaignId, "combats");
   const cached = useSavedCampaign(campaignId);
   const offline = Object.values(cached?.records ?? {}).filter(item => item.table === "sessions" && !item.record.deletedAt)
     .map(item => item.record as unknown as SessionSummary);
-  const combat = newest(Object.values(live.records).filter(row => !row.deletedAt && row.round > 0 && !row.finished));
+  // Edits still waiting here are newer than the server's list.
+  const rows: Fight[] = fights?.data ? Object.values({
+    ...Object.fromEntries(fights.data.map(row => [row.id, row])),
+    ...Object.fromEntries(Object.entries(live.drafts).filter(([, draft]) => !draft.issue).map(([id, draft]) => [id, draft.record as Encounter])),
+  }) : Object.values(live.records);
+  const combat = newest(rows.filter(row => !row.deletedAt && row.round > 0 && !row.finished));
   const session = newest((notes?.data ?? offline).filter(row => row.status === "ready"));
   if (!combat && !session) return null;
   return <section aria-labelledby="campaign-continue-title">

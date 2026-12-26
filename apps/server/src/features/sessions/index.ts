@@ -9,7 +9,8 @@ import { worldRepository } from "../world/repository.js";
 
 const Id = SyncFields.shape.id;
 const Version = SyncFields.shape.version;
-const Note = z.string().max(20000);
+const NOTE_LIMIT = 20000;
+const Note = z.string().max(NOTE_LIMIT);
 const Prep = z.object({
   characters: Note,
   opening: Note,
@@ -64,7 +65,11 @@ const State = z.object({
 const Create = State.pick({ name: true, prep: true }).partial({ prep: true }).extend({
   id: Id, status: z.enum(["draft", "ready"]).optional(),
 });
-const Update = State.omit({ carry: true, outcome: true }).extend({ status: z.enum(["draft", "ready"]), version: Version });
+const Update = State.omit({ carry: true, outcome: true }).extend({
+  status: z.enum(["draft", "ready"]), version: Version,
+  // Length is checked against the saved session, which may hold longer lines written before the journal cut them.
+  log: z.array(z.object({ id: Id, at: z.string().datetime(), text: z.string() })).optional(),
+});
 const emptyPrep = {
   characters: "", opening: "", scenes: "", discoveries: "", locations: "", npcs: "", opposition: "", rewards: "",
 } satisfies z.infer<typeof Prep>;
@@ -95,6 +100,13 @@ function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
   return result.data;
 }
 
+/** Generated lines (long travels, many dates) end at the note limit: a longer one would block every later save. */
+function cutNote(text: string) {
+  if (text.length <= NOTE_LIMIT) return text;
+  const lastItem = text.lastIndexOf("; ", NOTE_LIMIT - 2);
+  return text.slice(0, lastItem > 0 ? lastItem : NOTE_LIMIT - 2) + " …";
+}
+
 export function sessionJournal(db: Db, campaignId: string, id: string) {
   const row = db.prepare(`SELECT ${columns}, data FROM sessions
     WHERE campaign_id = ? AND id = ? AND deleted_at IS NULL`).get(campaignId, id) as Row | undefined;
@@ -105,7 +117,9 @@ export function sessionJournal(db: Db, campaignId: string, id: string) {
   return {
     log: current.log ?? [],
     loot: current.loot ?? [],
-    write: (log: NonNullable<typeof current.log>, loot = current.loot) => persist(db, update, current, { log, loot }),
+    write: (log: NonNullable<typeof current.log>, loot = current.loot) => persist(db, update, current, {
+      loot, log: log.map(entry => current.log?.includes(entry) ? entry : { ...entry, text: cutNote(entry.text) }),
+    }),
   };
 }
 
@@ -219,6 +233,10 @@ const sessionsRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
     return db.transaction(() => {
       const current = requireVersion(campaignId, id, version);
       if (current.status === "played") fail(409, "session_closed", "Session is closed.");
+      if (state.log?.some(entry => entry.text.length > NOTE_LIMIT &&
+          current.log?.find(saved => saved.id === entry.id)?.text !== entry.text)) {
+        fail(400, "validation_error", `Notes are limited to ${NOTE_LIMIT} characters.`);
+      }
       syncImprovised(db, campaignId, current.improvised, state.improvised);
       persist(db, update, current, state);
       return requireSession(campaignId, id);

@@ -1,6 +1,7 @@
 ﻿import { ROUTES, isUuid, newUuid } from "@dmsp/shared";
 import { api, ApiRequestError } from "../core/api";
-import { openSyncStore, storeCampaign } from "./store";
+import type { LiveDraftState } from "./live";
+import { openSyncStore, storeCampaign, type StoreScope } from "./store";
 import type { CampaignSyncState, PendingSession, SessionMutation, StoredCampaign, SyncItem, SyncPage } from "./types";
 
 export type { CampaignSyncState, ImprovisedNpc, LootEntry, PendingSession, SessionData, SessionMutation, SessionPrep, SyncItem, SyncTable } from "./types";
@@ -36,13 +37,17 @@ export async function openCampaignSync(id: string, options: SyncOptions = {}) {
   const request = options.request ?? api;
   const changePath = ROUTES.sync + "/changes?campaignId=" + campaignId;
   const sessionsPath = ROUTES.sessions.replace(":campaignId", campaignId);
-  const read = () => storeCampaign(db, campaignId, state => state, false);
-  const write = <T>(action: (state: StoredCampaign) => T) => storeCampaign(db, campaignId, action, true);
+  const campaignKey = key("campaigns", campaignId);
+  const read = (scope?: StoreScope) => storeCampaign(db, campaignId, state => state, false, scope);
+  /** Queued operations and the cursor need no records: only the ones named in `records` are loaded. */
+  const write = <T>(action: (state: StoredCampaign) => T, records: string[] = [], withLive = false) =>
+    storeCampaign(db, campaignId, action, true, { records, live: withLive ? undefined : [] });
+  const sessionScope = (id: string) => [campaignKey, key("sessions", id)];
 
   function saveDraft(state: StoredCampaign, mutation: SessionMutation) {
     assertUuid(mutation.id, "session");
     if (mutation.kind !== "create") assertVersion(mutation.version);
-    if (state.records[key("campaigns", campaignId)]?.record.deletedAt !== null) {
+    if (state.records[campaignKey]?.record.deletedAt !== null) {
       throw new Error("Sync an active campaign before saving offline changes.");
     }
     if (state.pending.some(entry => entry.mutation.id === mutation.id)) {
@@ -59,7 +64,7 @@ export async function openCampaignSync(id: string, options: SyncOptions = {}) {
 
   async function pull() {
     for (;;) {
-      const { cursor, generation } = await read();
+      const { cursor, generation } = await read({ records: [], live: [] });
       let page: SyncPage;
       let replace = !cursor;
       let reset = false;
@@ -79,6 +84,12 @@ export async function openCampaignSync(id: string, options: SyncOptions = {}) {
           for (const draft of state.pending) {
             draft.issue = { kind: "checkpoint", message: "Server checkpoint changed. Review before retrying." };
           }
+          // The server was restored or replaced. What it lacks was not deleted by anyone, so live edits must not
+          // read the old copy's notes as removed, nor trust versions confirmed before.
+          delete state.liveAcknowledged;
+          for (const draft of Object.values(state.live ?? {}) as LiveDraftState[]) {
+            if (draft.base) draft.base = { ...draft.base, log: [], loot: [], improvised: [] } as LiveDraftState["base"];
+          }
         }
         for (const item of page.items) {
           if (item.table === "campaigns" ? item.record.id !== campaignId : item.record.campaignId !== campaignId) {
@@ -88,7 +99,7 @@ export async function openCampaignSync(id: string, options: SyncOptions = {}) {
         }
         state.cursor = page.cursor;
         return true;
-      });
+      }, page.items.map(item => key(item.table, item.record.id)), reset);
       if (applied && !page.hasMore) return;
     }
   }
@@ -115,14 +126,14 @@ export async function openCampaignSync(id: string, options: SyncOptions = {}) {
 
   async function runSync() {
     await pull();
-    const { pending, generation } = await read();
+    const { pending, generation } = await read({ records: [], live: [] });
     let attempted = false;
     for (const draft of pending) {
       if (draft.issue) continue;
-      const current = await read();
+      const current = await read({ records: [campaignKey], live: [] });
       if (current.generation !== generation) break;
       if (!current.pending.some(entry => entry.operationId === draft.operationId && !entry.issue)) continue;
-      if (current.records[key("campaigns", campaignId)]?.record.deletedAt !== null) {
+      if (current.records[campaignKey]?.record.deletedAt !== null) {
         await write(state => {
           const entry = state.pending.find(item => item.operationId === draft.operationId);
           if (entry && state.generation === generation) entry.issue = { kind: "conflict", message: "Campaign was deleted." };
@@ -151,9 +162,10 @@ export async function openCampaignSync(id: string, options: SyncOptions = {}) {
 
   let syncing: Promise<CampaignSyncState> | undefined;
   return {
-    read: (): Promise<CampaignSyncState> => read(),
+    /** The whole local copy, or only the records named by `records` (`table/id`). */
+    read: (records?: string[]): Promise<CampaignSyncState> => read(records && { records, live: [] }),
     enqueue(mutation: SessionMutation): Promise<number> {
-      return write(state => saveDraft(state, mutation));
+      return write(state => saveDraft(state, mutation), sessionScope(mutation.id));
     },
     resolve(operationId: number, decision: "retry" | "discard" | SessionMutation): Promise<void> {
       return write(state => {
@@ -166,7 +178,7 @@ export async function openCampaignSync(id: string, options: SyncOptions = {}) {
         }
         state.pending = state.pending.filter(item => item !== draft);
         if (decision !== "discard") saveDraft(state, decision);
-      });
+      }, typeof decision === "object" ? sessionScope(decision.id) : []);
     },
     sync(): Promise<CampaignSyncState> {
       syncing ??= runSync().finally(() => { syncing = undefined; });

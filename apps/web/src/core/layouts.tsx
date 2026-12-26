@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ROUTES, type Page } from "@dmsp/shared";
 import { DiceButton, DiceTray, DiceTrayProvider, useDice } from "../features/reference/dice/index.js";
@@ -30,19 +30,19 @@ const navigation: Record<ShellMode, Array<[string, MessageKey, IconName]>> = {
   ],
 };
 
-function CampaignShell({ mode, onOffline }: { mode: ShellMode; onOffline?: () => void }) {
+function CampaignShell({ mode, onOffline, actions }: { mode: ShellMode; onOffline?: () => void; actions?: ReactNode }) {
   const scope = useCampaignScope(mode === "table");
   return <CampaignScope.Provider value={scope}>
     <ToastProvider>
       <DiceTrayProvider>
-        <CampaignShellInner mode={mode} scope={scope} onOffline={onOffline} />
+        <CampaignShellInner mode={mode} scope={scope} onOffline={onOffline} actions={actions} />
       </DiceTrayProvider>
     </ToastProvider>
   </CampaignScope.Provider>;
 }
 
-function CampaignShellInner({ mode, scope, onOffline }: {
-  mode: ShellMode; scope: ReturnType<typeof useCampaignScope>; onOffline?: () => void;
+function CampaignShellInner({ mode, scope, onOffline, actions }: {
+  mode: ShellMode; scope: ReturnType<typeof useCampaignScope>; onOffline?: () => void; actions?: ReactNode;
 }) {
   const table = mode === "table";
   const { campaigns, campaignId, loading, failed } = scope;
@@ -159,6 +159,7 @@ function CampaignShellInner({ mode, scope, onOffline }: {
           aria-haspopup="dialog" onClick={() => setSearchOpen(true)}>
           <Icon name="search" /><span>{t("shell.search")}</span><kbd aria-hidden="true">Ctrl K</kbd>
         </button>
+        {actions}
         <DiceButton />
         {table && wakeLock.active && <span className="shell-wake-badge" title={t("shell.wakeLockOn")}>
           <Icon name="zap" label={t("shell.wakeLockOn")} />
@@ -224,7 +225,7 @@ function LiveStatusStrip({ mode, scope }: { mode: ShellMode; scope: ReturnType<t
     campaignId && !hideDate ? ROUTES.world.replace(":campaignId", encodeURIComponent(campaignId)) + "/calendar" : null,
   );
   const combats = useRequest<Page<ActiveCombatSummary>>(
-    campaignId && !hideCombat ? ROUTES.combats.replace(":campaignId", encodeURIComponent(campaignId)) + "?limit=20" : null,
+    campaignId && !hideCombat ? ROUTES.combats.replace(":campaignId", encodeURIComponent(campaignId)) + "?limit=20&summary=1" : null,
   );
   const date = !hideDate ? calendar?.data?.currentDate : null;
   const activeCombat = !hideCombat
@@ -345,9 +346,9 @@ export function ManageLayout() {
   return <CampaignShell mode="manage" />;
 }
 
-/** `onOffline` opens the panel that saves the campaign on this device. */
-export function TableLayout({ onOffline }: { onOffline?: () => void }) {
-  return <CampaignShell mode="table" onOffline={onOffline} />;
+/** `onOffline` opens the panel that saves the campaign on this device; `actions` go in the header. */
+export function TableLayout({ onOffline, actions }: { onOffline?: () => void; actions?: ReactNode }) {
+  return <CampaignShell mode="table" onOffline={onOffline} actions={actions} />;
 }
 
 export function Placeholder({ title }: { title: MessageKey }) {

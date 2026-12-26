@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { API_BASE, ROUTES, type Campaign } from "@dmsp/shared";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { discoveries } from "./discoveries.js";
+import { sessionJournal } from "./index.js";
 import { buildApp } from "../../core/app.js";
 import { openDb } from "../../db/db.js";
 
@@ -226,4 +227,30 @@ it("breaks same-millisecond session ordering ties by insertion order (rowid) rat
   // Journal order must also match insertion order.
   const journal = (await app.inject(`${path}/journal`)).json<{ id: string }[]>();
   expect(journal.map(entry => entry.id)).toEqual([firstId, secondId, thirdId]);
+});
+
+it("cuts generated journal lines at the note limit and never blocks saving a session that already holds a longer one", async () => {
+  const path = await campaignPath();
+  const campaignId = path.split("/").at(-2)!;
+  const id = randomUUID();
+  const { prep } = (await app.inject({ method: "POST", url: path, payload: { id, name: "Long road" } })).json();
+  const travel = Array.from({ length: 2000 }, (_, day) => `Day ${day + 1}: fog`).join("; ");
+  const journal = sessionJournal(db, campaignId, id);
+  journal.write([{ id: randomUUID(), at: new Date().toISOString(), text: travel }]);
+  const url = path + "/" + id;
+  const saved = (await app.inject(url)).json();
+  expect(saved.log[0].text.length).toBeLessThanOrEqual(20000);
+  expect(saved.log[0].text).toMatch(/: fog …$/);
+  const save = (log: object[], version: number) =>
+    app.inject({ method: "PUT", url, payload: { name: "Long road", status: "ready", prep, log, version } });
+  expect((await save(saved.log, 1)).statusCode).toBe(200);
+
+  // A line written before the cut existed stays as it was and later saves still pass.
+  const legacy = { ...saved.log[0], text: travel };
+  db.prepare("UPDATE sessions SET data = json_set(data, '$.log[0].text', ?) WHERE id = ?").run(travel, id);
+  const note = { id: randomUUID(), at: new Date().toISOString(), text: "Camp by the ford" };
+  const kept = await save([legacy, note], 2);
+  expect(kept.statusCode, kept.body).toBe(200);
+  expect(kept.json().log).toEqual([legacy, note]);
+  expect((await save([legacy, { ...note, text: "x".repeat(20001) }], 3)).statusCode).toBe(400);
 });

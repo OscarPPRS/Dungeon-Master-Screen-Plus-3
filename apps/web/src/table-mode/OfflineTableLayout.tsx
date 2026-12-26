@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Button, Icon, IconButton } from "../core/ui/index.js";
 import { t } from "../core/i18n.js";
 import { TableLayout } from "../core/layouts.js";
@@ -10,8 +10,9 @@ import {
   type TableDataPreparation,
   type TableDataScope,
 } from "./data-preparation.js";
-import { installTableApp, useServerConnection, useTableShell } from "./shell-client.js";
-import { openLiveStore } from "../sync/live.js";
+import { installTableApp, TableConnection, useServerConnection, useTableShell } from "./shell-client.js";
+import { useLiveHub } from "../sync/use-hub.js";
+import { QuickNote } from "./QuickNote.js";
 import { campaignPreparation } from "./campaign-data.js";
 import "./offline.css";
 
@@ -112,21 +113,27 @@ export function OfflineTableLayout() {
   const connection = useServerConnection();
   const [query] = useSearchParams();
   const campaignId = query.get("campaign") ?? localStorage.getItem(campaignKey);
+  const { hub, pending, status } = useLiveHub(campaignId);
+  const { pathname } = useLocation();
+  // Combat and session pages show their own changes; elsewhere a failed send would go unnoticed.
+  const ownStatus = /^\/table\/(combat|notes)(\/|$)/.test(pathname);
   useEffect(() => {
-    if (!campaignId || connection !== "online") return;
-    void openLiveStore(campaignId).then(async store => {
-      try { await store.flush(); }
-      finally { store.close(); }
-    }).catch(() => {});
-  }, [campaignId, connection]);
+    if (connection === "online") void hub?.flush();
+  }, [hub, connection]);
   const { shell, preparing, installed, canInstall, prepareShell, clearInstall } = useTableShell();
   const canPrepare = shell === "missing" || shell === "error" || shell === "ready";
-  return <TableDataPreparationContext.Provider value={campaignPreparation}><div className="offline-table">
-    {(connection === "offline" || connection === "unreachable") && <button type="button" className="offline-table-status"
-      onClick={() => setOpen(true)}>
-      <Icon name="warning" /><span role="status">{t(`tableOffline.connection.${connection}`)}</span>
+  const notice = connection === "offline" || connection === "unreachable" ? t(`tableOffline.connection.${connection}`)
+    : status === "error" && !ownStatus ? t("sync.localError") : undefined;
+  return <TableConnection.Provider value={connection}>
+    <TableDataPreparationContext.Provider value={campaignPreparation}><div className="offline-table">
+    {notice && <button type="button" className="offline-table-status" aria-label={notice} onClick={() => setOpen(true)}>
+      <Icon name="warning" /><span role="status">{notice}</span>
     </button>}
     {open && <OfflineDialog close={() => setOpen(false)}>
+      {pending > 0 && <section>
+        <h3>{t(pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(pending))}</h3>
+        <Button disabled={connection !== "online" || status === "saving"} onClick={() => void hub?.flush()}>{t("tableOffline.send")}</Button>
+      </section>}
       <section>
         <h3>{t("tableOffline.app")}</h3>
         <p role="status">{t(preparing ? "tableOffline.app.preparing" : `tableOffline.app.${shell}`)}</p>
@@ -142,6 +149,7 @@ export function OfflineTableLayout() {
       </section>
       <DataPreparation connected={connection === "online"} />
     </OfflineDialog>}
-    <TableLayout onOffline={() => setOpen(true)} />
-  </div></TableDataPreparationContext.Provider>;
+    <TableLayout onOffline={() => setOpen(true)}
+      actions={campaignId && !pathname.startsWith("/table/notes") && <QuickNote key={campaignId} campaignId={campaignId} />} />
+  </div></TableDataPreparationContext.Provider></TableConnection.Provider>;
 }
