@@ -40,14 +40,14 @@ export default function SessionClosure({ session, path, disabled, changed, reloa
           {session.outcome.treasure && <><h4>{t("sessions.treasure")}</h4>{preview(session.outcome.treasure)}</>}
           {session.outcome.consequences && <><h4>{t("sessions.consequences")}</h4>{preview(session.outcome.consequences)}</>}
         </>}
-        <nav className="session-live-tabs" aria-label={t("sessions.step")}>
+        <div className="world-type-strip" role="group" aria-label={t("sessions.step")}>
           {steps.map(key => <Chip key={key} selected={key === step} onClick={() => setStep(key)}>{t(`sessions.${key}`)}</Chip>)}
-        </nav>
+        </div>
         {preview(session.prep[step])}
       </Suspense>
       <Button disabled={mutation.busy} onClick={() => submit("reopen")}>{t("sessions.reopen")}</Button>
     </> : open ? <form className="world-stack" onSubmit={event => { event.preventDefault(); submit("close"); }}>
-      <fieldset className="world-plain world-stack" disabled={disabled || mutation.busy}>
+      <fieldset className="world-stack" disabled={disabled || mutation.busy}>
         <BodyEditor label={t("sessions.outcome")} campaignId={session.campaignId} body={outcome.summary} onChange={summary => update({ summary })} />
         <label className="world-field">{t("sessions.partyXp")}
           <input type="number" min={0} required value={outcome.xp} onChange={event => update({ xp: Number(event.target.value) })} />

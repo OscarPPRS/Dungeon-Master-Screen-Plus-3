@@ -1,105 +1,89 @@
-.sessions { max-width: calc(var(--touch) * 22); }
-.table .sessions :is(select, summary, .world-heading a) { min-height: var(--touch); }
-.table .sessions :is(summary, .world-heading a) { line-height: var(--touch); }
+.session-row-status.session-row-status { flex: none; color: var(--text-muted); }
 
-.session-live-columns, .session-editor-columns { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.session-editor-columns { grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); }
-.session-steps { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap-xs); }
-.session-prep-view { display: flex; flex-wrap: wrap; gap: var(--gap-xs); }
-.session-prep-all { display: grid; gap: var(--gap); }
-.session-steps.is-row { flex-direction: row; flex-wrap: wrap; position: sticky; top: 0; z-index: 1;
-  padding-block: var(--gap-xs); background: var(--texture-surface), var(--surface); }
-.session-prep-grid { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); align-items: start; }
-@media (min-width: 1400px) {
-  .session-prep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.session-prep-step { scroll-margin-top: calc(var(--touch) * 2); }
-.sessions:has(.session-prep-view) { max-width: none; }
-.sessions .world-panel.world-body-grow { max-inline-size: 88ch; margin-inline: auto; padding: var(--gap-sm);
-  border: 0; background: transparent; }
-.session-editor-columns > .world-body-grow { width: 100%; }
-.sessions .world-body-grow .world-heading { justify-content: start; gap: var(--gap-xs); margin-block-end: var(--gap-xs); }
-.sessions .world-body-grow .world-heading h3 { margin-inline-end: auto; }
-.session-live-tabs { display: flex; flex-wrap: wrap; gap: var(--gap-xs); position: sticky; top: 0;
-  background: var(--texture-surface), var(--surface); z-index: 1; }
-.sessions:has(.session-prep-all) { max-width: none; }
-.session-live a.world-chip, .session-live .ui-chip-main {
-  min-height: var(--hit); display: inline-flex; align-items: center;
-}
-.session-log, .session-discoveries { padding: 0; list-style: none; }
-.session-log li, .session-discoveries li { padding-block: var(--gap-xs); border-block-end: 1px solid var(--border); }
-.session-discoveries li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--gap-sm); align-items: center; }
-.session-discoveries li > :nth-child(2) { margin: 0; }
-.session-discoveries li > :nth-child(2) p { margin: 0; }
-.session-discoveries li[data-revealed] > :nth-child(2) { color: var(--text-muted); }
-.session-log li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--gap-sm); align-items: baseline; }
-.session-log li p { margin: 0; }
-.session-log time, .session-discoveries time { font-variant-numeric: tabular-nums; }
-/* At the table the session title is the page heading; the session picker stays one compact row. */
+/* At the table the session picker is the page title: its name, and a tap to change it. */
 .sessions.is-table:has(.session-live) > .ui-page-header { display: none; }
-.sessions.is-table > .world-field { grid-template-columns: auto minmax(0, 24rem); justify-content: start; align-items: center; gap: var(--gap-sm); }
-.session-live > .world-heading h1 { margin: 0; font: var(--font-title) / 1.1 var(--font-display); }
-.session-log time, .session-discoveries time { color: var(--text-muted); margin-inline-end: var(--gap-sm); }
-@media (max-width: 740px) {
-  .session-live-columns { grid-template-columns: minmax(0, 1fr); }
+.sessions.is-table > .world-field { display: block; }
+.sessions.is-table > .world-field > select {
+  width: auto; max-width: 100%; field-sizing: content; margin-inline-start: calc(var(--gap-sm) * -1); padding-inline: var(--gap-sm) var(--gap-xs);
+  color: var(--text); background-color: transparent; border-color: transparent; font: 600 var(--font-title)/1.15 var(--font-display); text-overflow: ellipsis;
 }
-/* Improvised NPC, loot and the campaign journal */
-.session-quick { gap: var(--gap-sm); }
-.table .session-quick > :is(button, a) { min-height: var(--touch); }
-.loot-list { padding: 0; margin: 0; list-style: none; }
-.loot-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--gap-xs) var(--gap-sm);
-  align-items: center; padding-block: var(--gap-xs); border-block-end: 1px solid var(--border); }
-.loot-item { font-weight: 600; }
-.loot-value { font-variant-numeric: tabular-nums; color: var(--text-muted); }
-.loot-meta { grid-column: 1 / 3; color: var(--text-muted); font-size: var(--font-small); }
-.loot-list li > .ui-icon-button { grid-row: 1 / 3; grid-column: 3; }
-.loot-empty { color: var(--text-muted); }
-.loot-form small { color: var(--text-muted); }
-.journal { max-width: var(--page-max); }
-.journal-results { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--gap); }
-.journal-results > li { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--gap-sm) var(--gap);
-  background: var(--texture-surface), var(--surface); }
-.journal-results h3 { margin: 0 0 var(--gap-xs); display: flex; flex-wrap: wrap; gap: var(--gap-sm); align-items: center; }
-.journal-results h3 a { min-height: var(--hit); display: inline-flex; align-items: center; }
-.journal-results ul { list-style: none; padding: 0; margin: 0; }
-.journal-results ul li { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: var(--gap-sm);
-  padding-block: var(--gap-xs); border-block-start: 1px solid var(--border); }
-.journal-field { color: var(--text-muted); font-size: var(--font-small); }
-.journal mark { background: var(--accent-soft); color: var(--text); border-radius: var(--radius-sm); padding-inline: 1px; }
-.journal-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
-.journal-table { width: 100%; border-collapse: collapse; font-size: var(--font-small); }
-.journal-table :is(th, td) { padding: var(--gap-xs) var(--gap-sm); text-align: start; vertical-align: top;
-  border-block-end: 1px solid var(--border); }
-.journal-table thead th { background: var(--surface-2); color: var(--text-muted); white-space: nowrap; }
-.journal-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.journal.is-table :is(input, select) { min-height: var(--touch); }
-.journal.is-table .journal-table { font-size: var(--font-size); }
-@media (max-width: 740px) {
-  .journal-results ul li { grid-template-columns: minmax(0, 1fr); gap: 0; }
-}
-/* Cast ("likely to appear") and linked prepared combats */
+.sessions.is-table > .world-field > select:hover { background-color: var(--surface); }
+.sessions.is-table > .world-field > select option { font: var(--font-size) var(--font); background: var(--surface-2); }
+.session-live { gap: var(--space); }
+.session-live > .world-row:empty { display: none; }
+
+/* Preparing: name and state, then the notes, then who and what appears. */
+.session-prep-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap); }
+.session-prep-bar > .world-field:first-child { flex: 1 1 20rem; max-width: 40rem; }
+.session-save-status { display: inline-flex; align-items: center; min-height: var(--hit); }
+.session-prep-all { display: grid; gap: var(--gap); }
+.session-steps { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap-xs); }
+.session-steps .ui-chip-main { flex: 1; justify-content: start; }
+.session-steps.is-row { flex-flow: row wrap; position: sticky; top: calc(var(--gap) * -1.5); z-index: 2; padding-block: var(--gap-sm); background: var(--bg); }
+@media (max-width: 55rem) { .session-steps.is-row { position: static; } }
+.session-prep-grid { display: grid; gap: var(--space); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1200px) { .session-prep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.session-prep-step { scroll-margin-top: calc(var(--touch) * 2); }
+.session-editor-columns { display: grid; gap: var(--space); grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); }
+.sessions .world-panel.world-body-grow { padding: 0; background: none; }
+.sessions .world-panel.world-body-grow.is-fullscreen { padding: var(--space); background: var(--bg); }
+.sessions .world-body-grow .world-heading { margin-block-end: var(--gap-xs); }
 .session-links { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
 .session-cast-chips { display: flex; flex-wrap: wrap; gap: var(--gap-xs); list-style: none; padding: 0; margin: 0; }
 .session-combat-links { list-style: none; padding: 0; margin: 0; }
-.session-combat-links li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs) var(--gap-sm);
-  padding-block: var(--gap-xs); border-block-end: 1px solid var(--border); }
-.session-combat-links small { color: var(--text-muted); }
+.session-combat-links li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs) var(--gap); min-height: var(--hit); }
 .session-combat-links li > :last-child { margin-inline-start: auto; }
-.sessions.is-table:has(.session-live) { max-width: none; }
+.session-editor-actions {
+  position: sticky; bottom: calc(var(--page-inset) * -1); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm);
+  padding-block: var(--gap-sm); background: var(--bg);
+}
+
+/* Running: combats and cast across the page, then notes beside the journal. */
+.session-live-columns { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+.session-live .ui-card { --chip-fill: var(--surface-2); }
+.session-live-columns > .ui-card > .ui-card-content { gap: var(--gap); padding: calc(var(--gap) * 1.5); }
+.session-live-columns .ui-card-body { display: grid; gap: calc(var(--gap) * 1.5); color: var(--text); }
+.session-live a.world-chip, .session-live .ui-chip-main { min-height: var(--hit); display: inline-flex; align-items: center; }
+.session-live-step > h3 { margin-block-end: var(--gap-xs); }
+.session-step-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gap-sm); }
+.session-step-heading > .world-muted { font-weight: 400; }
 .session-cast { display: grid; gap: var(--gap-sm); }
-.session-cast > h2, .session-prep-title { margin: 0; font: 600 var(--font-heading) / 1.2 var(--font-display); }
-.session-cast-type { margin: var(--gap-xs) 0; font-size: var(--font-small); color: var(--text-muted);
-  }
-.session-cast .ui-card-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
-.session-cast .ui-card-footer > .ui-button { margin-inline-start: auto; min-height: var(--touch); }
-/* Grid view shrinks columns to 60 % of --card-min, too narrow for the Start button and long names: use the full minimum. */
-.session-cast .ui-card-grid[data-view="grid"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min)), 1fr)); }
-.session-live-step + .session-live-step { border-block-start: 1px solid var(--border); margin-block-start: var(--gap-sm); }
-.session-live-step > h3 { margin: var(--gap-sm) 0 var(--gap-xs); font-size: var(--font-small); color: var(--text-muted);
-  }
-.session-step-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
-.session-prep-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-sm); }
-.session-save-status { display: inline-flex; align-items: center; min-height: 1.5rem; }
-.session-quick-beats { display: flex; flex-wrap: wrap; gap: var(--gap-xs); margin-block: var(--gap-xs) var(--gap-sm); }
-.session-beat-btn { border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--font-small); padding-inline: var(--gap-sm); }
-.ui-rows a > .session-row-status { flex: none; color: var(--text-muted); }
+.session-cast-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--gap) var(--space); align-items: start; }
+.session-cast-type { color: var(--text-muted); font-size: var(--font-small); }
+.session-cast .ui-card-footer > .ui-button { margin-inline-start: auto; }
+.session-quick-beats { display: flex; flex-wrap: wrap; gap: var(--gap-xs); }
+.session-log, .session-discoveries, .loot-list { margin: 0; padding: 0; list-style: none; }
+.session-log li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--gap); align-items: baseline; padding-block: var(--gap-xs); }
+.session-discoveries li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--gap); align-items: center; padding-block: var(--gap-xs); }
+.session-discoveries li[data-revealed] > :nth-child(2) { color: var(--text-muted); }
+:is(.session-log, .session-discoveries) time { color: var(--text-muted); font-size: var(--font-small); font-variant-numeric: tabular-nums; }
+@media (max-width: 740px) {
+  .session-live-columns, .session-editor-columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Loot and the campaign journal */
+.loot-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 var(--gap); align-items: center; padding-block: var(--gap-xs); }
+.loot-item { font-weight: 600; }
+.loot-value { font-variant-numeric: tabular-nums; }
+.loot-meta { grid-column: 1 / 3; color: var(--text-muted); font-size: var(--font-small); }
+.loot-list li > .ui-icon-button { grid-row: 1 / 3; grid-column: 3; }
+.loot-empty { color: var(--text-muted); }
+.journal .world-stack > input { max-width: 40rem; }
+.journal-results { display: grid; gap: var(--space); max-width: 78ch; margin: 0; padding: 0; list-style: none; }
+.journal-results h3 a { color: var(--text); text-decoration: none; }
+.journal-results h3 a:hover { text-decoration: underline; }
+.table .journal-results h3 a { min-height: var(--hit); display: inline-flex; align-items: center; }
+.journal-results ul { padding: 0; list-style: none; }
+.journal-results ul li { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: var(--gap); padding-block: var(--gap-xs); }
+.journal-field { color: var(--text-muted); font-size: var(--font-small); line-height: 1.7; }
+.journal mark { background: var(--accent-soft); color: var(--text); border-radius: 2px; }
+.journal-table-wrap { overflow-x: auto; }
+.journal-table { width: 100%; border-collapse: collapse; }
+.journal-table :is(th, td) { padding: var(--gap-sm) var(--gap); text-align: start; vertical-align: baseline; }
+.journal-table :is(th, td):first-child { padding-inline-start: 0; }
+.journal-table tbody tr { border-top: 1px solid var(--border); }
+.journal-table thead th { color: var(--text-muted); font-size: var(--font-small); font-weight: 600; white-space: nowrap; }
+.journal-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 740px) {
+  .journal-results ul li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

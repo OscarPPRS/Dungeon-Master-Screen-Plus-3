@@ -1,6 +1,6 @@
 ﻿import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { newUuid } from "@dmsp/shared";
-import { Badge, Button, DragHandle, IconButton, Sortable, arrayMove, useConfirm } from "../../core/ui/index.js";
+import { Badge, Button, DragHandle, Icon, IconButton, Sortable, arrayMove, useConfirm } from "../../core/ui/index.js";
 import { getLanguage, t } from "../../core/i18n.js";
 import { MutationError, RequestStatus, useMutation } from "../world/controls.js";
 import { save, useRequest } from "../world/requests.js";
@@ -37,9 +37,11 @@ export function CalendarPanel({ campaignId, compact, table }: { campaignId: stri
     });
   }
 
-  return <details className={compact ? "world-calendar-compact" : "world-panel"}>
-    <summary>{calendar?.currentDate ?? t("clock.noDate")}</summary>
-    <div className={compact ? "world-stack world-panel world-calendar-popover" : "world-stack"}>
+  return <details className={compact ? "world-calendar-compact is-menu" : "world-panel"}>
+    <summary className={compact ? "ui-button ui-ghost" : undefined}>
+      {compact && <Icon name="calendar" />}{calendar?.currentDate ?? t("clock.noDate")}
+    </summary>
+    <div className={compact ? "world-stack world-calendar-popover" : "world-stack"}>
       {calendar?.months && <div className="world-row">
         {[1, 7].map(days => <Button key={days} disabled={mutation.busy}
           aria-label={t("clock.advance") + " " + days + " " + t("clock.days")}

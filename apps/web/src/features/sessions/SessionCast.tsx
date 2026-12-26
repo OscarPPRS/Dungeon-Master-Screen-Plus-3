@@ -3,13 +3,14 @@ import { Link, useNavigate } from "react-router-dom";
 import { ROUTES, mentionedEntityIds, type Entity, type EntityOf } from "@dmsp/shared";
 import { xpDifficulty } from "@dmsp/generators";
 import { t } from "../../core/i18n.js";
-import { Badge, Button, Card, CardGrid, Chip, IconButton, entityIcon } from "../../core/ui/index.js";
+import { Badge, Button, Card, CardGrid, Chip, IconButton } from "../../core/ui/index.js";
 import type { SessionPrep } from "../../sync/index.js";
 import { useLiveRecords } from "../../sync/use-live.js";
 import { enemyXp, rosterSummary, type Encounter } from "../combat/model.js";
 import { freshRecord } from "../map/requests.js";
 import { EntityPicker } from "../world/EntityPicker.js";
-import { MutationError, typeGroup, typeLabel, typeOrder, useMutation } from "../world/controls.js";
+import { entityMark } from "../world/EntityRow.js";
+import { MutationError, typeGroup, typeOrder, useMutation } from "../world/controls.js";
 import { combatUrl } from "../world/mentions.js";
 import { entitiesPath, save, sortedByName, useRequest, worldUrl } from "../world/requests.js";
 
@@ -121,19 +122,19 @@ export function TableCast({ cast, entities, campaignId, onOpen }: {
   const missing = cast.length - known.length;
   return <section className="session-cast" aria-labelledby="table-cast-title">
     <h2 id="table-cast-title">{t("sessions.cast")}</h2>
-    {typeOrder.map(type => {
+    <div className="session-cast-groups">{typeOrder.map(type => {
       const group = known.filter(entity => entity.type === type).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
       return group.length ? <section key={type} aria-label={typeGroup(type)}>
         <h3 className="session-cast-type">{typeGroup(type)}</h3>
-        <CardGrid as="ul" view="grid" min="12rem" animate={false}>{group.map(entity => <Card key={entity.id} as="li" interactive
-          entity={entity.type} icon={entityIcon(entity.type)} meta={entity.summary || typeLabel(entity.type)}
+        <CardGrid as="ul" view="list" animate={false}>{group.map(entity => <Card key={entity.id} as="li" interactive
+          {...entityMark(entity)} meta={entity.summary}
           title={<a className="ui-card-link" href={worldUrl(campaignId, entity.id, true)} onClick={event => {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             onOpen(entity.id);
           }}>{entity.name}</a>} />)}</CardGrid>
       </section> : null;
-    })}
+    })}</div>
     {missing > 0 && <p className="world-muted">{t("sessions.castMissing")} ({missing})</p>}
   </section>;
 }
@@ -149,7 +150,7 @@ export function TableCombats({ ids, entities, campaignId }: {
   const pcs = [...entities.values()].filter((entity): entity is EntityOf<"pc"> => entity.type === "pc");
   return <section className="session-cast" aria-labelledby="table-combats-title">
     <h2 id="table-combats-title">{t("sessions.combats")}</h2>
-    <CardGrid as="ul" view="grid" min="15rem" animate={false}>{ids.map(id => {
+    <CardGrid as="ul" min="18rem" animate={false}>{ids.map(id => {
       const combat = combats[id];
       if (!combat) return <Card key={id} as="li" icon="combat" title={t("sessions.combatMissing")} />;
       const inFight = combat.combatants.filter(row => row.kind === "pc").map(row => row.id);

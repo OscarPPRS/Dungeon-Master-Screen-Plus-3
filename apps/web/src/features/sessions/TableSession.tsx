@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent }
 import { Link } from "react-router-dom";
 import { discoveries, type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
-import { Badge, Button, Card, Chip, useConfirm, useToast } from "../../core/ui/index.js";
+import { Badge, Button, Card, Chip, Icon, useConfirm, useToast } from "../../core/ui/index.js";
 import { newSessionId } from "../../sync/index.js";
 import { useLiveRecords, useSettledPending } from "../../sync/use-live.js";
 import { activeRecord, useSavedCampaign } from "../../table-mode/campaign-data.js";
@@ -212,14 +212,14 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
   const revealedClues = allClues.filter(item => current.revealed?.some(entry => entry.id === item.id)).length;
   return <article className="world-stack session-live" onClickCapture={showEntity}>
     {confirmDialog}
-    <header className="world-heading">
-      <h1>{current.name}</h1>
+    <h1 className="sr-only">{current.name}</h1>
+    <div className="world-row">
       {pending > 0 && <Badge tone="warning" icon="warning">
         {t(pending === 1 ? "sync.pendingOne" : "sync.pending").replace("{count}", String(pending))}</Badge>}
       {issue && <Badge tone="danger" icon="warning">
         {t(issue.kind === "session_closed" ? "sync.sessionClosedBadge" : "sync.recordDeletedBadge")}</Badge>}
       {!issue && live.status === "error" && <Badge tone="danger" icon="error">{t("sync.localError")}</Badge>}
-    </header>
+    </div>
     {issue && <Card title={t(issue.kind === "session_closed" ? "sync.sessionClosedTitle" : "sync.recordDeletedTitle")} icon="warning">
       <div className="world-stack" role="alert">
         <p>{t(issue.kind === "session_closed" ? "sync.sessionClosedHint" : "sync.recordDeletedHint")}</p>
@@ -232,24 +232,24 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
         </div>
       </div>
     </Card>}
-    {open && <div className="world-row session-quick">
+    {open && <PartyActions campaignId={campaignId} sessionId={current.id}
+      disabled={live.pending > 0 || live.status !== "idle"} changed={reload}>
       <Button icon="user" aria-expanded={panel === "npc"} onClick={() => setPanel(panel === "npc" ? undefined : "npc")}>{t("npc.improvised")}</Button>
       <Button icon="gem" aria-expanded={panel === "loot"} onClick={() => setPanel(panel === "loot" ? undefined : "loot")}>{t("loot.record")}</Button>
-      <Link className="ui-button ui-secondary" to={"/table/journal?" + new URLSearchParams({ campaign: campaignId })}>{t("journal.title")}</Link>
-    </div>}
+      <Link className="ui-button ui-secondary" to={"/table/journal?" + new URLSearchParams({ campaign: campaignId })}>
+        <Icon name="book" />{t("journal.title")}</Link>
+    </PartyActions>}
     {open && panel === "npc" && <Card><Suspense fallback={<p role="status">{t("world.loading")}</p>}>
       <ImprovisedNpcForm campaignId={campaignId} onSave={addNpc} onCancel={() => setPanel(undefined)} />
     </Suspense></Card>}
     {open && panel === "loot" && <Card title={t("loot.record")}>
       <LootForm campaignId={campaignId} table onAdd={addLoot} onCancel={() => setPanel(undefined)} />
     </Card>}
-    {open && <PartyActions campaignId={campaignId} sessionId={current.id}
-      disabled={live.pending > 0 || live.status !== "idle"} changed={reload} />}
     {linkedCombats.length > 0 && <TableCombats ids={linkedCombats} entities={entityMap} campaignId={campaignId} />}
     <TableCast cast={cast} entities={entityMap} campaignId={campaignId} onOpen={setEntityId} />
     <div className="session-live-columns">
       <Card>
-        <h2 className="session-prep-title">{t("sessions.prep")}</h2>
+        <h2>{t("sessions.prep")}</h2>
         {!populated.length && <p>{t("sessions.noNotes")}</p>}
         <Suspense fallback={<p role="status">{t("world.loading")}</p>}>
           {populated.map(key => <section key={key} className="session-live-step" aria-labelledby={"session-step-" + key}>
@@ -267,10 +267,10 @@ export function TableSession({ session, reload }: { session: Session; reload: ()
         </Suspense>
       </Card>
       <Card>
-        <h3>{t("session.log")}</h3>
+        <h2>{t("session.log")}</h2>
         {open && <div className="session-quick-beats" role="group" aria-label={t("session.quickBeats")}>
           {quickBeats.map(beat => (
-            <Button key={beat.key} variant="ghost" icon={beat.icon} className="session-beat-btn"
+            <Button key={beat.key} icon={beat.icon}
               aria-label={t("session.quickLogAria").replace("{beat}", beat.label)}
               onClick={() => logQuickBeat(beat.label)}>
               {beat.label}

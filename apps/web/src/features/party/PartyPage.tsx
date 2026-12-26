@@ -3,9 +3,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ABILITIES, type EntityOf } from "@dmsp/shared";
 import { useCurrentCampaign } from "../../core/campaign-scope.js";
 import { t } from "../../core/i18n.js";
-import { Badge, Button, Card, Chip, EmptyState, PageHeader, Skeleton } from "../../core/ui/index.js";
+import { Badge, Button, Card, Chip, EmptyState, Mark, PageHeader, Skeleton } from "../../core/ui/index.js";
 import { useDice } from "../reference/dice/index.js";
 import { useEntities } from "../sessions/journal-ui.js";
+import { entityMark } from "../world/EntityRow.js";
 import { entitiesPath, worldUrl } from "../world/requests.js";
 import { evaluatePassiveCheck, sortParty, signed, type CheckOutcome, type PartySort, type PassiveSkill } from "./party.js";
 import "../world/world.css";
@@ -35,16 +36,34 @@ function outcomeLabel(outcome: CheckOutcome) {
 function PartyPage({ table }: { table: boolean }) {
   const { campaignId } = useCurrentCampaign();
   return <section className={"world-feature party" + (table ? " is-table" : "")}>
-    <PageHeader title={t("party.title")} />
+    <PageHeader title={t("party.title")} actions={campaignId && <PartySort />} />
     {campaignId ? <Party key={campaignId} campaignId={campaignId} table={table} />
       : <EmptyState icon="campaigns" title={t("campaigns.choose")} />}
   </section>;
 }
 
-function Party({ campaignId, table }: { campaignId: string; table: boolean }) {
+const sortFrom = (query: URLSearchParams): PartySort => query.get("sort") === "perception" ? "perception" : "name";
+
+function PartySort() {
   const [query, setQuery] = useSearchParams();
+  const sort = sortFrom(query);
+  return <>
+    <span className="world-muted" id="party-sort">{t("party.sortBy")}</span>
+    <div className="ui-segmented" role="group" aria-labelledby="party-sort">
+      {(["name", "perception"] as const).map(key => <Button key={key} variant="ghost" aria-pressed={sort === key} onClick={() => setQuery(previous => {
+        const next = new URLSearchParams(previous);
+        if (key === "name") next.delete("sort");
+        else next.set("sort", key);
+        return next;
+      }, { replace: true })}>{t(key === "name" ? "world.field.name" : "party.passivePerception")}</Button>)}
+    </div>
+  </>;
+}
+
+function Party({ campaignId, table }: { campaignId: string; table: boolean }) {
+  const [query] = useSearchParams();
   const dice = useDice();
-  const sort: PartySort = query.get("sort") === "perception" ? "perception" : "name";
+  const sort = sortFrom(query);
   const [skill, setSkill] = useState<PassiveSkill>("perception");
   const [dcText, setDcText] = useState("");
   const result = useEntities(campaignId, entitiesPath(campaignId), "pc");
@@ -62,49 +81,33 @@ function Party({ campaignId, table }: { campaignId: string; table: boolean }) {
   const passCount = outcomes ? [...outcomes.values()].filter(outcome => outcome === "pass").length : 0;
 
   return <>
-    <div className="world-row party-tools">
-      <span>{t("party.sortBy")}</span>
-      {(["name", "perception"] as const).map(key => <Chip key={key} icon="sort" selected={sort === key} onClick={() => setQuery(previous => {
-        const next = new URLSearchParams(previous);
-        if (key === "name") next.delete("sort");
-        else next.set("sort", key);
-        return next;
-      }, { replace: true })}>{t(key === "name" ? "world.field.name" : "party.passivePerception")}</Chip>)}
-    </div>
     <section className="party-check" aria-label={t("party.groupCheck")}>
-      <div className="party-check-row">
-        <span className="party-check-label">{t("party.groupCheck")}</span>
-        <div className="party-check-group" role="group" aria-label={t("party.groupCheck")}>
-          {passiveSkills.map(key => (
-            <Chip key={key} selected={skill === key} onClick={() => setSkill(key)}>
-              {t(`party.skill.${key}`)}
-            </Chip>
-          ))}
-        </div>
-        <div className="party-check-dcs">
-          {presetDcs.map(dc => (
-            <Chip key={dc} selected={activeDc === dc} onClick={() => setDcText(activeDc === dc ? "" : String(dc))}>
-              {t("party.dc")} {dc}
-            </Chip>
-          ))}
-          <label className="party-check-dc-input">
-            <span className="sr-only">{t("party.checkDc")}</span>
-            <input type="number" inputMode="numeric" min={1} max={40} placeholder={t("party.dc")}
-              aria-label={t("party.checkDc")} value={dcText} onChange={event => setDcText(event.target.value)} />
-          </label>
-          <Button variant="ghost" icon="dice" onClick={() => {
-            const rolled = dice.roll("1d20", `${t("party.groupCheck")}: ${t(`party.skill.${skill}`)}`);
-            if (rolled) setDcText(String(rolled.total));
-          }}>{t("party.secretRoll")}</Button>
-          {activeDc !== undefined && <Button variant="ghost" onClick={() => setDcText("")}>{t("party.checkClear")}</Button>}
-        </div>
-        {activeDc !== undefined && <Badge tone={passCount > 0 ? "ok" : "danger"} className="party-check-summary">
+      <h2>{t("party.groupCheck")}</h2>
+      <div role="group" aria-label={t("party.groupCheck")}>
+        {passiveSkills.map(key => <Chip key={key} selected={skill === key} onClick={() => setSkill(key)}>
+          {t(`party.skill.${key}`)}
+        </Chip>)}
+      </div>
+      <div role="group" aria-label={t("party.checkDc")}>
+        {presetDcs.map(dc => <Chip key={dc} selected={activeDc === dc} onClick={() => setDcText(activeDc === dc ? "" : String(dc))}>
+          {t("party.dc")} {dc}
+        </Chip>)}
+        <input type="number" inputMode="numeric" min={1} max={40} placeholder={t("party.dc")}
+          aria-label={t("party.checkDc")} value={dcText} onChange={event => setDcText(event.target.value)} />
+      </div>
+      <Button icon="dice" onClick={() => {
+        const rolled = dice.roll("1d20", `${t("party.groupCheck")}: ${t(`party.skill.${skill}`)}`);
+        if (rolled) setDcText(String(rolled.total));
+      }}>{t("party.secretRoll")}</Button>
+      {activeDc !== undefined && <>
+        <Button variant="ghost" onClick={() => setDcText("")}>{t("party.checkClear")}</Button>
+        <Badge tone={passCount > 0 ? "ok" : "danger"}>
           {t("party.checkSummary")
             .replace("{pass}", String(passCount))
             .replace("{total}", String(pcs.length))
             .replace("{dc}", String(activeDc))}
-        </Badge>}
-      </div>
+        </Badge>
+      </>}
     </section>
     <div className="party-table-wrap">
       <table className="party-table">
@@ -129,10 +132,13 @@ function Party({ campaignId, table }: { campaignId: string; table: boolean }) {
           return <tr key={pc.id} data-check={outcome}>
             <th scope="row">
               <div className="party-name-cell">
-                <Link to={worldUrl(campaignId, pc.id, table)} className="party-name">{pc.name}</Link>
-                {outcome && <Badge tone={outcomeTone(outcome)}>{outcomeLabel(outcome)}</Badge>}
+                <Mark {...entityMark(pc)} />
+                <div>
+                  <Link to={worldUrl(campaignId, pc.id, table)} className="party-name">{pc.name}</Link>
+                  {outcome && <Badge tone={outcomeTone(outcome)}>{outcomeLabel(outcome)}</Badge>}
+                  <small>{pcSubtitle(data)}</small>
+                </div>
               </div>
-              <small>{pcSubtitle(data)}</small>
             </th>
             <td className="party-number party-strong">{data.ac ?? dash}</td>
             <td className="party-number">{data.maxHp ?? dash}</td>
@@ -162,6 +168,7 @@ function Party({ campaignId, table }: { campaignId: string; table: boolean }) {
         const subtitle = pcSubtitle(data);
         return <Card key={pc.id} as="article" className="party-card" data-check={outcome}>
           <header className="party-card-head">
+            <Mark {...entityMark(pc)} />
             <div className="party-card-title">
               <Link to={worldUrl(campaignId, pc.id, table)} className="party-name">{pc.name}</Link>
               {subtitle && <small>{subtitle}</small>}
@@ -172,7 +179,7 @@ function Party({ campaignId, table }: { campaignId: string; table: boolean }) {
             <div><dt>{t("combat.ac")}</dt><dd className="party-strong">{data.ac ?? dash}</dd></div>
             <div><dt>{t("party.hp")}</dt><dd className="party-strong">{data.maxHp ?? dash}</dd></div>
             <div><dt>{t("world.field.speed")}</dt><dd>{data.speed || dash}</dd></div>
-            <div><dt>{t("world.field.spellSaveDc")}</dt><dd>{data.spellSaveDc ?? dash}</dd></div>
+            <div><dt><abbr title={t("world.field.spellSaveDc")}>{t("party.dc")}</abbr></dt><dd>{data.spellSaveDc ?? dash}</dd></div>
           </dl>
           <dl className="party-card-passives">
             <div data-active-skill={activeDc !== undefined && skill === "perception" ? true : undefined}>
@@ -204,7 +211,6 @@ function Party({ campaignId, table }: { campaignId: string; table: boolean }) {
         </Card>;
       })}
     </div>
-    {!table && <p className="party-edit-hint">{t("party.editHint")}</p>}
   </>;
 }
 

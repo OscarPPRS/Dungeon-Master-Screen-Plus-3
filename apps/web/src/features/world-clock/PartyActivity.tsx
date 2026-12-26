@@ -90,7 +90,7 @@ export default function PartyActivity({ activity, campaignId, sessionId, disable
     }}>
       <RequestStatus result={calendar} />
       {config && <p>{config.months ? config.currentDate : t("activity.configureFirst")}</p>}
-      <fieldset className="world-plain world-stack" disabled={disabled || mutation.busy}>
+      <fieldset className="world-stack" disabled={disabled || mutation.busy}>
         {travel && <div className="world-fields">
           <div className="world-field"><span>{t("activity.origin")}</span>
             <EntityPicker label={t("activity.origin")} campaignId={campaignId} types={["location"]} value={originId} onChange={setOrigin} />

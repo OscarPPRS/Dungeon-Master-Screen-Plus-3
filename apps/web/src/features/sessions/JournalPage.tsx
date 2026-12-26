@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES } from "@dmsp/shared";
 import { useCurrentCampaign } from "../../core/campaign-scope.js";
 import { getLanguage, t, type MessageKey } from "../../core/i18n.js";
-import { Badge, Chip, EmptyState, PageHeader, Skeleton } from "../../core/ui/index.js";
+import { Button, EmptyState, Icon, PageHeader, Skeleton } from "../../core/ui/index.js";
 import type { LootEntry } from "../../sync/index.js";
 import { formatLogTime } from "./TableSession.js";
 import { sessionQuery, type Session } from "./SessionsPage.js";
@@ -35,12 +35,12 @@ function JournalPage({ table }: { table: boolean }) {
   }, { replace: true });
   return <section className={"world-feature sessions journal" + (table ? " is-table" : "")}>
     <PageHeader title={t("journal.title")}
-      back={campaignId ? <Link to={(table ? "/table/notes?" : "/manage/sessions?") + new URLSearchParams({ campaign: campaignId })}>
-        {t("nav.sessions")}</Link> : undefined} />
-    <nav className="session-live-tabs" aria-label={t("journal.title")}>
-      <Chip icon="search" selected={view === "search"} onClick={() => set({ view: "" })}>{t("journal.search")}</Chip>
-      <Chip icon="gem" selected={view === "loot"} onClick={() => set({ view: "loot" })}>{t("loot.ledger")}</Chip>
-    </nav>
+      tabs={<div className="ui-segmented" role="group" aria-label={t("journal.title")}>
+        <Button variant="ghost" aria-pressed={view === "search"} onClick={() => set({ view: "" })}>{t("journal.search")}</Button>
+        <Button variant="ghost" aria-pressed={view === "loot"} onClick={() => set({ view: "loot" })}>{t("loot.ledger")}</Button>
+      </div>}
+      back={campaignId ? <Link className="ui-button ui-ghost" to={(table ? "/table/notes?" : "/manage/sessions?") + new URLSearchParams({ campaign: campaignId })}>
+        <Icon name="back" />{t("nav.sessions")}</Link> : undefined} />
     {!campaignId ? <EmptyState icon="campaigns" title={t("campaigns.choose")} />
       : <Journal key={campaignId} campaignId={campaignId} table={table} view={view} query={query} set={set} />}
   </section>;
@@ -69,10 +69,8 @@ function Search({ sessions, table, text, set }: {
   const results = useMemo(() => searchJournal(sessions, deferred), [sessions, deferred]);
   const count = results.reduce((sum, result) => sum + result.hits.length, 0);
   return <div className="world-stack">
-    <label className="world-field">{t("journal.search")}
-      <input type="search" autoFocus={!table} value={text} placeholder={t("journal.placeholder")}
-        onChange={event => set({ q: event.target.value })} />
-    </label>
+    <input type="search" autoFocus={!table} aria-label={t("journal.search")} value={text} placeholder={t("journal.placeholder")}
+      onChange={event => set({ q: event.target.value })} />
     {deferred.trim() && <p role="status">{t("journal.results").replace("{count}", String(count)).replace("{sessions}", String(results.length))}</p>}
     {deferred.trim() && !results.length && <EmptyState compact icon="search" title={t("journal.noResults")} />}
     <ol className="journal-results">{results.map(({ session, hits }) => <li key={session.id}>

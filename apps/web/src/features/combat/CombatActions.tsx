@@ -80,9 +80,11 @@ export function NumberPad({ value, setValue, signed = false, max = 999999, label
   </div>;
 }
 
-export function CombatActions({ selected, targetNames, hasHpTargets, amount, setAmount, half, setHalf, changeHp, clear, update, preparing }: {
+export function CombatActions({ selected, profile, targetNames, hasHpTargets, amount, setAmount, half, setHalf, changeHp, clear, update, preparing }: {
   /** Before round 1, when the DM decides who is surprised. */
   preparing: boolean;
+  /** Who the keypad acts on, while that is only the selected creature. */
+  profile: ReactNode;
   selected: Combatant; targetNames: string[]; hasHpTargets: boolean; amount: string; setAmount: (value: string) => void;
   half: boolean; setHalf: (value: boolean) => void; changeHp: (delta: number) => void; clear: () => void;
   update: (change: RowChange, message?: string, hpOnly?: boolean) => void;
@@ -131,15 +133,15 @@ export function CombatActions({ selected, targetNames, hasHpTargets, amount, set
   const usableRoll = lastRoll && Number.isInteger(lastRoll.total) && lastRoll.total >= 0 && lastRoll.total <= 999999 ? lastRoll : undefined;
 
   return <section className="combat-actions" aria-label={t("combat.actions")}>
-    <header className="combat-actions-target">
-      <strong>{targetCount ? t("combat.targetCount").replace("{count}", String(targetCount)) : selected.name}</strong>
-      {!!targetCount && <small>{targetNames.join(", ")}</small>}
-      {!!targetCount && <Button variant="ghost" onClick={clear}>{t("combat.clear")}</Button>}
-    </header>
+    {targetCount ? <header className="combat-actions-target">
+      <strong>{t("combat.targetCount").replace("{count}", String(targetCount))}</strong>
+      <small>{targetNames.join(", ")}</small>
+      <Button variant="ghost" onClick={clear}>{t("combat.clear")}</Button>
+    </header> : profile}
     {hasHpTargets && <NumberPad key={pad} value={amount} setValue={setAmount} belowInput={<>
       <div className="combat-quick-chips">
         {([-5, -10, -20, 5] as const).map(delta => (
-          <Button key={delta} variant="ghost"
+          <Button key={delta}
             aria-label={t(delta < 0 ? "combat.quickDamage" : "combat.quickHeal").replace("{amount}", String(Math.abs(delta)))}
             onClick={() => { changeHp(delta); done(); }}>
             {delta < 0 ? `−${Math.abs(delta)}` : `+${delta}`}

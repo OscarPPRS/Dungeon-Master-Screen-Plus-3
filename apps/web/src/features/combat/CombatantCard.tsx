@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../../core/i18n.js";
-import { Badge, Button, Card, Chip, Icon, entityIcon } from "../../core/ui/index.js";
+import { Badge, Button, Card, Chip, Icon, Mark, entityIcon } from "../../core/ui/index.js";
 import { ABILITIES, type EntityOf } from "@dmsp/shared";
 import { useDice } from "../reference/dice/index.js";
 import { CombatReference } from "./CombatReference.js";
@@ -95,10 +95,9 @@ function AddResource({ update }: { update: CardUpdate }) {
 
 type CardUpdate = (change: (row: Combatant) => Combatant, message?: string) => Promise<boolean>;
 
-export function CombatPortrait({ row }: { row: Combatant }) {
-  return <span className="combat-portrait" data-kind={row.kind ?? "monster"} aria-hidden="true">
-    <Icon name={entityIcon(row.kind === "pc" ? "pc" : "monster")} />
-  </span>;
+export function CombatPortrait({ row, image }: { row: Combatant; image?: string }) {
+  const type = row.kind === "pc" ? "pc" : "monster";
+  return <Mark icon={entityIcon(type)} entity={type} image={image} />;
 }
 
 export function CombatHp({ row }: { row: Combatant }) {
@@ -146,8 +145,18 @@ function PcStatblock({ row }: { row: Combatant }) {
   </section>;
 }
 
-export function CombatantCard({ row, active, editable, update, remove, campaignId, monster, setScore, enter, hold }: {
-  row: Combatant; active: boolean; editable: boolean; running: boolean; campaignId: string; monster?: EntityOf<"monster">;
+/** Portrait, name and hit points of the selected creature: over the keypad, or on its card when there is no keypad. */
+export function CombatProfile({ row, image }: { row: Combatant; image?: string }) {
+  return <header className="combat-profile">
+    <CombatPortrait row={row} image={image} />
+    <h2>{row.name}</h2>
+    <span className="combat-fighter-status"><HpStateBadge row={row} /></span>
+    {row.kind !== "lair" && <CombatHp row={row} />}
+  </header>;
+}
+
+export function CombatantCard({ row, profile, active, editable, update, remove, campaignId, monster, setScore, enter, hold }: {
+  row: Combatant; profile?: ReactNode; active: boolean; editable: boolean; running: boolean; campaignId: string; monster?: EntityOf<"monster">;
   update: CardUpdate; remove: () => void; setScore: (initiative: number) => Promise<boolean>;
   /** Brings a waiting reinforcement in (rolls initiative). */
   enter?: () => void;
@@ -160,17 +169,7 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
   const [dc] = pendingSaves(row);
   const monsterLike = row.kind !== "pc" && row.kind !== "lair";
   return <Card as="section" className="combat-card" aria-label={row.name} data-hp-state={hpState(row)}>
-    <header className="combat-profile">
-      <CombatPortrait row={row} />
-      <div>
-        <h2>{row.name}</h2>
-        <span className="combat-fighter-status">
-          <HpStateBadge row={row} />
-          {monsterLike && sideOf(row) !== "enemy" && <Badge tone="info">{t(`combat.side.${sideOf(row)}`)}</Badge>}
-        </span>
-        {row.kind !== "lair" && <CombatHp row={row} />}
-      </div>
-    </header>
+    {profile}
     <div className="combat-card-body">
       {row.note && <p className="combat-note">{row.note}</p>}
       {editable && enter && <Button variant="primary" icon="forward" onClick={enter}>
@@ -274,7 +273,7 @@ export function CombatantCard({ row, active, editable, update, remove, campaignI
           </div>}
           <AddResource update={update} />
         </details>}
-        <Button variant="danger" onClick={remove}>{t("combat.removeCombatant")}</Button>
+        <Button variant="ghost" icon="delete" onClick={remove}>{t("combat.removeCombatant")}</Button>
       </details>}
     </div>
   </Card>;
