@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { ROUTES, type BookKind, type BookRecord } from "@dmsp/shared";
 import { useBookRequest } from "./useBookRequest.js";
@@ -64,6 +64,46 @@ function writeLinks(list: "recent" | "pinned", links: QuickLink[]) {
   catch { /* The current session can still show them. */ }
 }
 
+type Reading = { progress: number; canGoUp: boolean };
+
+/**
+ * Scroll position of the record panel, read in the component that shows it: scrolling a long chapter
+ * re-renders only the progress bar and the back-to-top button, never ReferencePage or BookView.
+ */
+function useReading(panel: RefObject<HTMLElement | null>): Reading {
+  const [reading, setReading] = useState<Reading>({ progress: 0, canGoUp: false });
+  useEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const { scrollHeight, scrollTop, clientHeight } = element;
+      const progress = scrollTop / Math.max(1, scrollHeight - clientHeight);
+      const canGoUp = scrollTop > 2 * clientHeight;
+      setReading(previous => previous.progress === progress && previous.canGoUp === canGoUp ? previous : { progress, canGoUp });
+    };
+    const scrolled = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    element.addEventListener("scroll", scrolled, { passive: true });
+    return () => {
+      element.removeEventListener("scroll", scrolled);
+      cancelAnimationFrame(frame);
+    };
+  }, [panel]);
+  return reading;
+}
+
+function ReadingProgress({ panel }: { panel: RefObject<HTMLElement | null> }) {
+  const { progress } = useReading(panel);
+  return <progress className="reference-progress" max={1} value={progress} aria-label={t("reference.progress")} />;
+}
+
+function BackToTop({ panel }: { panel: RefObject<HTMLElement | null> }) {
+  const { canGoUp } = useReading(panel);
+  return canGoUp ? <IconButton className="reference-top" icon="chevron-up"
+    label={t("reference.top")} onClick={() => panel.current?.scrollTo({ top: 0 })} /> : null;
+}
+
 export function ManageReference() {
   return <DiceScope><ReferencePage table={false} /></DiceScope>;
 }
@@ -78,7 +118,6 @@ function ReferencePage({ table }: { table: boolean }) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const detailPanel = useRef<HTMLElement>(null);
-  const [reading, setReading] = useState({ progress: 0, canGoUp: false });
   const recordHeading = useRef<HTMLHeadingElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const lastTrigger = useRef<HTMLElement | null>(null);
@@ -101,12 +140,13 @@ function ReferencePage({ table }: { table: boolean }) {
   const available = useBookRequest<{ records: number; omitted: number }>(
     table ? ROUTES.book + "/availability" : null)?.data;
   const record = detail?.data;
-  const contents = record?.kind === "section"
-    ? chapterHeadings((record.raw as Record<string, unknown>)?.entries) : [];
-  const subsection = heading && record ? findHeading(record.raw, heading) : undefined;
-  const view = record && subsection && heading
+  // Chapter headings and the shown subsection only change with the record or heading.
+  const contents = useMemo(() => record?.kind === "section"
+    ? chapterHeadings((record.raw as Record<string, unknown>)?.entries) : [], [record]);
+  const subsection = useMemo(() => heading && record ? findHeading(record.raw, heading) : undefined, [record, heading]);
+  const view = useMemo(() => record && subsection && heading
     ? { ...record, name: heading, raw: { entries: subsection.entries ?? subsection.items ?? subsection.entry } }
-    : record;
+    : record, [record, subsection, heading]);
 
   useEffect(() => {
     if (!record) return;
@@ -129,8 +169,6 @@ function ReferencePage({ table }: { table: boolean }) {
       searchInput.current?.focus();
     }
   }, [location.key, navigationType, ref]);
-
-  useLayoutEffect(() => { setReading({ progress: 0, canGoUp: false }); }, [ref, heading]);
 
   const isPinned = (link: QuickLink) => link.ref === ref && (link.heading ?? null) === (subsection ? heading : null);
   const pinnedHere = pinned.some(isPinned);
@@ -257,14 +295,6 @@ function ReferencePage({ table }: { table: boolean }) {
         <section className="reference-detail" aria-label={t("reference.detail")} key={`${ref}:${heading}`}
           ref={detailPanel}
           hidden={table && !ref}
-          onScroll={event => {
-            if (!contents.length) return;
-            const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-            setReading({
-              progress: scrollTop / Math.max(1, scrollHeight - clientHeight),
-              canGoUp: scrollTop > 2 * clientHeight,
-            });
-          }}
           onKeyDown={event => {
             if (ref && event.key === "Escape") {
               event.preventDefault();
@@ -282,15 +312,13 @@ function ReferencePage({ table }: { table: boolean }) {
               <option value="">{t("reference.contents")}</option>
               {contents.map(({ name, depth }) => <option key={name} value={name}>{" ".repeat(depth) + name}</option>)}
             </select>}
-            {!!contents.length && <progress className="reference-progress" max={1} value={reading.progress}
-              aria-label={t("reference.progress")} />}
+            {!!contents.length && <ReadingProgress panel={detailPanel} />}
             {subsection && <button type="button" onClick={() => showRecord(ref, undefined, true)}>{t("reference.fullChapter")}</button>}
           </div>}
           {detail?.error ? <p role="alert">{detail.error}</p>
             : view ? <BookView record={view} onRef={target => showRecord(target, undefined, true)} />
             : ref ? <Skeleton /> : <CheatSheet />}
-          {reading.canGoUp && <IconButton className="reference-top" icon="chevron-up"
-            label={t("reference.top")} onClick={() => detailPanel.current?.scrollTo({ top: 0 })} />}
+          {!!contents.length && <BackToTop panel={detailPanel} />}
         </section>
       </div>
     </section>
