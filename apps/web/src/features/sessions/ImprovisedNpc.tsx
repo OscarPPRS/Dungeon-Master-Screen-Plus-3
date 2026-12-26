@@ -7,7 +7,7 @@ import { entitiesPath, sortedByName } from "../world/requests.js";
 import { useEntities } from "./journal-ui.js";
 
 /** The journal line for an improvised NPC: mention, one line, optional place. */
-export function improvisedLine(npc: ImprovisedNpc, location?: { id: string; name: string }) {
+function improvisedLine(npc: ImprovisedNpc, location?: { id: string; name: string }) {
   return [formatMention(npc.name, { kind: "entity", id: npc.id }), npc.line.trim(),
     location && formatMention(location.name, { kind: "entity", id: location.id })].filter(Boolean).join(", ");
 }

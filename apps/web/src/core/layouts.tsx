@@ -7,7 +7,7 @@ import { CampaignScope, scopedLink, useCampaignScope, type ShellMode } from "./c
 import { t, type MessageKey } from "./i18n.js";
 import { LanguagePicker } from "./LanguagePicker.js";
 import {
-  Button, EmptyState, Icon, IconButton, PageHeader, ThemeToggle, ToastProvider, readStored, useConfirm, writeStored,
+  Button, Icon, IconButton, ThemeToggle, ToastProvider, readStored, useConfirm, writeStored,
   type IconName,
 } from "./ui/index.js";
 import "./layouts.css";
@@ -351,9 +351,3 @@ export function TableLayout({ onOffline, actions }: { onOffline?: () => void; ac
   return <CampaignShell mode="table" onOffline={onOffline} actions={actions} />;
 }
 
-export function Placeholder({ title }: { title: MessageKey }) {
-  return <section className="placeholder">
-    <PageHeader title={t(title)} />
-    <EmptyState icon="compass" title={t("placeholder.soon")} />
-  </section>;
-}

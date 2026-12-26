@@ -5,8 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { API_BASE, newSyncFields, type Campaign, type Entity } from "@dmsp/shared";
-import { discoveries } from "../../apps/server/src/features/sessions/discoveries.js";
+import { API_BASE, discoveries, newSyncFields, type Campaign, type Entity } from "@dmsp/shared";
 import { BOOK_REFS, CREATURES, DEMO_CAMPAIGN_NAME, MONTHS, START_DATE, demoContent, keyring, type Id } from "./content.js";
 
 export const ASSETS_DIR = fileURLToPath(new URL("./assets/", import.meta.url));

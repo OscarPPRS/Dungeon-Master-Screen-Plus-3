@@ -5,7 +5,7 @@ import type { Session } from "./SessionsPage.js";
 import { steps, type Step } from "./steps.js";
 
 /** Mentions read as their label; whitespace collapses so snippets stay on one line. */
-export function plainText(text: string) {
+function plainText(text: string) {
   return mentionLabels(text).replace(/\s+/g, " ").trim();
 }
 
@@ -65,7 +65,7 @@ export function matchText(raw: string, terms: string[], radius = 70): Omit<Journ
   };
 }
 
-export function searchTerms(query: string) {
+function searchTerms(query: string) {
   return fold(query).folded.split(/\s+/).filter(Boolean);
 }
 

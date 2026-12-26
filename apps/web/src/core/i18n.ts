@@ -122,7 +122,6 @@ const en = {
   "party.notes": "Combat notes",
   "party.level": "level {level}",
   "party.editHint": "Open a PC to edit its reference fields.",
-  "placeholder.soon": "Coming in a later wave.",
   "map.noCampaign": "Choose a campaign or open this page with ?campaign=<campaign ID>.",
   "map.noMaps": "This campaign has no maps yet.",
   "map.selectMap": "Map",

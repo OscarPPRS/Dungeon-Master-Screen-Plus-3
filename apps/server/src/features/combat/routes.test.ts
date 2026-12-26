@@ -133,3 +133,12 @@ it("lists fights without their roster and log when only a summary is asked for",
     campaignId: expect.any(String), createdAt: expect.any(String), updatedAt: expect.any(String),
   }]);
 });
+
+it("keeps a real 0 initiative and one concentration save per damage source, and still accepts the older single DC", async () => {
+  const pc = { id: randomUUID(), name: "Nara", kind: "pc", initiative: 0, rolled: true, hp: 9, maxHp: 20, conditions: [],
+    concentration: { spell: "Bless", checks: [10, 12] } };
+  const older = { id: randomUUID(), name: "Ivo", initiative: 0, hp: 9, maxHp: 20, conditions: [], concentration: { spell: "Bless", dc: 11 } };
+  const created = await app.inject({ method: "POST", url: path, payload: { id: randomUUID(), name: "Mill", combatants: [pc, older] } });
+  expect(created.statusCode, created.body).toBe(201);
+  expect(created.json().combatants).toEqual([pc, older]);
+});

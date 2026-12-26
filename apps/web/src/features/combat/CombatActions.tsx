@@ -4,18 +4,19 @@ import { Button, Chip, IconButton, type IconName } from "../../core/ui/index.js"
 import { useDice } from "../reference/dice/index.js";
 import { freshRecord } from "../map/requests.js";
 import {
-  addCondition, conditionExhaustionLevel, exhaustionLevel, setExhaustion, setHp,
+  addCondition, conditionExhaustionLevel, exhaustionLevel, needsInitiative, setExhaustion, setHp,
   type Combatant, type Condition, type ConditionDuration, type Encounter,
 } from "./model.js";
 
-export const conditions = ["prone", "frightened", "grappled", "restrained", "poisoned", "stunned", "incapacitated",
-  "paralyzed", "petrified", "blinded", "deafened", "charmed", "invisible", "unconscious", "exhaustion"] as const;
-const standardConditions = conditions.filter((kind): kind is Exclude<typeof conditions[number], "exhaustion"> => kind !== "exhaustion");
+const conditions = ["prone", "frightened", "grappled", "restrained", "poisoned", "stunned", "incapacitated",
+  "paralyzed", "petrified", "blinded", "deafened", "charmed", "invisible", "unconscious", "exhaustion", "surprised"] as const;
+const standardConditions = conditions.filter(kind => kind !== "exhaustion" && kind !== "surprised");
 type Kind = typeof conditions[number];
 const conditionIcons: Record<Kind, IconName> = {
   prone: "chevron-down", frightened: "warning", grappled: "lock", restrained: "lock", poisoned: "skull",
   stunned: "error", incapacitated: "error", paralyzed: "lock", petrified: "mountain", blinded: "eye-off",
   deafened: "warning", charmed: "gem", invisible: "eye-off", unconscious: "moon", exhaustion: "chevron-down",
+  surprised: "eye-off",
 };
 
 export function conditionIcon(effect: Condition) {
@@ -32,6 +33,17 @@ export function conditionLabel(effect: Condition) {
   if (level !== undefined) return t("combat.exhaustionLevel").replace("{level}", String(level));
   const kind = conditions.find(key => key === effect.kind);
   return kind ? t(`combat.condition.${kind}`) : effect.name;
+}
+
+/** Tells the table when newcomers to a running round take their first turn. */
+export function joinMessage(message: string, before: Encounter, next: Encounter) {
+  if (!next.round || next.finished) return message;
+  const added = next.combatants.filter(row => !row.waiting && !before.combatants.some(item => item.id === row.id && !item.waiting));
+  const late = added.filter(row => next.acted.includes(row.id)).length;
+  // Separate initiatives can land on both sides of the current turn: then there is no single answer.
+  if (!added.length || (late && late < added.length)) return message;
+  return message + ". " + (late
+    ? t("combat.actsNext").replace("{round}", String(next.round + 1)) : t("combat.actsNow"));
 }
 
 export function CombatSheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
@@ -68,7 +80,9 @@ export function NumberPad({ value, setValue, signed = false, max = 999999, label
   </div>;
 }
 
-export function CombatActions({ selected, targetNames, hasHpTargets, amount, setAmount, half, setHalf, changeHp, clear, update }: {
+export function CombatActions({ selected, targetNames, hasHpTargets, amount, setAmount, half, setHalf, changeHp, clear, update, preparing }: {
+  /** Before round 1, when the DM decides who is surprised. */
+  preparing: boolean;
   selected: Combatant; targetNames: string[]; hasHpTargets: boolean; amount: string; setAmount: (value: string) => void;
   half: boolean; setHalf: (value: boolean) => void; changeHp: (delta: number) => void; clear: () => void;
   update: (change: RowChange, message?: string, hpOnly?: boolean) => void;
@@ -109,7 +123,8 @@ export function CombatActions({ selected, targetNames, hasHpTargets, amount, set
     if (existing) return { ...row, conditions: row.conditions.filter(effect => effect !== existing) };
     return addCondition(row, encounter, {
       id: freshRecord().id, name: t(`combat.condition.${kind}`), kind, turns: null,
-    }, duration);
+      // 2014 surprise lasts until the end of the creature's own first turn.
+    }, kind === "surprised" ? "source" : duration);
   }
 
   const effectiveDamage = half ? Math.floor(points / 2) : doubled ? points * 2 : points;
@@ -156,7 +171,7 @@ export function CombatActions({ selected, targetNames, hasHpTargets, amount, set
           <Chip key={key} selected={duration === key} onClick={() => setDuration(key)}>{t(`combat.duration.${key}`)}</Chip>)}
       </div>
       <div className="combat-condition-grid">
-        {standardConditions.map(kind => <Chip key={kind} icon={conditionIcons[kind]}
+        {(preparing ? [...standardConditions, "surprised" as const] : standardConditions).map(kind => <Chip key={kind} icon={conditionIcons[kind]}
           selected={!targetCount && selected.conditions.some(effect => effect.kind === kind)}
           onClick={() => update((row, state) => toggleCondition(row, state, kind), t(`combat.condition.${kind}`))}>{t(`combat.condition.${kind}`)}</Chip>)}
       </div>
@@ -221,7 +236,7 @@ export function PartyInitiative({ rows, save, close, rollMissing }: {
           onClick={() => { if (row && draft !== "") save(row.id, value); setIndex(position); setDraft(""); }}>
           <span>{entry.name}{entry.sheet?.initiativeBonus !== undefined &&
             <small> {t("combat.initBonusShort")} {signed(entry.sheet.initiativeBonus)}</small>}</span>
-          <strong>{position === index && draft !== "" ? draft : entry.initiative}</strong>
+          <strong>{position === index && draft !== "" ? draft : needsInitiative(entry) ? "—" : entry.initiative}</strong>
         </button>
       </li>)}
     </ol>
@@ -229,8 +244,8 @@ export function PartyInitiative({ rows, save, close, rollMissing }: {
       label={row.name + ": " + t("combat.initiative")} />}
     <div className="combat-row">
       <Button variant="primary" disabled={!valid} onClick={next}>{t(last ? "combat.done" : "combat.nextPc")}</Button>
-      {/* Players roll their own; this only fills PCs still at 0 (d20 + initiative bonus from the PC record). */}
-      <Button variant="ghost" icon="dice" disabled={!rows.some(entry => entry.initiative === 0)} onClick={() => {
+      {/* Players roll their own; this only fills PCs without a score (d20 + initiative bonus from the PC record). */}
+      <Button variant="ghost" icon="dice" disabled={!rows.some(needsInitiative)} onClick={() => {
         if (row && draft !== "") save(row.id, value);
         setDraft("");
         rollMissing();

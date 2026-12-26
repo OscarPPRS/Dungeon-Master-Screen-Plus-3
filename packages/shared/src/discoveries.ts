@@ -1,3 +1,4 @@
+/** The clues of a session's prep, one per line, with the id used to mark them revealed. Stored ids depend on this hash: never change it. */
 export function discoveries(body: string) {
   const discoveryOccurrences = new Map<number, number>();
   return body.split("\n")

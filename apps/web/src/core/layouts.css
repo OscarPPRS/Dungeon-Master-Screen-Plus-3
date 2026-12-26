@@ -438,8 +438,6 @@
 .chooser .modes a:active { transform: translateY(0) scale(.99); }
 .chooser strong { display: block; font: 600 var(--font-heading) var(--font-display); color: var(--text); }
 
-.placeholder { max-width: var(--page-max); margin-inline: auto; }
-
 @media (max-width: 68rem) {
   .shell-live-strip { display: none; }
 }

@@ -8,3 +8,4 @@ export * from "./data5e.js";
 export * from "./api.js";
 export * from "./maps.js";
 export * from "./calendar.js";
+export * from "./discoveries.js";

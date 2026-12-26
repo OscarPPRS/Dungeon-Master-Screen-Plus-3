@@ -34,6 +34,8 @@ const Combatant = z.object({
   id: Id,
   name: Name,
   initiative: z.number().int().min(-999).max(999),
+  /** A real 0; without it, 0 means no initiative yet. */
+  rolled: z.boolean().optional(),
   hp: Points,
   maxHp: Points,
   kind: z.enum(["pc", "monster", "lair"]).optional(),
@@ -46,7 +48,7 @@ const Combatant = z.object({
   deathSaves: z.object({ successes: Points.max(3), failures: Points.max(3) }).optional(),
   legendary: z.object({ max: Points.max(20), used: Points.max(20) }).refine(row => row.used <= row.max).optional(),
   reactionUsed: z.boolean().optional(),
-  concentration: z.object({ spell: Name, dc: Points.optional() }).optional(),
+  concentration: z.object({ spell: Name, dc: Points.optional(), checks: z.array(Points).max(20).optional() }).optional(),
   ref: z.string().max(512).refine(ref => parseBookRef(ref)?.kind === "creature").optional(),
   entityId: Id.optional(),
   sheet: PcSheet.optional(),

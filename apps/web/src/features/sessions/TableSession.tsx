@@ -1,8 +1,7 @@
 import { PartyActions } from "../world-clock/PartyActions.js";
-import { discoveries } from "./discoveries.js";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
-import { type Entity } from "@dmsp/shared";
+import { discoveries, type Entity } from "@dmsp/shared";
 import { getLanguage, t } from "../../core/i18n.js";
 import { Badge, Button, Card, Chip, useConfirm, useToast } from "../../core/ui/index.js";
 import { newSessionId } from "../../sync/index.js";
