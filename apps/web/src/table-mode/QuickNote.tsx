@@ -18,7 +18,7 @@ export function QuickNote({ campaignId }: { campaignId: string }) {
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
   return <>
-    <IconButton ref={trigger} variant="secondary" icon="notes" label={t("quickNote.title")} title={t("quickNote.title")}
+    <IconButton ref={trigger} icon="notes" label={t("quickNote.title")} title={t("quickNote.title")}
       aria-haspopup="dialog" onClick={() => setOpen(true)} />
     {open && <QuickNoteDialog campaignId={campaignId} text={text} setText={setText} close={close} />}
   </>;

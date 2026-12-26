@@ -1,26 +1,28 @@
 /**
  * Living style guide at /manage/style (lazy, not in the navigation). Feature work uses it as the reference for
- * tokens, both themes, icons and every shared primitive. Keep it in sync when core/ui changes.
+ * tokens, the three themes, icons and every shared primitive. Keep it in sync when core/ui changes.
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { ENTITY_TYPES, type EntityType } from "@dmsp/shared";
 import { t } from "./i18n.js";
 import {
-  Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, Icon, IconButton, PageHeader, Skeleton, SkeletonCard,
-  Sortable, ThemeToggle, ViewToggle, arrayMove, entityIcon, iconNames, useConfirm, useTheme, useToast, useViewMode,
+  Badge, Button, Card, CardGrid, Chip, DragHandle, EmptyState, Icon, IconButton, Mark, PageHeader, Skeleton, SkeletonCard,
+  Sortable, Stepper, ThemeToggle, ViewToggle, arrayMove, entityIcon, iconNames, useConfirm, useTheme, useToast, useViewMode,
 } from "./ui/index.js";
 import "./style-guide.css";
 
-const surfaceTokens = ["--bg", "--rail", "--surface", "--surface-2", "--surface-3", "--border", "--border-strong",
+const surfaceTokens = ["--bg", "--rail", "--surface", "--surface-2", "--surface-3", "--field", "--border", "--border-strong",
   "--border-control", "--text", "--text-muted", "--text-faint", "--accent", "--accent-hover", "--on-accent", "--focus"];
-const stateTokens = ["--danger", "--danger-solid", "--ok", "--warning", "--info", "--crimson", "--verdigris", "--brass", "--leather"];
-const textureTokens = ["--texture-page", "--texture-rail", "--texture-surface", "--texture-raised"];
+const stateTokens = ["--danger", "--danger-solid", "--ok", "--warning", "--info"];
 const motionTokens = ["--ease-out", "--ease-in", "--ease-in-out", "--ease-spring", "--dur-fast", "--dur-normal", "--dur-slow", "--stagger"];
 const animations = ["anim-fade", "anim-rise", "anim-slide-end", "anim-slide-up", "anim-pop"];
 
-function Section({ id, title, icon, children }: { id: string; title: string; icon: Parameters<typeof Icon>[0]["name"]; children: ReactNode }) {
+/** Stands in for an entry's photo. */
+const photo = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill="#7d8fa3" d="M0 0h4v4H0z"/><circle cx="2" cy="1.6" r=".8" fill="#dfe5ec"/><path fill="#dfe5ec" d="M.6 4a1.4 1.4 0 0 1 2.8 0z"/></svg>');
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return <section className="style-section" aria-labelledby={"style-" + id}>
-    <h2 id={"style-" + id}><Icon name={icon} />{title}</h2>
+    <h2 id={"style-" + id}>{title}</h2>
     {children}
   </section>;
 }
@@ -40,6 +42,7 @@ export default function StyleGuide() {
   const [tiles, setTiles] = useState<IconNameList>(["dice", "sword", "shield", "heart", "skull", "crown", "scroll", "gem"]);
   const [tags, setTags] = useState(["harbour", "smugglers", "night market"]);
   const [filter, setFilter] = useState(true);
+  const [count, setCount] = useState(3);
   const toast = useToast();
   const [confirmDialog, confirm] = useConfirm();
   const label = (type: EntityType) => t(`world.type.${type}`);
@@ -56,13 +59,13 @@ export default function StyleGuide() {
       </>} />
 
     <nav className="style-toc" aria-label={t("style.title")}>
-      {[["colors", t("style.colors")], ["textures", t("style.textures")], ["type", t("style.type")], ["motion", t("style.motion")],
+      {[["colors", t("style.colors")], ["type", t("style.type")], ["motion", t("style.motion")],
         ["icons", t("style.icons")], ["buttons", t("style.buttons")], ["cards", t("style.cards")], ["chips", t("style.chips")],
         ["feedback", t("style.feedback")], ["sortable", t("style.sortable")]]
         .map(([id, name]) => <a key={id} href={"#style-" + id}>{name}</a>)}
     </nav>
 
-    <Section id="colors" title={t("style.colors")} icon="palette">
+    <Section id="colors" title={t("style.colors")}>
       <h3>{t("style.surfaces")}</h3>
       <ul className="style-swatches">{surfaceTokens.map(token => <Swatch key={token} token={token} />)}</ul>
       <h3>{t("style.states")}</h3>
@@ -83,24 +86,16 @@ export default function StyleGuide() {
       </li>)}</ul>
     </Section>
 
-    <Section id="textures" title={t("style.textures")} icon="mountain">
-      <ul className="style-textures">{textureTokens.map(token => <li key={token}
-        style={{ background: `var(${token}), var(${token === "--texture-rail" ? "--rail" : token === "--texture-page" ? "--bg" : "--surface"})` }}>
-        <code>{token}</code>
-      </li>)}</ul>
-    </Section>
-
-    <Section id="type" title={t("style.type")} icon="scroll">
-      <p className="ui-eyebrow">--font-tiny · eyebrow</p>
+    <Section id="type" title={t("style.type")}>
       <p className="style-hero">{t("app.title")}</p>
       <p className="style-title">{t("style.typeSample")}</p>
       <p className="style-heading">{t("style.typeSample")}</p>
       <p>{t("style.typeSample")}</p>
       <p className="style-muted">{t("style.typeSample")}</p>
-      <code>--font-display · --font-hero · --font-title · --font-heading · --font · --font-small</code>
+      <code>--font-display, --font-hero, --font-title, --font-heading, --font, --font-small, --font-tiny</code>
     </Section>
 
-    <Section id="motion" title={t("style.motion")} icon="ai">
+    <Section id="motion" title={t("style.motion")}>
       <ul className="style-tokens">{motionTokens.map(token => <li key={token}><code>{token}</code></li>)}</ul>
       <Button icon="undo" onClick={() => setReplay(value => value + 1)}>{t("style.motionReplay")}</Button>
       <div className="style-row" key={replay}>
@@ -109,11 +104,11 @@ export default function StyleGuide() {
       </div>
     </Section>
 
-    <Section id="icons" title={t("style.icons")} icon="gem">
+    <Section id="icons" title={t("style.icons")}>
       <ul className="style-icons">{iconNames.map(name => <li key={name}><Icon name={name} size={24} /><code>{name}</code></li>)}</ul>
     </Section>
 
-    <Section id="buttons" title={t("style.buttons")} icon="sword">
+    <Section id="buttons" title={t("style.buttons")}>
       <div className="style-row">
         <Button variant="primary" icon="save">{t("style.primary")}</Button>
         <Button icon="edit">{t("style.secondary")}</Button>
@@ -128,14 +123,20 @@ export default function StyleGuide() {
         <IconButton icon="eye" label="eye" pressed />
         <IconButton icon="more" label="more" />
         <ViewToggle value={view} onChange={setView} />
+        <Stepper label={t("combat.quantity")} value={count} min={1} max={20} onChange={setCount} />
       </div>
     </Section>
 
-    <Section id="cards" title={t("style.cards")} icon="cards">
-      <ViewToggle value={view} onChange={setView} />
+    <Section id="cards" title={t("style.cards")}>
+      <div className="style-row">
+        <Mark icon="user" entity="npc" />
+        <Mark icon="user" entity="npc" image={photo} />
+        <Mark icon="castle" entity="location" image="/missing" />
+        <ViewToggle value={view} onChange={setView} />
+      </div>
       <CardGrid view={view} as="ul" key={view}>
         {ENTITY_TYPES.map((type, index) => <Card key={type} as="li" interactive entity={type} icon={entityIcon(type)}
-          selected={index === 1} style={{ "--i": index } as CSSProperties}
+          image={index % 3 === 1 ? photo : undefined} cover={view === "cards"} selected={index === 1} style={{ "--i": index } as CSSProperties}
           title={<a className="ui-card-link" href="#style-cards">{label(type)}</a>} meta={t("style.cardMeta")}
           footer={<><Chip entity={type}>{label(type)}</Chip><IconButton icon="edit" label="edit" /></>}>
           <p>{t("style.cardBody")}</p>
@@ -144,7 +145,7 @@ export default function StyleGuide() {
       </CardGrid>
     </Section>
 
-    <Section id="chips" title={t("style.chips")} icon="flag">
+    <Section id="chips" title={t("style.chips")}>
       <div className="style-row">
         {(["neutral", "accent", "danger", "ok", "warning", "info"] as const).map(tone => <Badge key={tone} tone={tone}>{tone}</Badge>)}
         <Badge tone="danger" icon="heart">7 / 22</Badge>
@@ -158,7 +159,7 @@ export default function StyleGuide() {
       </div>
     </Section>
 
-    <Section id="feedback" title={t("style.feedback")} icon="info">
+    <Section id="feedback" title={t("style.feedback")}>
       <div className="style-row">
         <Button icon="success" onClick={() => toast.success(t("style.toastSuccess"))}>success</Button>
         <Button icon="error" onClick={() => toast.error(t("style.toastError"))}>error</Button>
@@ -176,7 +177,7 @@ export default function StyleGuide() {
       {confirmDialog}
     </Section>
 
-    <Section id="sortable" title={t("style.sortable")} icon="drag-handle">
+    <Section id="sortable" title={t("style.sortable")}>
       <p className="style-muted">{t("style.sortableHint")}</p>
       <Sortable items={order} getKey={type => type} getLabel={label} aria-label={t("style.sortable")}
         onReorder={(from, to) => setOrder(list => arrayMove(list, from, to))}

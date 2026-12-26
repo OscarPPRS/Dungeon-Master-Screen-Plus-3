@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import CampaignHome, { type DashboardClock } from "../core/CampaignHome.js";
 import { scopedLink, useCurrentCampaign } from "../core/campaign-scope.js";
 import { t } from "../core/i18n.js";
-import { EmptyState, Icon, PageHeader } from "../core/ui/index.js";
+import { EmptyState, Icon, Mark, PageHeader } from "../core/ui/index.js";
 import { campaignKey } from "../features/world/requests.js";
 import { useSavedCampaign } from "./campaign-data.js";
 
@@ -16,7 +16,7 @@ export default function TableHome() {
       <ul className="ui-rows">{campaigns.map(entry => <li key={entry.id}>
         <Link to={scopedLink("/table/home", { campaignId: entry.id, sessionId: null })}
           onClick={() => localStorage.setItem(campaignKey, entry.id)}>
-          <Icon name="campaigns" /><span>{entry.name}</span><Icon name="chevron-right" />
+          <Mark icon="campaigns" /><span>{entry.name}</span><Icon name="chevron-right" />
         </Link>
       </li>)}</ul>
     </>}

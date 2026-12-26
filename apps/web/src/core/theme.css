@@ -1,44 +1,38 @@
 /*
- * UI system v2 tokens. See /manage/style for a live reference and docs/CONTRACTS.md for the rules.
- * "Mesa Táctica OLED" ([data-theme="oled"]) is the default; [data-theme="leather"] (or "dark")
- * restores Ink & Leather, and [data-theme="parchment"] switches to the light Parchment theme.
- * Every token name from v1 (--bg, --surface, --accent, ...) keeps its meaning.
+ * UI system v3 tokens. See /manage/style for a live reference and docs/CONTRACTS.md for the rules.
+ * Three themes, one set of names: "Mesa Táctica OLED" ([data-theme="oled"], the default), Ink & Leather
+ * ([data-theme="leather"], or the legacy "dark") and Parchment ([data-theme="parchment"], light).
+ * Depth comes from surface tone, not from borders or textures: --rail frames the app, --bg is the page,
+ * --surface a panel on it, --surface-2 a control or a hovered row, --surface-3 a raised or pressed control.
  * Text/background pairs are WCAG AA (≥ 4.5:1 on --bg, --rail, --surface, --surface-2, --surface-3).
  */
 :root {
   color-scheme: dark;
 
-  /* Raw material palette (for decoration only; prefer the semantic tokens below). */
-  --ink: #090b0e;
-  --leather: #1b212c;
-  --parchment: #f3f6fa;
-  --brass: #f5b841;
-  --crimson: #b92b2d;
-  --verdigris: #3ecf8e;
-
   /* Surfaces, from back to front (Mesa Táctica OLED). */
-  --bg: #090b0e;
-  --rail: #0f1217;
-  --surface: #13171e;
-  --surface-2: #1b212c;
-  --surface-3: #232a38;
-  --border: #293140;
-  --border-strong: #3b465b;
-  --border-control: #52617c;
+  --bg: #07090c;
+  --rail: #0d1015;
+  --surface: #12161d;
+  --surface-2: #1a202a;
+  --surface-3: #242c39;
+  --field: #07090c; /* inside of inputs */
+  --border: #222a36;
+  --border-strong: #38445a;
+  --border-control: #5f6f8c;
   --text: #f3f6fa;
-  --text-muted: #a3b0c4;
-  --text-faint: #8695ae;
+  --text-muted: #a6b2c5;
+  --text-faint: #8a98b0;
 
   /* Electric amber accent. */
   --accent: #f5b841;
   --accent-hover: #ffca62;
-  --accent-soft: #f5b84124;
+  --accent-soft: #f5b84121;
   --on-accent: #140f05;
   --focus: #ffd275;
 
   /* Semantic states: --x is text/icon colour, --x-bg a tint for panels, --x-solid a filled control. */
-  --danger: #f57071;
-  --danger-text: #f57071;
+  --danger: #ff8585;
+  --danger-text: #ff8585;
   --danger-bg: #f05d5e26;
   --danger-solid: #b92b2d;
   --on-danger: #fff5f5;
@@ -49,7 +43,7 @@
   --info: #6cb4ff;
   --info-bg: #6cb4ff24;
 
-  /* Entity types (chips, icons, map pins). Readable as text on every surface. */
+  /* Entity types (icons, chips, map pins). Readable as text on every surface. */
   --entity-location: #5ce1c6;
   --entity-npc: #f59e7a;
   --entity-faction: #cfa5ff;
@@ -59,47 +53,48 @@
   --entity-threat: #ff9d52;
   --entity-pc: #9ee279;
   --entity-document: #d8c7a8;
-  --entity-tint: 16%; /* chip background strength, used with color-mix */
+  --entity-tint: 14%; /* strength of a type tint behind its icon, used with color-mix */
 
   /* Shape and space. */
   --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 14px;
+  --radius: 8px;
+  --radius-lg: 12px;
   --radius-pill: 999px;
   --gap: 12px;
   --gap-xs: calc(var(--gap) / 3);
-  --gap-sm: calc(var(--gap) / 2);
+  --gap-sm: calc(var(--gap) * 2 / 3);
   --space: calc(var(--gap) * 2);
-  --page-inset: clamp(var(--gap), 2.7vw, calc(var(--gap) * 3));
-  --page-max: 90rem;
-  --rail-width: 14.5rem;
-  --rail-collapsed-width: 3.75rem;
+  --page-inset: clamp(var(--gap), 2.2vw, calc(var(--gap) * 2.5));
+  --page-max: 104rem;
+  --rail-width: 13.5rem;
+  --rail-collapsed-width: 3.5rem;
 
-  /* Depth. */
-  --shadow-sm: 0 1px 2px #00000080;
-  --shadow: 0 14px 36px #00000073;
-  --shadow-md: 0 6px 18px #00000080;
-  --shadow-lg: 0 24px 60px #000000b3;
-  --ring-accent: 0 0 0 1px var(--accent);
-  --scrim: #05070ae0;
+  /* Depth: only what floats over the page (menus, dialogs, dragged items) casts a shadow. */
+  --shadow: 0 8px 24px #00000080;
+  --shadow-lg: 0 20px 56px #000000b3;
+  --scrim: #05070ac7;
 
-  /* Type. System fonts only: the table works offline and the tablet must not wait for webfonts. */
+  /*
+   * Type. System fonts only: the table works offline and the tablet must not wait for webfonts.
+   * --font-display is for page, section and dialog titles; names in rows, labels and controls use --font.
+   */
   --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  --font-display: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-display: var(--font);
   --font-size: 15px;
-  --font-small: .875rem;
   --font-tiny: .75rem;
-  --font-brand: 1.15rem;
-  --font-heading: 1.45rem;
-  --font-title: clamp(1.55rem, 2.5vw, 2.15rem);
-  --font-hero: clamp(2.3rem, 4.8vw, 4.2rem);
+  --font-small: .8125rem;
+  --font-heading: 1.1875rem;
+  --font-title: 1.75rem;
+  --font-hero: clamp(2.3rem, 4.8vw, 3.5rem);
 
-  /* Targets. --hit is the current minimum target: 44 px in Manage, 48 px inside the Table shell. */
+  /* Targets. --hit is the current minimum target: 40 px with a mouse, 44 px by touch, 48 px inside the Table shell. */
   --touch: 48px;
-  --control: 44px;
+  --control: 40px;
   --hit: var(--control);
-  --focus-width: 3px;
-  --focus-offset: 3px;
+  --chip: 32px;
+  --mark: 40px; /* leading slot of a row: a photo or the type icon, never both */
+  --focus-width: 2px;
+  --focus-offset: 2px;
 
   /* Motion. Durations collapse to ~0 under prefers-reduced-motion. */
   --ease-out: cubic-bezier(.2, .8, .2, 1);
@@ -110,46 +105,38 @@
   --dur-normal: 200ms;
   --dur-slow: 320ms;
   --stagger: 28ms;
-
-  /* OLED surfaces stay pure and flat (no SVG noise textures). */
-  --texture-page: none;
-  --texture-rail: none;
-  --texture-surface: none;
-  --texture-raised: none;
 }
 
-/* Ink & Leather theme: warm dark vellum, dark leather and brass. */
+@media (pointer: coarse) {
+  :root { --control: 44px; --chip: 44px; }
+}
+
+/* Ink & Leather theme: saddle-brown leather, vellum text and brass. */
 :root[data-theme="leather"],
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #14110e;
-  --leather: #3a2717;
-  --parchment: #efe3c8;
-  --brass: #e4b86f;
-  --crimson: #a8322b;
-  --verdigris: #4f9c86;
+  --bg: #1a130d;
+  --rail: #120c08;
+  --surface: #251b13;
+  --surface-2: #32261b;
+  --surface-3: #403124;
+  --field: #150f0a;
+  --border: #392b1f;
+  --border-strong: #5f4a36;
+  --border-control: #947759;
+  --text: #f6ecdd;
+  --text-muted: #cdbaa1;
+  --text-faint: #b09b80;
 
-  --bg: #14110e;
-  --rail: #1c1814;
-  --surface: #251f19;
-  --surface-2: #2f2820;
-  --surface-3: #3a3128;
-  --border: #4a3e32;
-  --border-strong: #6a5844;
-  --border-control: #8f7a62;
-  --text: #f4eadb;
-  --text-muted: #c9b9a5;
-  --text-faint: #a8977f;
-
-  --accent: #e4b86f;
-  --accent-hover: #f1cb8a;
-  --accent-soft: #e4b86f24;
+  --accent: #e6b563;
+  --accent-hover: #f3c980;
+  --accent-soft: #e6b56324;
   --on-accent: #21170b;
   --focus: #ffd98a;
 
-  --danger: #f08c7a;
-  --danger-text: #f08c7a;
-  --danger-bg: #a8322b33;
+  --danger: #f79a88;
+  --danger-text: #f79a88;
+  --danger-bg: #c43d3333;
   --danger-solid: #a8322b;
   --on-danger: #fff4ec;
   --ok: #86cfae;
@@ -168,62 +155,44 @@
   --entity-threat: #f3a15c;
   --entity-pc: #a7d888;
   --entity-document: #dccbab;
-  --entity-tint: 16%;
 
-  --radius-lg: 16px;
   --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif", serif;
 
-  --shadow-sm: 0 1px 2px #0006, 0 1px 0 #ffffff08 inset;
-  --shadow: 0 16px 40px #0004;
-  --shadow-md: 0 6px 18px #0005, 0 1px 0 #ffffff0a inset;
-  --shadow-lg: 0 24px 60px #000a;
-  --ring-accent: 0 0 0 1px var(--accent);
-  --scrim: #0c0a08d9;
-
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .93 0 0 0 0 .82 .16 0 0 0 -.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
-  --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .018' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0 0 0 -.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
-  --texture-page: var(--grain), var(--mottle);
-  --texture-rail: var(--grain), var(--mottle);
-  --texture-surface: var(--grain);
-  --texture-raised: var(--grain);
+  --shadow: 0 8px 24px #0a060299;
+  --shadow-lg: 0 20px 56px #0a0602cc;
+  --scrim: #0c0804c7;
 }
 
-/* Light theme: aged parchment, iron-gall ink, dark brass. */
+/* Light theme: clean parchment, iron-gall ink, dark brass. */
 :root[data-theme="parchment"] {
   color-scheme: light;
-  --ink: #2a1d12;
-  --leather: #6a5844;
-  --parchment: #efe3c8;
-  --brass: #754a0a;
-  --crimson: #a3261c;
-  --verdigris: #265f45;
-
-  --bg: #ece0c6;
-  --rail: #e7d9bc;
-  --surface: #f7efdc;
-  --surface-2: #efe2c5;
-  --surface-3: #e7d8b8;
-  --border: #c9ae85;
-  --border-strong: #a98b62;
-  --border-control: #7d6044;
+  --bg: #f2e9d6;
+  --rail: #e7dac0;
+  --surface: #fcf7ec;
+  --surface-2: #efe4cd;
+  --surface-3: #e8dabf;
+  --field: #fffdf8;
+  --border: #e0d2b5;
+  --border-strong: #b89f78;
+  --border-control: #8a7050;
   --text: #2a1d12;
   --text-muted: #5b4733;
-  --text-faint: #6f5a44;
+  --text-faint: #69553f;
 
   --accent: #754a0a;
   --accent-hover: #5e3b06;
   --accent-soft: #754a0a1f;
   --on-accent: #fff8ea;
-  --focus: #a2361b;
+  --focus: #754a0a;
 
-  --danger: #a3261c;
-  --danger-text: #a3261c;
+  --danger: #98221a;
+  --danger-text: #98221a;
   --danger-bg: #a3261c1a;
   --danger-solid: #a3261c;
   --on-danger: #fff6ee;
   --ok: #265f45;
   --ok-bg: #265f451c;
-  --warning: #7f4700;
+  --warning: #7a4300;
   --warning-bg: #c9821f24;
   --info: #2b5788;
   --info-bg: #2b57881a;
@@ -239,22 +208,11 @@
   --entity-document: #6a5434;
   --entity-tint: 12%;
 
-  --radius-lg: 16px;
   --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif", serif;
 
-  --shadow-sm: 0 1px 2px #4a321a26;
-  --shadow: 0 14px 34px #4a321a2e;
-  --shadow-md: 0 6px 16px #4a321a29;
-  --shadow-lg: 0 22px 54px #4a321a40;
-  --ring-accent: 0 0 0 1px var(--accent);
-  --scrim: #2a1d12a6;
-
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .24 0 0 0 0 .12 .22 0 0 0 -.07'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
-  --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .016' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .36 0 0 0 0 .14 .42 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
-  --texture-page: var(--grain), var(--mottle);
-  --texture-rail: var(--grain), var(--mottle);
-  --texture-surface: var(--grain);
-  --texture-raised: var(--grain);
+  --shadow: 0 8px 24px #4a321a33;
+  --shadow-lg: 0 20px 56px #4a321a4d;
+  --scrim: #2a1d1299;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -265,26 +223,65 @@
 html, body, #root { height: 100%; margin: 0; }
 html { accent-color: var(--accent); scrollbar-color: var(--border-strong) transparent; }
 body {
-  background: var(--texture-page), var(--bg);
+  background: var(--bg);
   color: var(--text);
   font: var(--font-size)/1.5 var(--font);
   -webkit-tap-highlight-color: transparent;
   text-rendering: optimizeLegibility;
 }
 ::selection { background: var(--accent); color: var(--on-accent); }
-a { color: var(--accent); text-underline-offset: .18em; }
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: .2em; }
 a:hover { color: var(--accent-hover); }
 :focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+
+/*
+ * One look for headings, buttons, fields and disclosures. Everything here has the lowest specificity (elements or
+ * :where), so a feature only writes CSS for what is really different.
+ */
+:where(h1, h2, h3, h4) { margin: 0; line-height: 1.25; overflow-wrap: anywhere; }
+:where(h1, h2) { font-family: var(--font-display); font-weight: 600; }
+:where(h1) { font-size: var(--font-title); line-height: 1.15; }
+:where(h2) { font-size: var(--font-heading); }
+:where(h3) { font-size: 1rem; font-weight: 600; }
+:where(h4) { font-size: var(--font-small); font-weight: 600; color: var(--text-muted); }
+
 button {
-  font: inherit; color: var(--text); background: var(--surface-2);
-  border: 1px solid var(--border-control); border-radius: var(--radius); padding: 8px 14px; cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  font: inherit; color: var(--text); background: var(--surface-3);
+  border: 1px solid transparent; border-radius: var(--radius); padding: 0 var(--gap); min-height: var(--hit); cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
-/* Same specificity as v1 so feature rules keep winning; only the border reacts to hover. */
-button:hover { border-color: var(--accent); }
-button:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+:where(button:hover:not(:disabled)) { background: color-mix(in srgb, var(--surface-3), var(--text) 9%); }
+button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { cursor: default; }
+
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
+  min-width: 0; max-width: 100%; min-height: var(--hit); padding: 0 var(--gap);
+  font: inherit; color: var(--text); background: var(--field);
+  border: 1px solid var(--border-control); border-radius: var(--radius);
+}
+:where(textarea) { display: block; padding-block: var(--gap-sm); resize: vertical; }
+:where(select) { padding-inline-end: var(--gap-xs); cursor: pointer; }
+:where(input, textarea)::placeholder { color: var(--text-faint); opacity: 1; }
+:where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):focus-visible {
+  outline-offset: -1px; border-color: var(--focus);
+}
+:where(input[type="checkbox"], input[type="radio"]) { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; }
+:where(fieldset) { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+:where(legend) { padding: 0; margin-block-end: var(--gap-sm); font-weight: 600; }
+
+/* Disclosures: the whole line is the target and the chevron turns when open. */
+:where(summary) {
+  display: flex; align-items: center; gap: var(--gap-xs); width: fit-content; min-height: var(--hit);
+  font-weight: 600; cursor: pointer; list-style: none;
+}
+:where(summary)::-webkit-details-marker { display: none; }
+:where(details:not(.is-menu) > summary)::before {
+  content: ""; flex: none; width: .45em; height: .45em; margin-inline: .2em .35em;
+  border: solid currentColor; border-width: 0 1.75px 1.75px 0; opacity: .75; transform: rotate(-45deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+:where(details[open]:not(.is-menu) > summary)::before { transform: translateY(-.1em) rotate(45deg); }
 
 /* Visually hidden but announced by screen readers. */
 .sr-only {

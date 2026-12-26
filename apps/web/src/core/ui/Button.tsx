@@ -6,8 +6,9 @@
  *   <IconButton icon="edit" label={t("x.edit")} onClick={edit} />          label = aria-label + tooltip
  *   <IconButton icon="eye" label={t("x.reveal")} pressed={revealed} />    toggle (aria-pressed)
  *
- * Targets are at least var(--hit): 44 px in Manage, 48 px inside the Table shell.
- * Variants: "secondary" (default, bordered), "primary" (brass fill), "ghost" (no border), "danger" (crimson fill).
+ * Targets are var(--hit) tall: 40 px with a mouse, 44 px by touch, 48 px inside the Table shell.
+ * Variants: "secondary" (default, tonal), "primary" (accent fill, one per view), "ghost" (no fill), "danger" (red fill:
+ * the step that does the damage or the deletion; a delete that still asks first is a ghost).
  */
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon.js";

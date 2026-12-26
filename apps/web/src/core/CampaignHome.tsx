@@ -1,12 +1,13 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ROUTES, type EntityIndexEntry, type Page } from "@dmsp/shared";
 import { paths, type MapCoverData } from "../features/map/requests.js";
+import { EntityRow } from "../features/world/EntityRow.js";
 import { entitiesPath, entityImageUrl, useRequest, worldUrl } from "../features/world/requests.js";
 import { scopedLink, useCurrentCampaign, type ShellMode } from "./campaign-scope.js";
 import { ContinueRows } from "./ContinueRows.js";
 import { t } from "./i18n.js";
-import { EmptyState, Icon, PageHeader, Skeleton, entityIcon } from "./ui/index.js";
+import { EmptyState, Icon, Mark, PageHeader, Skeleton } from "./ui/index.js";
 
 export type DashboardClock = { id: string; entityId: string; name: string; segments: number; filled: number };
 
@@ -64,7 +65,7 @@ function ActiveClocks({ campaignId, table, offlineClocks }: { campaignId: string
     <h2 id="campaign-clocks-title">{t("home.activeClocks")}</h2>
     <ul className="ui-rows">{clocks.map(clock => <li key={clock.id}>
       <Link to={worldUrl(campaignId, clock.entityId, table)}>
-        <Icon name="hourglass" />
+        <Mark icon="hourglass" />
         <span>{clock.name}</span>
         <span className="campaign-row-end">{clock.filled}/{clock.segments}</span>
         <Icon name="chevron-right" />
@@ -78,13 +79,7 @@ function RecentlyEdited({ campaignId, table }: { campaignId: string; table: bool
   if (!recent?.length) return null;
   return <section aria-labelledby="campaign-recent-title">
     <h2 id="campaign-recent-title">{t("world.recent")}</h2>
-    <ul className="ui-rows">{recent.slice(0, 5).map(entry => <li key={entry.id}>
-      <Link to={worldUrl(campaignId, entry.id, table)} style={{ "--row-tone": `var(--entity-${entry.type})` } as CSSProperties}>
-        <Icon name={entityIcon(entry.type)} />
-        <span>{entry.name}</span>
-        <Icon name="chevron-right" />
-      </Link>
-    </li>)}</ul>
+    <ul className="ui-rows">{recent.slice(0, 5).map(entry => <EntityRow key={entry.id} entity={entry} table={table} />)}</ul>
   </section>;
 }
 

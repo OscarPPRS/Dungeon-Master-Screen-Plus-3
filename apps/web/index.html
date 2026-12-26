@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#090b0e" />
+    <meta name="theme-color" content="#0d1015" />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" type="image/png" href="/table-192.png" />
     <title>DM Screen Plus</title>
@@ -14,7 +14,7 @@
         var theme = stored === "parchment" ? "parchment" : (stored === "leather" || stored === "dark") ? "leather" : "oled";
         document.documentElement.dataset.theme = theme;
         document.querySelector('meta[name="theme-color"]').content =
-          theme === "parchment" ? "#ece0c6" : theme === "leather" ? "#14110e" : "#090b0e";
+          theme === "parchment" ? "#e7dac0" : theme === "leather" ? "#120c08" : "#0d1015";
       } catch (error) {
         document.documentElement.dataset.theme = "oled";
       }

@@ -17,7 +17,7 @@ const themeMeta: Record<Theme, { icon: IconName; nextTitle: MessageKey }> = {
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme] = useTheme();
   const meta = themeMeta[theme];
-  return <IconButton className={className} icon={meta.icon} pressed={theme !== "oled"}
+  return <IconButton className={className} icon={meta.icon}
     label={t("ui.theme.cycle")} title={t(meta.nextTitle)}
     onClick={() => { cycleTheme(); }} />;
 }

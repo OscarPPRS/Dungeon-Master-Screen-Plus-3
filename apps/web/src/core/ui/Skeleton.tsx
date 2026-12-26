@@ -29,7 +29,7 @@ export function Skeleton({ width, height, lines, radius, className }: SkeletonPr
 export function SkeletonCard() {
   return <div className="ui-card ui-skeleton-card" aria-hidden="true">
     <div className="ui-card-content">
-      <div className="ui-card-head"><Skeleton width="2.25rem" height="2.25rem" radius="var(--radius-pill)" />
+      <div className="ui-card-head"><Skeleton width="var(--mark)" height="var(--mark)" radius="var(--radius)" />
         <Skeleton width="55%" height="1.1rem" /></div>
       <Skeleton lines={2} />
     </div>

@@ -5,7 +5,7 @@ import { useDice } from "../features/reference/dice/index.js";
 import { entitiesPath, useRequest, worldUrl } from "../features/world/requests.js";
 import { scopedLink, useCurrentCampaign, type ShellMode } from "./campaign-scope.js";
 import { t } from "./i18n.js";
-import { Chip, Icon, IconButton, Skeleton, cycleTheme, type IconName } from "./ui/index.js";
+import { Icon, IconButton, Skeleton, cycleTheme, entityIcon, type IconName } from "./ui/index.js";
 
 type BookHit = Pick<BookRecord, "ref" | "name" | "kind" | "source">;
 type SessionHit = { id: string; name: string; status?: string };
@@ -266,7 +266,8 @@ export default function CommonSearch({
             <Link ref={bindRef(id)} data-active={active || undefined}
               to={scopedLink("/" + mode + "/world/" + encodeURIComponent(entity.id), scope)}
               onMouseEnter={() => { if (idx >= 0) setActiveIndex(idx); }} onClick={onClose}>
-              <span>{entity.name}</span><Chip entity={entity.type}>{t(`world.type.${entity.type}`)}</Chip>
+              <span><Icon name={entityIcon(entity.type)} style={{ color: `var(--entity-${entity.type})` }} />{entity.name}</span>
+              <small>{t(`world.type.${entity.type}`)}</small>
             </Link>
           </li>;
         })}</ul>

@@ -15,18 +15,8 @@
 .offline-table-dialog { width: min(34rem, calc(100% - var(--space))); }
 .offline-table-dialog .ui-dialog-head { justify-content: space-between; }
 .offline-table-dialog section { margin-top: var(--space); }
-.offline-table-dialog h3 { margin: 0; font-size: 1rem; }
 .offline-table-dialog p { margin-block: var(--gap-xs) var(--gap-sm); color: var(--text-muted); }
 .offline-table-dialog section > a { display: inline-flex; align-items: center; min-height: var(--touch); margin-inline-start: var(--gap); }
 .quick-note, .quick-note label { display: grid; gap: var(--gap); }
 .quick-note label { gap: var(--gap-xs); }
-.quick-note textarea {
-  width: 100%;
-  padding: var(--gap-sm);
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font: inherit;
-  resize: vertical;
-}
+.quick-note textarea { width: 100%; }

@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react";
 export type Theme = "oled" | "leather" | "parchment";
 export const themeKey = "dmsp.theme";
 export const themeOrder: readonly Theme[] = ["oled", "leather", "parchment"];
-const themeColors: Record<Theme, string> = { oled: "#090b0e", leather: "#14110e", parchment: "#ece0c6" };
+const themeColors: Record<Theme, string> = { oled: "#0d1015", leather: "#120c08", parchment: "#e7dac0" };
 const listeners = new Set<() => void>();
 
 /** Safe localStorage access: the preference only lasts for the visit when storage is blocked. */

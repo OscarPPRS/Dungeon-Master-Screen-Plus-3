@@ -7,7 +7,7 @@ import { useLiveRecords } from "../sync/use-live.js";
 import { useSavedCampaign } from "../table-mode/campaign-data.js";
 import { scopedLink, type ShellMode } from "./campaign-scope.js";
 import { t } from "./i18n.js";
-import { Icon } from "./ui/index.js";
+import { Icon, Mark } from "./ui/index.js";
 
 const newest = <T extends { updatedAt: string },>(rows: T[]) =>
   [...rows].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
@@ -34,12 +34,12 @@ export function ContinueRows({ campaignId, mode }: { campaignId: string; mode: S
     <h2 id="campaign-continue-title">{t("home.continue")}</h2>
     <ul className="ui-rows">
       {combat && <li><Link to={scopedLink("/" + mode + "/combat", { campaignId, sessionId: null }, { encounter: combat.id })}>
-        <Icon name="combat" />
+        <Mark icon="combat" />
         <span>{t("table.resumeCombat").replace("{name}", combat.name).replace("{round}", String(combat.round))}</span>
         <Icon name="chevron-right" />
       </Link></li>}
       {session && <li><Link to={scopedLink(mode === "table" ? "/table/notes" : "/manage/sessions", { campaignId, sessionId: session.id })}>
-        <Icon name="sessions" />
+        <Mark icon="sessions" />
         <span>{t("table.tonightSession").replace("{name}", session.name)}</span>
         <Icon name="chevron-right" />
       </Link></li>}

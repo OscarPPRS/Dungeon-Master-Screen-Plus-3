@@ -1,8 +1,8 @@
 /**
- * List / cards / grid switch, remembered per page in localStorage ("dmsp.view.<pageKey>").
+ * List / cards switch, remembered per page in localStorage ("dmsp.view.<pageKey>").
  *
  *   const [view, setView] = useViewMode("sessions", "list");
- *   <ViewToggle value={view} onChange={setView} options={["list", "cards"]} />
+ *   <ViewToggle value={view} onChange={setView} />
  *   <CardGrid view={view}>…</CardGrid>
  *
  * Renders a labelled group of icon toggle buttons (aria-pressed); the current mode is also announced by name.
@@ -12,8 +12,8 @@ import { t } from "../i18n.js";
 import { IconButton } from "./Button.js";
 import { readStored, writeStored } from "./theme.js";
 
-export type ViewMode = "list" | "cards" | "grid";
-const modes: ViewMode[] = ["list", "cards", "grid"];
+export type ViewMode = "list" | "cards";
+const modes: ViewMode[] = ["list", "cards"];
 
 export function useViewMode(pageKey: string, fallback: ViewMode = "cards"): [ViewMode, (mode: ViewMode) => void] {
   const key = "dmsp.view." + pageKey;
@@ -31,15 +31,14 @@ export function useViewMode(pageKey: string, fallback: ViewMode = "cards"): [Vie
 export interface ViewToggleProps {
   value: ViewMode;
   onChange: (mode: ViewMode) => void;
-  options?: ViewMode[];
   /** Group label; defaults to "View". */
   label?: string;
   className?: string;
 }
 
-export function ViewToggle({ value, onChange, options = modes, label, className }: ViewToggleProps) {
+export function ViewToggle({ value, onChange, label, className }: ViewToggleProps) {
   return <div role="group" aria-label={label ?? t("ui.view")} className={"ui-segmented" + (className ? " " + className : "")}>
-    {options.map(mode => <IconButton key={mode} icon={mode} label={t(`ui.view.${mode}`)} pressed={mode === value}
+    {modes.map(mode => <IconButton key={mode} icon={mode === "list" ? "list" : "grid"} label={t(`ui.view.${mode}`)} pressed={mode === value}
       onClick={() => onChange(mode)} />)}
   </div>;
 }
