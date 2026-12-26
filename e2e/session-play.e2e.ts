@@ -89,7 +89,7 @@ for (const viewport of [{ width: 1200, height: 750 }, { width: 750, height: 1200
     const encounter = await send<Encounter>(path, "POST", { id: randomUUID(), name: "Stone bridge", combatants }, 201);
     const detailPath = path + "/" + encounter.id;
     await page.goto(`/table/combat?campaign=${campaign.id}&encounter=${encounter.id}`);
-    await expect(page.getByRole("heading", { name: "Roster" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Roster" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Scout: Initiative 20" })).toBeVisible();
     await page.getByRole("button", { name: "Start combat" }).tap();
     const next = page.getByRole("button", { name: "Next turn" });

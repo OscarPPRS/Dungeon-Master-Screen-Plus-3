@@ -64,37 +64,46 @@ New migrations are appended in `apps/server/src/db/migrations.ts`.
 
 ## UI
 - UI in English and Castellano; every string goes through `t()` with keys in `apps/web/src/core/i18n.ts` and `i18n.es.ts`.
-- Colours and sizes only from the tokens in `apps/web/src/core/theme.css` (see “UI system v2” below).
+- Colours and sizes only from the tokens in `apps/web/src/core/theme.css` (see “UI system v3” below).
 - Two modes: `/manage/*` (PC, sidebar) and `/table/*` (tablet, bottom tab bar, `--touch` targets).
 
-## UI system v2
+## UI system v3
 Live reference: `/manage/style` (lazy, not in the nav). Source: `apps/web/src/core/theme.css` and `apps/web/src/core/ui/`.
 
-**Themes.** Dark "ink & leather" is the default; `<html data-theme="parchment">` is the light theme. The header toggle
-stores it in `localStorage["dmsp.theme"]`; `index.html` applies it before first paint. Write CSS once with tokens and it
-works in both themes. All text/background token pairs are WCAG AA.
+**Themes.** `<html data-theme>` is `oled` (default, blue-black and amber), `leather` (saddle brown, vellum text, brass) or
+`parchment` (light). The header toggle stores it in `localStorage["dmsp.theme"]`; `index.html` applies it before first paint.
+Write CSS once with tokens and it works in all three. All text/background token pairs are WCAG AA.
 
-**Tokens** (v1 names keep their meaning):
-- Surfaces: `--bg`, `--rail`, `--surface`, `--surface-2`, `--surface-3`; borders `--border`, `--border-strong`, `--border-control`.
+**Tokens:**
+- Surfaces carry the depth, from back to front: `--rail` (header and navigation), `--bg` (page), `--surface` (a panel),
+  `--surface-2` (a control or a hovered row), `--surface-3` (a button, or what floats). `--field` is the inside of inputs.
+- Borders: `--border-control` outlines fields; `--border` is the hairline between table rows. Panels, cards and buttons have none.
 - Text: `--text`, `--text-muted`, `--text-faint`; accent `--accent`, `--accent-hover`, `--accent-soft`, `--on-accent`, `--focus`.
 - States: `--danger`/`--danger-text`, `--danger-bg`, `--danger-solid` + `--on-danger`; `--ok`, `--warning`, `--info` with `-bg` tints.
-- Entity types: `--entity-{location,npc,faction,shop,item,monster,threat,pc,document}` (+ `--entity-tint` for chip fills).
-- Textures: `--texture-page`, `--texture-rail`, `--texture-surface`, `--texture-raised` — use as leading layers:
-  `background: var(--texture-surface), var(--surface);`. Background colours stay plain colour tokens.
+- Entity types: `--entity-{location,npc,faction,shop,item,monster,threat,pc,document}` (+ `--entity-tint` behind their icons).
 - Shape/space: `--radius-sm|--radius|--radius-lg|--radius-pill`, `--gap`, `--gap-xs`, `--gap-sm`, `--space`, `--page-inset`, `--page-max`.
-- Depth: `--shadow-sm|--shadow|--shadow-md|--shadow-lg`, `--ring-accent`, `--scrim`.
-- Type: `--font`, `--font-display`, `--font-hero|--font-title|--font-heading|--font-small|--font-tiny`.
-- Targets: `--hit` (44 px in Manage, 48 px in the Table shell), `--control`, `--touch`.
+- Depth: `--shadow` and `--shadow-lg`, only for what floats over the page (menus, dialogs, dragged items); `--scrim`.
+- Type: `--font`, `--font-display` (page, section and dialog titles only), `--font-hero|--font-title|--font-heading|--font-small|--font-tiny`.
+- Targets: `--hit` is the current minimum (40 px with a mouse, 44 px by touch, 48 px in the Table shell), `--chip` the height of
+  filter chips (32, 44 and 48 px), `--mark` the leading slot of a row (40 px, 44 px in Table), `--touch` always 48 px.
 - Motion: `--ease-out|--ease-in|--ease-in-out|--ease-spring`, `--dur-fast|--dur-normal|--dur-slow`, `--stagger`.
 
-**Primitives** (`import { … } from "../../core/ui/index.js"`): `Icon` + `entityIcon(type)`, `Button`, `IconButton`,
-`PageHeader`, `Card` + `CardGrid`, `ViewToggle` + `useViewMode(pageKey)`, `EmptyState`, `useToast()` (provider is in the
+theme.css also gives headings, buttons, fields, `fieldset`, `summary` and checkboxes their look through `:where()`, so feature
+CSS only covers layout and what is really different.
+
+**Primitives** (`import { … } from "../../core/ui/index.js"`): `Icon` + `entityIcon(type)`, `Button`, `IconButton`, `Stepper`,
+`PageHeader`, `Mark`, `Card` + `CardGrid`, `ViewToggle` + `useViewMode(pageKey)`, `EmptyState`, `useToast()` (provider is in the
 shell), `Skeleton`/`SkeletonCard`, `Badge`/`Chip`, `ConfirmDialog`/`useConfirm()`, `Sortable`/`useSortable`/`DragHandle`/`arrayMove`,
-`ThemeToggle`/`useTheme`. Each file starts with a usage comment.
+`ThemeToggle`/`useTheme`. Each file starts with a usage comment. Shared classes: `.ui-field` (label above its control),
+`.ui-segmented`, `.ui-rows`.
 
 **Rules.**
-- Use the primitives before writing new markup: one `PageHeader` per page (title and actions only), `EmptyState` for empty lists,
-  `useConfirm` instead of `window.confirm`, `Toast` for transient confirmations (keep blocking errors inline).
+- Use the primitives before writing new markup: one `PageHeader` per page (title, tabs and actions on one line), `EmptyState` for
+  empty lists, `useConfirm` instead of `window.confirm`, `Toast` for transient confirmations (keep blocking errors inline).
+- Every row or card that stands for an entry starts with one `Mark`: its photo, or its type icon when there is no photo or it
+  cannot load. Never both, and always the same size, so names start on one line. `entityMark(entity)` and
+  `entityMeta(type, place)` (`features/world/EntityRow.tsx`) give the mark and the second line, which names the type.
+  On its own page the photo is in the header, opens whole in place, and is left out of the notes (`withoutImage`).
 - No raw colours, shadows or durations in feature CSS: tokens only. Entity colour = `--entity-<type>`, icon = `entityIcon(type)`.
 - Icons only through `<Icon name=…>`; decorative by default, pass `label` when the icon is the only content. New icons:
   add a line to `core/ui/generate-icons.mjs` and rerun it (path data only, ~60 B gzip each; it ships in the initial bundle).
@@ -103,12 +112,16 @@ shell), `Skeleton`/`SkeletonCard`, `Badge`/`Chip`, `ConfirmDialog`/`useConfirm()
 - Text: only what the user acts on, each fact once per page. No sublabels, eyebrows, all caps or `·`/`|` separators;
   secondary explanations go in `title`/tooltips. One term per concept (map "marker", world "entry").
 - One primary button per view. `Badge` only for an exception to notice; plain metadata is plain text. No counts in chips.
-- Borders are not nested: rows inside a panel have none. No coloured side borders, glows or decorative gradients.
-- Lists of links use `.ui-rows` or `Card interactive` + `.ui-card-link`: the whole row is the target.
+- Separate with space first, then with one step of surface tone; a hairline only between table rows. Panels are not nested.
+  No coloured side borders, glows, textures or decorative gradients.
+- Lists of links use `.ui-rows` or `Card interactive` + `.ui-card-link`: the whole row is the target, and the chevron at its end
+  shows it before hovering.
+- A menu is `<details class="is-menu">` (add `is-actions` to close it after a choice): `core/ui/menus.ts` closes it on an outside
+  press, on Escape, or when another one opens.
 - Filters and tabs live in the URL (`map`, `pins`, `q`, `types`, `scope`). Dialogs are never opened from dialogs.
 - No `backdrop-filter`, no large images for decoration, no webfonts (tablet budget and offline table).
-- Interactive targets ≥ `var(--hit)`. Drag interactions must keep a keyboard path (`useSortable` provides one).
-- Initial JS budget for this redesign: ≤ 120 kB gzip (112 kB after UI v2).
+- Interactive targets ≥ `var(--hit)`; filter chips ≥ `var(--chip)`. Drag interactions must keep a keyboard path (`useSortable`
+  provides one).
 
 ## Budgets (reference tablet: Redmi Pad SE, 11" 1920×1200, Snapdragon 680, 4 GB RAM, Chrome)
 - Initial JS ≤ 120 KB gzip (reported by `npm run build`); every feature and the Castellano catalogue lazy-loaded.

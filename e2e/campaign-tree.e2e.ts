@@ -53,7 +53,7 @@ test("campaign tree expands, filters and re-parents an NPC by drag with undo", a
 
   // Search keeps the ancestors of a match visible and highlights it.
   await page.getByRole("searchbox", { name: "Filter the tree" }).fill("lant");
-  await expect(page.getByRole("status").filter({ hasText: "1 matches" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "1 matches" })).toHaveCount(1);
   await expect(row("Brass lantern").locator("mark")).toHaveText("lant");
   for (const name of ["World", "Coast", "Harbor", "Mara"]) await expect(row(name)).toBeVisible();
   await expect(row("Hills")).toHaveCount(0);

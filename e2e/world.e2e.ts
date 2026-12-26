@@ -1,10 +1,10 @@
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Locator } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { API_BASE, newSyncFields, type Campaign, type Entity, type MapAsset } from "@dmsp/shared";
 import { api, expect, test } from "./harness.js";
 
-function mapImage() {
+function mapImage(width = 400, height = 250) {
   function chunk(type: string, data: Buffer) {
     const bytes = Buffer.concat([Buffer.from(type), data]);
     const length = Buffer.alloc(4);
@@ -13,11 +13,13 @@ function mapImage() {
     checksum.writeUInt32BE(crc32(bytes));
     return Buffer.concat([length, bytes, checksum]);
   }
-  const header = Buffer.from([0, 0, 1, 144, 0, 0, 0, 250, 8, 2, 0, 0, 0]);
+  const header = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0]);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk("IHDR", header),
-    chunk("IDAT", deflateSync(Buffer.alloc(250 * (1 + 400 * 3)))),
+    chunk("IDAT", deflateSync(Buffer.alloc(height * (1 + width * 3)))),
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
@@ -303,7 +305,7 @@ test("World shares the directory and shop reader while PC requires explicit edit
   const asset: MapAsset = await upload.json();
   const shop = await send<Entity>(scope + "/entities", "POST", {
     name: "Firefly Inn", type: "shop", parentId: place.id, imageAssetId: asset.id,
-    body: `Ask @[the innkeeper](entity:${owner.id}).`,
+    body: `Ask @[the innkeeper](entity:${owner.id}).\n\n![Sign](${API_BASE}${scope}/assets/${asset.id})`,
     data: {
       businessType: "Inn", ownerId: owner.id,
       inventory: [{ name: "Lantern", ref: null, priceCp: 0, quantity: 0 }],
@@ -320,6 +322,9 @@ test("World shares the directory and shop reader while PC requires explicit edit
   await expect(reader.getByRole("heading", { name: shop.name })).toBeVisible();
   await expect(reader.getByRole("img", { name: shop.name })).toBeVisible();
   await expect.poll(() => reader.getByRole("img").evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(400);
+  // The notes do not repeat the entry's own photo; a tap opens it whole where it is.
+  await reader.getByRole("button", { name: shop.name }).click();
+  await expect.poll(() => reader.getByRole("img").evaluate(img => [img.clientWidth, img.clientHeight])).toEqual([400, 250]);
   await expect(reader.getByRole("link", { name: place.name })).toBeVisible();
   await expect(reader.getByRole("link", { name: owner.name })).toBeVisible();
   await expect(reader.getByRole("link", { name: "the innkeeper" })).toHaveAttribute("href", new RegExp(`/manage/world/${owner.id}`));
@@ -345,12 +350,13 @@ test("World shares the directory and shop reader while PC requires explicit edit
   await page.route(`**/assets/${asset.id}`, route => route.abort());
   await page.goto(`/table/world/${shop.id}?campaign=${campaign.id}`);
   await expect(reader.getByRole("heading", { name: "Firefly Tavern" })).toBeVisible();
-  await expect(reader.locator(".world-cover > span")).toBeVisible();
+  await expect(reader.locator(".world-cover > svg")).toBeVisible();
+  await expect(reader.getByRole("img")).toHaveCount(0);
   await expect(reader.getByRole("button", { name: "Edit entry" })).toHaveCount(0);
   await reader.getByRole("link", { name: "the innkeeper" }).click();
   await expect(reader.getByRole("heading", { name: owner.name })).toBeVisible();
-  await expect(reader.getByRole("link", { name: "Firefly Tavern", exact: true })).toBeVisible();
-  await expect(reader.getByRole("link", { name: /^Firefly Tavern Shop/ })).toBeVisible();
+  // Once as what the owner has, once as the entry whose notes mention them.
+  await expect(reader.getByRole("link", { name: /^Firefly Tavern Shop/ })).toHaveCount(2);
 
   await page.goto(`/manage/world/${shop.id}?campaign=${campaign.id}`);
   await reader.getByRole("button", { name: "Edit entry" }).click();
@@ -366,6 +372,65 @@ test("World shares the directory and shop reader while PC requires explicit edit
   await confirm.getByRole("button", { name: "Delete entry" }).click();
   await expect(page.getByText("Firefly Tavern", { exact: true })).toHaveCount(0);
   await send(scope + "/entities/" + shop.id, "GET", undefined, 404);
+});
+
+test("Rows line up whether an entry has a photo, a broken one or none", async ({ page, request }) => {
+  const send = api(request);
+  const campaign = await send<Campaign>("/campaigns", "POST", { name: "Portrait test campaign" }, 201);
+  const scope = `/campaigns/${campaign.id}`;
+  const upload = async (side: number) => {
+    const response = await request.post(API_BASE + scope + "/assets", {
+      multipart: { id: randomUUID(), file: { name: "portrait.png", buffer: mapImage(side, side), mimeType: "image/png" } },
+    });
+    expect(response.status()).toBe(201);
+    return (await response.json() as MapAsset).id;
+  };
+  const photo = await upload(300);
+  const broken = await upload(301);
+  const place = await send<Entity>(scope + "/entities", "POST", { name: "Harbour", type: "location", data: { kind: "district" } }, 201);
+  const add = (name: string, imageAssetId: string | null) => send<Entity>(scope + "/entities", "POST",
+    { name, type: "npc", parentId: place.id, imageAssetId, data: {} }, 201);
+  await add("Ana", photo);
+  await add("Bruno", broken);
+  await add("Clara", null);
+
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/assets/${photo}`, async route => { await held; await route.continue(); });
+  await page.route(`**/assets/${broken}`, async route => { await held; await route.abort(); });
+
+  const rowsOf = (list: Locator) => list.getByRole("listitem").filter({ hasText: /Ana|Bruno|Clara/ }).evaluateAll(rows => rows.map(row => {
+    const box = row.getBoundingClientRect();
+    const mark = row.querySelector(".ui-mark")!.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents([...row.querySelectorAll("*")].find(node => /^(Ana|Bruno|Clara)$/.test(node.firstChild?.textContent ?? ""))!);
+    return {
+      marks: [...row.querySelectorAll("svg, img")].filter(visual => getComputedStyle(visual).visibility === "visible").length,
+      mark: [mark.x - box.x, mark.width, mark.height].map(Math.round),
+      text: Math.round(text.getBoundingClientRect().x - box.x), height: Math.round(box.height),
+    };
+  }));
+  // Each list the same entries show up in: the directory, the entry's "Here" section and its Table version.
+  const lists: Array<[string, Locator]> = [
+    [`/manage/world?campaign=${campaign.id}`, page.getByRole("region", { name: "World directory" })],
+    [`/manage/world/${place.id}?campaign=${campaign.id}`, page.getByRole("article")],
+    [`/table/world/${place.id}?campaign=${campaign.id}`, page.getByRole("article")],
+  ];
+  for (const [index, [path, list]] of lists.entries()) {
+    await page.goto(path);
+    await expect(list.getByRole("link", { name: /Clara/ })).toBeVisible();
+    const waiting = await rowsOf(list);
+    expect(waiting).toHaveLength(3);
+    // One leading visual per row, and every row the same: slot, start of the name and height.
+    for (const row of waiting) expect(row).toEqual({ ...waiting[0], marks: 1 });
+    if (index === 0) release();
+    await expect.poll(() => list.locator(".ui-mark img").evaluateAll(images =>
+      images.map(image => (image as HTMLImageElement).naturalWidth))).toEqual([300]);
+    // The photo covers its icon; the one that failed leaves its icon in place. Nothing moved.
+    for (const name of ["Ana", "Bruno", "Clara"])
+      await expect(list.getByRole("listitem").filter({ hasText: name }).locator(".ui-mark > img")).toHaveCount(name === "Ana" ? 1 : 0);
+    expect(await rowsOf(list)).toEqual(waiting);
+  }
 });
 
 test("World directory keeps its search and type in the URL and reads light rows", async ({ page, request }) => {
