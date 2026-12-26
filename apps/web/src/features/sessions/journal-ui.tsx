@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { Entity } from "@dmsp/shared";
+import { splitMentions, type Entity } from "@dmsp/shared";
 import type { SyncTable } from "../../sync/index.js";
 import { useSavedCampaign } from "../../table-mode/campaign-data.js";
 import { worldUrl, useRequest } from "../world/requests.js";
@@ -25,22 +25,12 @@ export function useEntities(campaignId: string, path: string, type?: Entity["typ
     entity => !type || entity.type === type);
 }
 
-const MENTION = /@\[([^\]]+)\]\((entity|5e):([^)\s]+)\)/g;
-
 /** Plain text with mentions shown as their label; campaign entities become links. */
 export function MentionText({ text, campaignId, table }: { text: string; campaignId: string; table?: boolean }) {
-  const parts: ReactNode[] = [];
-  let last = 0;
-  for (const match of text.matchAll(MENTION)) {
-    const [whole, label = "", scheme, target = ""] = match;
-    parts.push(text.slice(last, match.index));
-    parts.push(scheme === "entity"
-      ? <Link key={match.index} className="journal-mention" to={worldUrl(campaignId, target, table)}>{label}</Link>
-      : <Fragment key={match.index}>{label}</Fragment>);
-    last = match.index! + whole.length;
-  }
-  parts.push(text.slice(last));
-  return <>{parts}</>;
+  return <>{splitMentions(text).map((part, index) => typeof part === "string" ? <Fragment key={index}>{part}</Fragment>
+    : part.target.kind === "entity"
+      ? <Link key={index} className="journal-mention" to={worldUrl(campaignId, part.target.id, table)}>{part.label}</Link>
+      : <Fragment key={index}>{part.label}</Fragment>)}</>;
 }
 
 /** Text with the given [start, end) ranges wrapped in <mark>. */

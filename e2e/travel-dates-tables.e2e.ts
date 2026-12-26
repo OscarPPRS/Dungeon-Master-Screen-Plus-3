@@ -14,7 +14,7 @@ test("Table travel rolls weather and watch checks, announces dated events and ro
     { type: "location", name, data: { kind: "landmark", zone: { biome: "forest" } } }, 201);
   await place("Dune Gate");
   await place("Salt Well");
-  const npc = await send<Entity>(base + "/entities", "POST", { type: "npc", name: "Leira", data: {
+  const npc = await send<Entity>(base + "/entities", "POST", { type: "npc", name: "Quillwen", data: {
     dates: [{ id: randomUUID(), kind: "birth", label: "", date: { year: 1460, month: 1, day: 2 } }],
   } }, 201);
   await send(base + "/entities", "POST", { type: "threat", name: "Ash Cult", data: {

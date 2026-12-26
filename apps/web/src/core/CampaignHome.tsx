@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { ROUTES, type Entity, type Page } from "@dmsp/shared";
+import { ROUTES, type EntityIndexEntry, type Page } from "@dmsp/shared";
 import { paths, type MapCoverData } from "../features/map/requests.js";
 import { entitiesPath, entityImageUrl, useRequest, worldUrl } from "../features/world/requests.js";
 import { scopedLink, useCurrentCampaign, type ShellMode } from "./campaign-scope.js";
@@ -74,7 +74,7 @@ function ActiveClocks({ campaignId, table, offlineClocks }: { campaignId: string
 }
 
 function RecentlyEdited({ campaignId, table }: { campaignId: string; table: boolean }) {
-  const recent = useRequest<{ recent: Entity[] }>(entitiesPath(campaignId) + "/overview")?.data?.recent;
+  const recent = useRequest<{ recent: EntityIndexEntry[] }>(entitiesPath(campaignId) + "/overview")?.data?.recent;
   if (!recent?.length) return null;
   return <section aria-labelledby="campaign-recent-title">
     <h2 id="campaign-recent-title">{t("world.recent")}</h2>

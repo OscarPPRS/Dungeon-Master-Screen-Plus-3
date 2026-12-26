@@ -1,6 +1,6 @@
 /**
  * Mention syntax inside Markdown bodies:
- *   @[Leira](entity:3f2a…)            -> a campaign entity
+ *   @[Quillwen](entity:3f2a…)         -> a campaign entity
  *   @[Goblin](5e:creature/goblin|mm)  -> book content (see data5e.ts BookRef)
  * The server re-extracts mentions on every save to maintain the backlinks table.
  */
@@ -13,23 +13,35 @@ export interface Mention {
   target: MentionTarget;
 }
 
-const MENTION_RE = /@\[([^\]]+)\]\((entity|5e):([^)\s]+)\)/g;
+const MENTION_RE = /@\[([^\]\r\n]+)\]\((entity|5e):([^)\s]+)\)/g;
+
+/** The body in order, as plain text pieces and mentions. */
+export function splitMentions(body: string): (string | Mention)[] {
+  const parts: (string | Mention)[] = [];
+  let last = 0;
+  for (const match of body.matchAll(MENTION_RE)) {
+    const [whole, label = "", scheme, value = ""] = match;
+    if (match.index > last) parts.push(body.slice(last, match.index));
+    parts.push({ label, target: scheme === "entity" ? { kind: "entity", id: value.toLowerCase() } : { kind: "book", ref: value } });
+    last = match.index + whole.length;
+  }
+  if (last < body.length) parts.push(body.slice(last));
+  return parts;
+}
 
 export function extractMentions(body: string): Mention[] {
-  const out: Mention[] = [];
-  for (const m of body.matchAll(MENTION_RE)) {
-    const [, label = "", scheme, value = ""] = m;
-    out.push({
-      label,
-      target: scheme === "entity" ? { kind: "entity", id: value } : { kind: "book", ref: value },
-    });
-  }
-  return out;
+  return splitMentions(body).filter(part => typeof part !== "string");
+}
+
+/** The body with every mention replaced by its label. */
+export function mentionLabels(body: string): string {
+  return splitMentions(body).map(part => typeof part === "string" ? part : part.label).join("");
 }
 
 export function formatMention(label: string, target: MentionTarget): string {
-  const safe = label.replace(/[[\]]/g, "");
-  return target.kind === "entity" ? `@[${safe}](entity:${target.id})` : `@[${safe}](5e:${target.ref})`;
+  const value = target.kind === "entity" ? target.id : target.ref;
+  const safe = label.replace(/[[\]\\\r\n]/g, "").trim() || value;
+  return `@[${safe}](${target.kind === "entity" ? "entity" : "5e"}:${value})`;
 }
 
 /**

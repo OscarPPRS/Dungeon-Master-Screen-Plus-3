@@ -1,4 +1,4 @@
-import { extractCombatLinks, extractMentions, extractTableEmbeds, formatMention, type Entity } from "@dmsp/shared";
+import { extractCombatLinks, extractTableEmbeds, formatMention, splitMentions, type Entity } from "@dmsp/shared";
 import { tagToBookRef } from "@dmsp/render-5e";
 import type { Link, Root, Text } from "mdast";
 import type { Parent } from "unist";
@@ -13,14 +13,12 @@ export function mentionQuery(body: string, start: number, end = start) {
 }
 
 export function insertMention(body: string, range: { start: number; end: number }, entity: Pick<Entity, "id" | "name">) {
-  const label = entity.name.replace(/[[\]\\\r\n]/g, "").trim() || entity.id;
-  return insertLink(body, range, formatMention(label, { kind: "entity", id: entity.id }));
+  return insertLink(body, range, formatMention(entity.name, { kind: "entity", id: entity.id }));
 }
 
 /** Book mention `@[Fireball](5e:spell/fireball|phb)` for a book search result. */
 export function insertBookMention(body: string, range: { start: number; end: number }, book: { ref: string; name: string }) {
-  const label = book.name.replace(/[[\]\\\r\n]/g, "").trim() || book.ref;
-  return insertLink(body, range, formatMention(label, { kind: "book", ref: book.ref }));
+  return insertLink(body, range, formatMention(book.name, { kind: "book", ref: book.ref }));
 }
 
 /** Replaces the `@query` range with a ready-made mention or link, adding a space unless punctuation follows. */
@@ -53,7 +51,9 @@ export function remarkMentions(campaignId: string, table = false) {
         if (node.type === "link" && previous?.type === "text" && start && end) {
           const text = previous as import("mdast").Text;
           const original = source.slice(start - 1, end);
-          const mention = original.startsWith("@[") && text.value.endsWith("@") && extractMentions(original)[0];
+          // Only when the mention is the whole link, not a part of it.
+          const [part, ...rest] = original.startsWith("@[") && text.value.endsWith("@") ? splitMentions(original) : [];
+          const mention = typeof part === "object" && !rest.length && part;
           const embed = !mention && original.startsWith("@[") && text.value.endsWith("@") && extractTableEmbeds(original)[0];
           const combat = !mention && !embed && original.startsWith("@[") && text.value.endsWith("@") && extractCombatLinks(original)[0];
           if (combat && combat.index === 0) {

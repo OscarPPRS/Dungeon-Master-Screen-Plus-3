@@ -1,4 +1,4 @@
-import { Campaign, Entity, NameCulture, extractMentions } from "@dmsp/shared";
+import { Campaign, Entity, NameCulture, extractMentions, type EntityIndexEntry } from "@dmsp/shared";
 import type { z } from "zod";
 import { recordChange, type Db } from "../../db/db.js";
 
@@ -116,11 +116,14 @@ export function worldRepository(db: Db) {
 
   const clearMentions = db.prepare("DELETE FROM mentions WHERE source_id = ?");
   const insertMention = db.prepare("INSERT INTO mentions (source_id, target_kind, target, label) VALUES (?, ?, ?, ?)");
+  const indexColumns = `entities.id, entities.campaign_id AS campaignId, entities.type, entities.name,
+    entities.parent_id AS parentId, entities.image_asset_id AS imageAssetId,
+    (SELECT p.name FROM entities p WHERE p.id = entities.parent_id AND p.deleted_at IS NULL) AS parentName`;
   const backlinks = db.prepare(`
-    SELECT m.source_id AS sourceId, m.label
-    FROM mentions m JOIN entities e ON e.id = m.source_id
+    SELECT m.label, ${indexColumns}
+    FROM mentions m JOIN entities ON entities.id = m.source_id
     WHERE m.target_kind = 'entity' AND m.target = ?
-      AND e.campaign_id = ? AND e.deleted_at IS NULL
+      AND entities.campaign_id = ? AND entities.deleted_at IS NULL
     ORDER BY m.source_id, m.rowid
   `);
 
@@ -128,6 +131,10 @@ export function worldRepository(db: Db) {
     campaigns,
     entities,
     cultures,
+    entityIndex(conditions: string[], parameters: FilterValue[], limit: number, order = "id"): EntityIndexEntry[] {
+      return db.prepare(`SELECT ${indexColumns} FROM entities WHERE ${conditions.join(" AND ")} ORDER BY ${order} LIMIT ?`)
+        .all(...parameters, limit) as EntityIndexEntry[];
+    },
     rewriteMentions(entity: Entity) {
       clearMentions.run(entity.id);
       for (const { label, target } of extractMentions(entity.body)) {
@@ -135,13 +142,13 @@ export function worldRepository(db: Db) {
       }
     },
     backlinks(campaignId: string, id: string) {
-      const labelsBySource = new Map<string, string[]>();
-      for (const { sourceId, label } of backlinks.all(id, campaignId) as { sourceId: string; label: string }[]) {
-        const labels = labelsBySource.get(sourceId);
-        if (labels) labels.push(label);
-        else labelsBySource.set(sourceId, [label]);
+      const sources = new Map<string, { entity: EntityIndexEntry; labels: string[] }>();
+      for (const { label, ...entity } of backlinks.all(id, campaignId) as (EntityIndexEntry & { label: string })[]) {
+        const source = sources.get(entity.id);
+        if (source) source.labels.push(label);
+        else sources.set(entity.id, { entity, labels: [label] });
       }
-      return [...labelsBySource].map(([sourceId, labels]) => ({ entity: entities.get(sourceId)!, labels }));
+      return [...sources.values()];
     },
   };
 }

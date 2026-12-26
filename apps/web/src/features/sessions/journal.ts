@@ -1,13 +1,12 @@
 // Pure helpers for the campaign journal: text search across sessions and the loot ledger.
+import { mentionLabels } from "@dmsp/shared";
 import type { LootEntry } from "../../sync/index.js";
 import type { Session } from "./SessionsPage.js";
 import { steps, type Step } from "./steps.js";
 
-const MENTION = /@\[([^\]]+)\]\((?:entity|5e):[^)\s]+\)/g;
-
 /** Mentions read as their label; whitespace collapses so snippets stay on one line. */
 export function plainText(text: string) {
-  return text.replace(MENTION, "$1").replace(/\s+/g, " ").trim();
+  return mentionLabels(text).replace(/\s+/g, " ").trim();
 }
 
 /** Lower-case without accents, keeping a map from each folded character to its index in `text`. */

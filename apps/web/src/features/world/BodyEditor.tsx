@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { ROUTES, formatCombatLink, type BookRecord, type Entity, type Page } from "@dmsp/shared";
+import { ROUTES, formatCombatLink, type BookRecord, type Entity, type EntityIndexEntry, type Page } from "@dmsp/shared";
 import type { Encounter } from "../combat/model.js";
 import { useBookRequest } from "../reference/useBookRequest.js";
 import { Icon, IconButton, entityIcon, useToast } from "../../core/ui/index.js";
@@ -16,7 +16,7 @@ const MarkdownPreview = lazy(() => import("./MarkdownPreview.js"));
 export const MENTION_BOOK_KINDS = "spell,creature,item,condition,rule";
 type BookResult = Pick<BookRecord, "ref" | "name" | "kind" | "source">;
 type Option =
-  | { group: "entity"; key: string; entity: Entity }
+  | { group: "entity"; key: string; entity: EntityIndexEntry }
   | { group: "book"; key: string; book: BookResult }
   | { group: "combat"; key: string; combat: Pick<Encounter, "id" | "name"> }
   | { group: "create"; key: string; entityType: "npc" | "location"; name: string };
@@ -34,9 +34,8 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
   const [creating, setCreating] = useState(false);
   const [range, setRange] = useState<ReturnType<typeof mentionQuery>>(null);
   const [active, setActive] = useState(0);
-  const params = new URLSearchParams({ q: range?.query ?? "", limit: "8" });
-  const matches = useRequest<Page<Entity>>(range ? entitiesPath(campaignId) + "?" + params : null, 0, false, 120);
-  const places = useRequest<Entity[]>(range ? entitiesPath(campaignId) + "?type=location" : null, 0, true);
+  const params = new URLSearchParams({ view: "index", q: range?.query ?? "", limit: "8" });
+  const matches = useRequest<Page<EntityIndexEntry>>(range ? entitiesPath(campaignId) + "?" + params : null, 0, false, 120);
   const query = range?.query.trim() ?? "";
   const books = useBookRequest<{ items: BookResult[] }>(range && query.length >= 2 ? ROUTES.book + "/search?" +
     new URLSearchParams({ q: query, kind: MENTION_BOOK_KINDS, limit: "6", group: "name" }) : null, 150);
@@ -193,7 +192,7 @@ export function BodyEditor({ campaignId, body, onChange, label = t("world.body")
                   className={[index === active ? "world-highlight" : "", option.group === "create" ? "world-mention-create" : ""].filter(Boolean).join(" ")}
                   onMouseDown={event => event.preventDefault()} onClick={() => chooseOption(option)}>
                   {option.group === "entity" ? <>
-                    <Icon name={entityIcon(option.entity.type)} /> {option.entity.name} <small>{typeLabel(option.entity.type)} {places?.data?.find(place => place.id === option.entity.parentId)?.name}</small>
+                    <Icon name={entityIcon(option.entity.type)} /> {option.entity.name} <small>{typeLabel(option.entity.type)} {option.entity.parentName}</small>
                   </> : option.group === "book" ? <>
                     <Icon name="book" /> {option.book.name} <small>{t(`world.bookKind.${option.book.kind as "spell"}`)}, {option.book.source}</small>
                   </> : option.group === "combat" ? <>

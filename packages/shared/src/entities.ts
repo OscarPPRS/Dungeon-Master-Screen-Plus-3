@@ -169,6 +169,11 @@ export const Entity = z.discriminatedUnion("type", [
 export type Entity = z.infer<typeof Entity>;
 export type EntityOf<T extends EntityType> = Extract<Entity, { type: T }>;
 
+/** Light row from `GET entities?view=index`, for lists and pickers: no notes, summary, tags or type data. */
+export type EntityIndexEntry = Pick<Entity, "id" | "campaignId" | "type" | "name" | "parentId" | "imageAssetId"> & {
+  parentName: string | null;
+};
+
 /** Name lists per culture (faction or region). Used names are marked, never deleted. */
 export const NameCulture = SyncFields.extend({
   campaignId: Id,

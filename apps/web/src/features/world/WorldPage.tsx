@@ -9,6 +9,7 @@ import { duplicateEntity } from "./duplicate.js";
 import { EntityEditor } from "./EntityEditor.js";
 import { NameCultures } from "./NameCultures.js";
 import { WorldDirectory } from "./WorldDirectory.js";
+import { directoryFilter } from "./directory-filter.js";
 import { RecentEntries } from "./RecentEntries.js";
 import { WorldEntry } from "./WorldEntry.js";
 import { CalendarPanel } from "../world-clock/CalendarPanel.js";
@@ -56,7 +57,7 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
   const refresh = () => setRevision(value => value + 1);
   const open = (id?: string) => {
     setCreating(null);
-    navigate(worldUrl(campaignId, id));
+    navigate(worldUrl(campaignId, id) + directoryFilter(query));
   };
   const start = (type: EntityType, parentId?: string | null) => {
     const entity = selected?.data;
@@ -105,7 +106,7 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
                 onClick={() => setCreating(type)}>{typeLabel(type)}</Chip>)}
             </div>}
             onSave={entity => { refresh(); open(entity.id); }} onCancel={() => setCreating(null)} />
-        </> : entityId ? <ManageEntry key={entityId} {...editorContext} entityId={entityId} revision={revision}
+        </> : entityId ? <ManageEntry key={entityId} {...editorContext} record={selected} revision={revision}
           editing={editing} setEditing={setEditing} onAddHere={id => start("location", id)} open={open} readerCultures={cultureRequest?.data} refresh={refresh} onDelete={() => { refresh(); open(); }} />
           : <RecentEntries campaignId={campaignId} revision={revision}/>}
       </div>
@@ -113,11 +114,10 @@ function CampaignWorld({ campaignId }: { campaignId: string }) {
   </>;
 }
 
-function ManageEntry({ entityId, revision, readerCultures, refresh, onDelete, onAddHere, editing, setEditing, open, ...editor }: EntryEditorContext & {
-  entityId: string; revision: number; readerCultures?: NameCulture[]; editing: boolean; setEditing: (value: boolean) => void; onAddHere: (id: string) => void; open: (id?: string) => void; refresh: () => void; onDelete: () => void;
+function ManageEntry({ record, revision, readerCultures, refresh, onDelete, onAddHere, editing, setEditing, open, ...editor }: EntryEditorContext & {
+  record: ReturnType<typeof useRequest<Entity>>; revision: number; readerCultures?: NameCulture[]; editing: boolean; setEditing: (value: boolean) => void; onAddHere: (id: string) => void; open: (id?: string) => void; refresh: () => void; onDelete: () => void;
 }) {
   const path = entitiesPath(editor.campaignId);
-  const record = useRequest<Entity>(path + "/" + encodeURIComponent(entityId), revision);
   const toast = useToast();
   const [copying, setCopying] = useState(false);
   if (!record?.data) return <RequestStatus result={record} />;

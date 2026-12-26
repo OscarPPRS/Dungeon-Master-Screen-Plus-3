@@ -1,22 +1,22 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ROUTES, newSyncFields, type Campaign } from "@dmsp/shared";
+import { useCurrentCampaign } from "../../core/campaign-scope.js";
 import { Button, Card, Icon, CardGrid, PageHeader, useConfirm, useToast } from "../../core/ui/index.js";
 import { api } from "../../core/api.js";
 import { t } from "../../core/i18n.js";
 import { Field, MutationError, RequestStatus, useMutation } from "./controls.js";
-import { sortedByName, campaignKey, campaignsChanged, remove, save, useRequest, worldUrl } from "./requests.js";
+import { sortedByName, campaignKey, campaignsChanged, remove, save, worldUrl } from "./requests.js";
 import "./world.css";
 
 export default function CampaignsPage() {
   const [query, setQuery] = useSearchParams();
   const fromUrl = query.get("campaign")?.trim();
   const [current, setCurrent] = useState(() => fromUrl || localStorage.getItem(campaignKey));
-  const [revision, setRevision] = useState(0);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const request = useRequest<Campaign[]>(ROUTES.campaigns, revision, true);
+  const { request } = useCurrentCampaign();
   const mutation = useMutation();
   const campaigns = request?.data;
   const active = campaigns?.find(campaign => campaign.id === current);
@@ -38,10 +38,7 @@ export default function CampaignsPage() {
       return updated;
     }, { replace: true });
   }
-  const refresh = () => {
-    setRevision(previous => previous + 1);
-    window.dispatchEvent(new Event(campaignsChanged));
-  };
+  const refresh = () => window.dispatchEvent(new Event(campaignsChanged));
 
   return <section className="world-feature">
     <PageHeader title={t("nav.campaigns")} actions={!!campaigns?.length && !creating &&
