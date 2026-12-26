@@ -1,4 +1,5 @@
 ﻿import { randomUUID } from "node:crypto";
+import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildApp } from "../../server/src/core/app";
@@ -70,10 +71,8 @@ it("snapshots and pages across foreign changes, coalesces updates, and replicate
   await request(first.sessions + "/" + id, { method: "PUT", body: JSON.stringify({ ...session, version: 0 }) });
   await request(first.sessions + "/" + id + "?version=1", { method: "DELETE" });
   let checkpoint = snapshot.cursor;
-  const foreign = await request<SyncPage>(first.changes + "&limit=1&since=" + checkpoint);
-  expect(foreign).toMatchObject({ hasMore: true, items: [] });
-  expect(foreign.cursor).not.toBe(checkpoint);
-  const update = await request<SyncPage>(first.changes + "&limit=1&since=" + foreign.cursor);
+  // Changes of the other campaign do not cost a page.
+  const update = await request<SyncPage>(first.changes + "&limit=1&since=" + checkpoint);
   expect(update).toMatchObject({ hasMore: true, items: [{ table: "sessions", record: { id, version: 2 } }] });
   checkpoint = update.cursor;
   const last = await request<SyncPage>(first.changes + "&limit=1&since=" + checkpoint);

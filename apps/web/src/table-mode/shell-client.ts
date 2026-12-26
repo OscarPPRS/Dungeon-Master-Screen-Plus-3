@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { API_BASE, ROUTES } from "@dmsp/shared";
 
 function isHealthResponse(value: unknown): boolean {
@@ -8,7 +8,7 @@ function isHealthResponse(value: unknown): boolean {
 }
 
 type ShellState = "development" | "insecure" | "unsupported" | "checking" | "missing" | "ready" | "error";
-type Connection = "checking" | "offline" | "unreachable" | "online";
+export type Connection = "checking" | "offline" | "unreachable" | "online";
 interface InstallPrompt extends Event { prompt(): Promise<unknown> }
 let installPrompt: InstallPrompt | undefined;
 
@@ -138,6 +138,9 @@ export function useTableShell() {
 
   return { shell, preparing, installed, canInstall, prepareShell, clearInstall: () => setCanInstall(false) };
 }
+
+/** Probed once by the Table layout and shared with its pages. */
+export const TableConnection = createContext<Connection>("checking");
 
 export function useServerConnection() {
   const [connection, setConnection] = useState<Connection>("checking");

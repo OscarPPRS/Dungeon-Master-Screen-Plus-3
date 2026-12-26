@@ -44,12 +44,21 @@ export function clearLiveJournal(campaignId: string, table: LiveTable, id: strin
   }
 }
 
+/** Undefined for a missing or unreadable entry, so a damaged one never blocks the rest or later edits. */
+function parseJournal(value: string | null): JournalEntry | undefined {
+  try {
+    const entry = JSON.parse(value ?? "null") as JournalEntry | null;
+    return entry?.record?.id && entry.table ? entry : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Keep the last edit across a page exit while the IndexedDB transaction is committing. */
 export function journalLiveEdit(table: LiveTable, record: LiveRecord, create: boolean) {
   const key = journalKey(record.campaignId, table, record.id);
   try {
-    const old = localStorage.getItem(key);
-    const previous: JournalEntry | undefined = old ? JSON.parse(old) : undefined;
+    const previous = parseJournal(localStorage.getItem(key));
     const value = JSON.stringify({ table, record, create: previous?.create || create });
     localStorage.setItem(key, value);
     return () => {
@@ -242,12 +251,13 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
   const name = options.databaseName ?? "dmsp-campaign-sync";
   const db = await openSyncStore(options.indexedDB ?? indexedDB, name);
   const request = options.request ?? api;
-  const read = () => storeCampaign(db, campaignId, state => state, false);
+  /** Every unconfirmed edit plus the whole server copy, or only the records named by `records` (`table/id`). */
+  const read = (records?: readonly string[]) => storeCampaign(db, campaignId, state => state, false, { records });
 
   async function queue<T extends LiveRecord>(table: LiveTable, record: T, create = false) {
     if (record.campaignId !== campaignId) throw new Error("Campaign mismatch.");
+    const key = table + "/" + record.id;
     await storeCampaign(db, campaignId, state => {
-      const key = table + "/" + record.id;
       const previous = state.live?.[key] as LiveDraftState | undefined;
       if (previous && previous.record.updatedAt > record.updatedAt) return;
       const cached = state.records[key]?.record as LiveRecord | undefined;
@@ -267,20 +277,20 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
         ...(previous?.issue ? { issue: previous.issue } : {}),
       };
       (state.live ??= {})[key] = draft;
-    }, true);
+    }, true, { records: [key], live: [key] });
   }
 
   async function remember(table: LiveTable, records: readonly LiveRecord[]) {
+    const own = records.filter(record => record.campaignId === campaignId);
     await storeCampaign(db, campaignId, state => {
-      for (const record of records) {
-        if (record.campaignId !== campaignId) continue;
+      for (const record of own) {
         const key = table + "/" + record.id;
         const previous = state.records[key]?.record;
-        if (!previous || previous.version <= record.version) {
+        if (!previous || (previous.version <= record.version && !deepEqual(previous, record))) {
           state.records[key] = { table, record: record as SyncItem["record"] };
         }
       }
-    }, true);
+    }, true, { records: own.map(record => table + "/" + record.id), live: [] });
   }
 
   async function discard(table: LiveTable, id: string) {
@@ -288,7 +298,7 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
     if (!options.indexedDB) clearLiveJournal(campaignId, table, id);
     await storeCampaign(db, campaignId, current => {
       if (current.live) delete current.live[key];
-    }, true);
+    }, true, { records: [], live: [key] });
   }
 
   async function send(draft: LiveDraftState): Promise<{ saved: LiveRecord; wrote: boolean }> {
@@ -325,7 +335,7 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
   async function flush() {
     const failures = new Map<string, unknown>();
     for (;;) {
-      const state = await read();
+      const state = await read([]);
       const entry = Object.entries(state.live ?? {}).find(
         ([key, item]) => !failures.has(key) && !(item as LiveDraftState).issue,
       );
@@ -344,7 +354,7 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
           await storeCampaign(db, campaignId, current => {
             const pending = current.live?.[key] as LiveDraftState | undefined;
             if (pending) pending.issue = issue;
-          }, true);
+          }, true, { records: [], live: [key] });
           continue;
         }
         if (!(error instanceof ApiRequestError) || error.status >= 500) throw error;
@@ -379,7 +389,7 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
         } else {
           delete current.live![key];
         }
-      }, true);
+      }, true, { records: [key], live: [key] });
     }
   }
 
@@ -390,8 +400,10 @@ export async function openLiveStore(campaignId: string, options: SyncOptions = {
         if (!key.startsWith(prefix)) continue;
         const value = localStorage.getItem(key);
         if (!value) continue;
-        const { table, record, create }: JournalEntry = JSON.parse(value);
-        await queue(table, record, create);
+        const entry = parseJournal(value);
+        if (entry) await queue(entry.table, entry.record, entry.create);
+        // Unreadable text cannot be sent, but it is kept aside in case it can be recovered by hand.
+        else localStorage.setItem("dmsp.live-journal-damaged." + key.slice(prefix.length), value);
         if (localStorage.getItem(key) === value) localStorage.removeItem(key);
       }
     } catch (error) {

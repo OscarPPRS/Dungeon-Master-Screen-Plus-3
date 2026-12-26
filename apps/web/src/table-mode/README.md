@@ -8,9 +8,13 @@ Plain HTTP on the LAN supports connected use. It requires a trusted HTTPS deploy
 
 The worker caches production HTML, icons, manifest and generated static assets by build. It serves the cached entry point for Table navigations, including deep links. Campaign media and API writes are outside the shell cache. Campaign preparation separately saves up to 12 MiB of resolved roster and linked prep creatures, conditions, quick rules, and book entries linked with `5e:` mentions or as NPC stat blocks and spells. The 50 most recently opened book records have a separate 4 MiB budget. The Reference view reports saved records and any requested references the preparation could not save.
 
+## Without the server
+
+The installed app opens `/table/`, which goes to the map with the server connected and to Home without it. Home and the campaign selector then list every campaign saved on the device. Combat, sessions, World entries and their search read the saved copy; an entry's relations, zone, clocks and images need the server. Quick note, in the header, adds a line to the last open session from any page. The offline panel shows how many changes are waiting and can send them at once.
+
 ## Campaign data provider
 
-The Table layout connects the provider in `campaign-data.ts`. Preparing a selection downloads the campaign snapshot to IndexedDB. Combat and session play read cached records after losing the server. Prepare each campaign while connected. Live edits are stored together with the existing campaign snapshot and queued by record. Keep a Table screen open while reconnecting to retry pending writes. A temporary local journal bridges the IndexedDB commit if the page closes immediately after an edit. Entity sheets can open campaign entries downloaded with the snapshot. Full reference entries and campaign media still need the server.
+The Table layout connects the provider in `campaign-data.ts`. Preparing a selection downloads the campaign snapshot to IndexedDB. Combat and session play read cached records after losing the server. Prepare each campaign while connected. Preparing sends local edits first, so NPCs improvised offline are part of the download. Live edits are stored per record. Keep a Table screen open while reconnecting to retry pending writes. A temporary local journal bridges the IndexedDB commit if the page closes immediately after an edit. Entity sheets can open campaign entries downloaded with the snapshot. Full reference entries and campaign media still need the server.
 
 Wrap the Table layout in `TableDataPreparationContext.Provider` with an implementation of the provider. The UI derives the scope from the current `campaign` query parameter or existing selected campaign, and the explicit `session` parameter in Notes when present.
 

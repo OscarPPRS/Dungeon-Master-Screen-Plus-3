@@ -12,6 +12,8 @@ export const combatMessages = {
   "combat.name": "Encounter name",
   "combat.create": "Create encounter",
   "combat.loading": "Loading encounters…",
+  "combat.deletedElsewhere": "This encounter was deleted on another device",
+  "combat.saveCopy": "Save as a new encounter",
   "combat.failed": "The encounter could not be saved or loaded.",
   "combat.add": "Add combatant",
   "combat.manual": "Combatant name",

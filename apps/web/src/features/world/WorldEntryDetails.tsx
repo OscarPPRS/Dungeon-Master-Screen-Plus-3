@@ -6,6 +6,7 @@ import { Button } from "../../core/ui/index.js";
 import { t } from "../../core/i18n.js";
 import { fieldLabel, optionLabel } from "./controls.js";
 import { BookLink, refLabel } from "./BookLink.js";
+import { useSavedRecord } from "../../sync/use-hub.js";
 import { culturesPath, entitiesPath, useRequest, worldUrl } from "./requests.js";
 
 const ShopSale = lazy(() => import("./ShopSale.js"));
@@ -145,7 +146,9 @@ export function Facts({ values }: { values: Record<string, ReactNode> }) {
 }
 
 export function RelatedLink({ campaignId, id, table, revision }: EntryContext & { id: string }) {
-  const result = useRequest<Entity>(entitiesPath(campaignId) + "/" + encodeURIComponent(id), revision);
+  const online = useRequest<Entity>(entitiesPath(campaignId) + "/" + encodeURIComponent(id), revision);
+  const saved = useSavedRecord(table && online?.error ? campaignId : null, "entities", id) as Entity | undefined;
+  const result = saved ? { data: saved, error: undefined } : online;
   if (!result?.data) return <span className="world-muted">{t(result?.error ? "world.unavailable" : "world.loading")}</span>;
   return <Link to={worldUrl(campaignId, id, table)}>{result.data.name}</Link>;
 }

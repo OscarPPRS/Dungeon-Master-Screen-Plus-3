@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ROUTES, isUuid, type Campaign } from "@dmsp/shared";
 import { campaignKey, campaignsChanged, sortedByName, useRequest } from "../features/world/requests.js";
-import { activeRecord, useSavedCampaign } from "../table-mode/campaign-data.js";
+import { useSavedRecord } from "../sync/use-hub.js";
+import { useSavedCampaigns } from "../table-mode/saved-campaigns.js";
 
 function parseCampaignRecord(value: unknown): Campaign | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -52,15 +53,15 @@ export function useCampaignScope(table: boolean) {
   const campaignId = params.get("campaign")?.trim() || localStorage.getItem(campaignKey);
   const sessionId = params.get("session");
   const request = useRequest<Campaign[]>(ROUTES.campaigns, revision, true, 0, true);
-  const saved = useSavedCampaign(table ? campaignId : null);
-  const cached = parseCampaignRecord(campaignId ? activeRecord(saved, "campaigns", campaignId) : undefined);
-  const campaigns = sortedByName(request?.data ?? (cached ? [cached] : []));
+  const cached = parseCampaignRecord(useSavedRecord(table ? campaignId : null, "campaigns", campaignId));
+  const saved = useSavedCampaigns(table && Boolean(request?.error));
+  const campaigns = sortedByName(request?.data ?? saved?.flatMap(record => parseCampaignRecord(record) ?? []) ?? (cached ? [cached] : []));
   return {
     campaignId,
     sessionId,
     campaigns,
     campaign: campaigns.find(entry => entry.id === campaignId),
-    loading: !request,
+    loading: !request || Boolean(table && request.error && !saved && !cached),
     failed: Boolean(request?.error),
   };
 }

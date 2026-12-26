@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Link, Navigate, RouterProvider, createBrowserRouter, useLocation, useSearchParams } from "react-router-dom";
+import { Link, RouterProvider, createBrowserRouter, useSearchParams } from "react-router-dom";
 import { ManageLayout } from "./core/layouts.js";
 import { getLanguage, loadLanguage, setLanguage, t, type Language } from "./core/i18n.js";
 import { LanguageChange, LanguagePicker } from "./core/LanguagePicker.js";
@@ -19,11 +19,6 @@ function Home({ table = false }: { table?: boolean }) {
   return <Suspense fallback={<Loading />}>
     <CampaignHome mode={table ? "table" : "manage"} />
   </Suspense>;
-}
-
-function TableIndex() {
-  const { search, hash } = useLocation();
-  return <Navigate to={{ pathname: "/table/map", search, hash }} replace />;
 }
 
 function ModeChooser() {
@@ -67,7 +62,7 @@ const router = createBrowserRouter([
     path: "/table",
     lazy: () => import("./table-mode/OfflineTableLayout.js").then(({ OfflineTableLayout }) => ({ Component: OfflineTableLayout })),
     children: [
-      { index: true, element: <TableIndex /> },
+      { index: true, lazy: async () => ({ Component: (await import("./table-mode/TableIndex.js")).default }) },
       { path: "home", lazy: async () => ({ Component: (await import("./table-mode/TableHome.js")).default }) },
       { path: "map/*", element: <Suspense fallback={<Loading map />}><MapPage table /></Suspense> },
       { path: "world/:entityId?", lazy: async () => ({ Component: (await import("./features/ai/TableWorldWithAI.js")).default }) },

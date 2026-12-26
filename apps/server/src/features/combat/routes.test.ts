@@ -123,3 +123,13 @@ it("rejects more spent legendary actions than the creature has", async () => {
   expect((await create(3)).statusCode).toBe(201);
   expect((await create(4)).statusCode).toBe(400);
 });
+
+it("lists fights without their roster and log when only a summary is asked for", async () => {
+  const id = randomUUID();
+  await app.inject({ method: "POST", url: path, payload: { id, name: "Mill bridge", combatants: [] } });
+  const { items } = (await app.inject(path + "?summary=1&limit=20")).json();
+  expect(items).toEqual([{
+    id, name: "Mill bridge", round: 0, finished: false, version: 0, deletedAt: null,
+    campaignId: expect.any(String), createdAt: expect.any(String), updatedAt: expect.any(String),
+  }]);
+});

@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import { API_BASE, ROUTES, type HealthResponse } from "@dmsp/shared";
 import type { Db } from "../db/db.js";
@@ -24,7 +26,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get(API_BASE + ROUTES.health, async (): Promise<HealthResponse> => ({
     ok: true,
     version: "0.0.0",
-    bookDataLoaded: false, // D1 sets this once book data is imported
+    bookDataLoaded: existsSync(join(deps.config.appDataDir, "book.sqlite")),
   }));
 
   app.register(worldRoutes, { prefix: API_BASE, db: deps.db });

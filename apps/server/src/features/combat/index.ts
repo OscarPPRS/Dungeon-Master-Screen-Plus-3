@@ -80,6 +80,8 @@ const Params = Scope.extend({ id: Id });
 const Query = z.object({
   cursor: Id.optional(),
   limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(200)).default(50),
+  /** Only name, round and finished: enough to offer resuming a fight without its roster and log. */
+  summary: z.literal("1").optional(),
 });
 
 type State = Omit<z.infer<typeof Update>, "version">;
@@ -110,6 +112,9 @@ const combatRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
   const byId = db.prepare(`SELECT ${columns} FROM combats WHERE campaign_id = ? AND id = ? AND deleted_at IS NULL`);
   const list = db.prepare(`SELECT ${columns} FROM combats
     WHERE campaign_id = ? AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT ?`);
+  const summaries = db.prepare(`SELECT ${columns.replace(", data", "")}, json_extract(data, '$.name') AS name,
+    json_extract(data, '$.round') AS round, json_extract(data, '$.finished') AS finished FROM combats
+    WHERE campaign_id = ? AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT ?`);
   const insert = db.prepare(`INSERT INTO combats (id, campaign_id, created_at, updated_at, version, data)
     VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(id) DO NOTHING`);
   const softDelete = db.prepare("UPDATE combats SET deleted_at = ?, updated_at = ?, version = ? WHERE id = ?");
@@ -128,8 +133,13 @@ const combatRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
 
   app.get(path, request => {
     const { campaignId } = parse(Scope, request.params);
-    const { cursor, limit } = parse(Query, request.query);
+    const { cursor, limit, summary } = parse(Query, request.query);
     requireCampaign(campaignId);
+    if (summary) {
+      const rows = summaries.all(campaignId, cursor ?? "", limit + 1) as { id: string; finished: number | null }[];
+      const items = rows.slice(0, limit).map(row => ({ ...row, finished: Boolean(row.finished) }));
+      return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };
+    }
     const rows = list.all(campaignId, cursor ?? "", limit + 1) as Row[];
     const items = rows.slice(0, limit).map(hydrate);
     return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };

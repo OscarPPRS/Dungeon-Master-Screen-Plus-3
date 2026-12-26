@@ -1,6 +1,7 @@
 import { combatMigration } from "../features/combat/migration.js";
 import { sessionsMigration } from "../features/sessions/migration.js";
 import { worldClockMigration } from "../features/world-clock/migration.js";
+import { changeLogScopeMigration } from "../sync/migration.js";
 
 /**
  * Schema migrations, applied in order and tracked with `PRAGMA user_version`.
@@ -136,4 +137,6 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE maps ADD COLUMN scale_width REAL CHECK (scale_width > 0);
   ALTER TABLE maps ADD COLUMN scale_unit TEXT NOT NULL DEFAULT 'mi' CHECK (scale_unit IN ('mi', 'km'));
   `,
+  // 9 - change log scoped by campaign
+  changeLogScopeMigration,
 ];
